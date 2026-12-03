@@ -1,0 +1,41 @@
+import { type NextRequest, NextResponse } from "next/server";
+import { refreshSession } from "@/server/backend/session";
+
+/** Pages a signed out visitor may open. Everything else requires a session. */
+const PUBLIC_PATHS = ["/log-in", "/sign-up", "/verify-email", "/forgot-password", "/auth/callback", "/check-in"];
+
+/** Pages a signed in user should not see (they go to the app instead). */
+const SIGNED_OUT_ONLY = ["/log-in", "/sign-up", "/forgot-password"];
+
+const matches = (pathname: string, paths: string[]) => paths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+export async function proxy(request: NextRequest) {
+    const { pathname } = request.nextUrl;
+
+    // Design review gallery, development only.
+    if (pathname.startsWith("/dev")) {
+        return process.env.NODE_ENV === "development" ? NextResponse.next() : NextResponse.rewrite(new URL("/not-found", request.url));
+    }
+
+    const { response, isSignedIn } = await refreshSession(request);
+
+    if (!isSignedIn && !matches(pathname, PUBLIC_PATHS)) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/log-in";
+        url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname)}`;
+        return NextResponse.redirect(url);
+    }
+
+    if (isSignedIn && (pathname === "/" || matches(pathname, SIGNED_OUT_ONLY))) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/home";
+        url.search = "";
+        return NextResponse.redirect(url);
+    }
+
+    return response;
+}
+
+export const config = {
+    matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+};
