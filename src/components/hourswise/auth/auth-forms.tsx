@@ -36,8 +36,8 @@ const MicrosoftButton = () =>
 
 /* ---------------------------------- Sign up --------------------------------- */
 
-export const SignUpForm = () => {
-    const [state, action, pending] = useFormAction(signUpAction);
+export const SignUpForm = ({ email: initialEmail }: { email?: string }) => {
+    const [state, action, pending] = useFormAction(signUpAction, { status: "idle", values: initialEmail ? { email: initialEmail } : undefined });
     const emailInUse = state.code === "email_in_use";
     const email = state.values?.email ?? "";
 
@@ -80,6 +80,11 @@ export const SignUpForm = () => {
 export const LogInForm = ({ next, status, email }: { next?: string; status?: string; email?: string }) => {
     const [state, action, pending] = useFormAction(logInAction, { status: "idle", values: email ? { email } : undefined });
     const typedEmail = state.values?.email ?? email ?? "";
+    const [failures, setFailures] = useState(0);
+    useEffect(() => {
+        if (state.code === "invalid_credentials") setFailures((n) => n + 1);
+    }, [state]);
+    const forgotHref = `/forgot-password${typedEmail ? `?email=${encodeURIComponent(typedEmail)}` : ""}`;
 
     return (
         <>
@@ -103,6 +108,19 @@ export const LogInForm = ({ next, status, email }: { next?: string; status?: str
                     >
                         We sent a link to {typedEmail}. Open it to activate your account.
                     </FormAlert>
+                ) : state.code === "invalid_credentials" ? (
+                    <FormAlert title={failures >= 2 ? "Still not matching" : "That email and password don't match"}>
+                        {failures >= 2 ? (
+                            <>
+                                Reset your password to get back in quickly. <TextLink href={forgotHref}>Reset password</TextLink>
+                            </>
+                        ) : (
+                            <>
+                                Check the password, or <TextLink href={forgotHref}>reset it</TextLink>. Don't have an account with this email?{" "}
+                                <TextLink href={`/sign-up${typedEmail ? `?email=${encodeURIComponent(typedEmail)}` : ""}`}>Create one</TextLink>
+                            </>
+                        )}
+                    </FormAlert>
                 ) : (
                     state.message && <FormAlert>{state.message}</FormAlert>
                 )}
@@ -110,7 +128,7 @@ export const LogInForm = ({ next, status, email }: { next?: string; status?: str
                 <div className="flex flex-col gap-2">
                     <PasswordField state={state} placeholder="Your password" />
                     <div className="flex justify-end">
-                        <TextLink href={`/forgot-password${typedEmail ? `?email=${encodeURIComponent(typedEmail)}` : ""}`}>Forgot password?</TextLink>
+                        <TextLink href={forgotHref}>Forgot password?</TextLink>
                     </div>
                 </div>
                 <Button type="submit" size="lg" isLoading={pending} showTextWhileLoading>

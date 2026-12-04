@@ -1,0 +1,45 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { cx } from "@/utils/cx";
+
+/**
+ * Top bar and tabs shared by every page inside a project.
+ * New project areas (check-ins, risks, reports) add a tab here.
+ */
+export const ProjectHeader = ({ projectId, projectName, active, actions }: { projectId: string; projectName: string; active: "overview" | "plan"; actions?: ReactNode }) => {
+    const tabs = [
+        { id: "overview", label: "Overview", href: `/projects/${projectId}` },
+        { id: "plan", label: "Plan", href: `/projects/${projectId}/plan` },
+    ] as const;
+
+    return (
+        <div className="border-b border-secondary">
+            <header className="flex h-14 items-center justify-between gap-4 px-4 lg:px-8">
+                <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Breadcrumb">
+                    <a href="/projects" className="font-medium text-tertiary transition hover:text-secondary">
+                        Projects
+                    </a>
+                    <span className="text-quaternary">/</span>
+                    <span className="truncate font-medium text-secondary">{projectName}</span>
+                </nav>
+                {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+            </header>
+            <nav className="-mb-px flex gap-6 px-4 lg:px-8" aria-label="Project sections">
+                {tabs.map((t) => (
+                    <a
+                        key={t.id}
+                        href={t.href}
+                        aria-current={t.id === active ? "page" : undefined}
+                        className={cx(
+                            "border-b-2 pb-3 text-sm font-semibold transition",
+                            t.id === active ? "border-brand-solid text-brand-secondary" : "border-transparent text-quaternary hover:border-secondary hover:text-tertiary",
+                        )}
+                    >
+                        {t.label}
+                    </a>
+                ))}
+            </nav>
+        </div>
+    );
+};
