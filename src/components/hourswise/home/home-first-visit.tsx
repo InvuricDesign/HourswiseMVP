@@ -27,10 +27,12 @@ const greetingFor = (date: Date) => {
 export const HomeFirstVisit = ({
     firstName,
     progress,
+    aiAvailable = true,
     hrefFor = (h: string) => h,
 }: {
     firstName: string | null;
     progress: SetupProgress;
+    aiAvailable?: boolean;
     hrefFor?: (href: string) => string;
 }) => {
     const steps = [
@@ -65,7 +67,7 @@ export const HomeFirstVisit = ({
                     <p className="text-lg text-tertiary">What are we running today?</p>
                 </div>
                 <div className="hw-rise" style={{ animationDelay: "60ms" }}>
-                    <StartComposer hrefFor={hrefFor} />
+                    <StartComposer aiAvailable={aiAvailable} hrefFor={hrefFor} />
                 </div>
             </section>
 

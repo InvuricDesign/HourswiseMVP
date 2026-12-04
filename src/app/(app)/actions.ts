@@ -1,9 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { signOut } from "@/server/auth/service";
+import { services } from "@/server/container";
 
 export async function signOutAction() {
-    await signOut();
+    await (await services()).auth.signOut();
     redirect("/log-in");
 }

@@ -31,6 +31,7 @@ import { cx } from "@/utils/cx";
 
 export type ShellUser = { fullName: string | null; email: string };
 export type ShellCompany = { name: string; role: "admin" | "member" };
+export type ShellProject = { id: string; name: string };
 
 type NavItem = { label: string; href: string; icon: FC<{ className?: string }> };
 
@@ -56,6 +57,7 @@ export const initialsOf = (name: string | null, email: string) => {
 type AppShellProps = {
     user: ShellUser;
     company: ShellCompany;
+    projects?: ShellProject[];
     children: ReactNode;
     /** Server action that signs the user out. */
     onSignOut?: () => void | Promise<void>;
@@ -95,6 +97,8 @@ const NavLink = ({ item, active, collapsed, href }: { item: NavItem; active: boo
 const Sidebar = ({
     user,
     company,
+    projects,
+    currentPath,
     current,
     collapsed,
     onToggle,
@@ -104,6 +108,8 @@ const Sidebar = ({
 }: {
     user: ShellUser;
     company: ShellCompany;
+    projects: ShellProject[];
+    currentPath: string;
     current: string;
     collapsed: boolean;
     onToggle?: () => void;
@@ -168,7 +174,7 @@ const Sidebar = ({
 
         {/* Projects section */}
         {!collapsed ? (
-            <div className="mt-7">
+            <div className="mt-7 flex min-h-0 flex-col">
                 <div className="flex items-center justify-between px-2.5">
                     <span className="text-xs font-medium text-quaternary">Projects</span>
                     <a
@@ -179,10 +185,51 @@ const Sidebar = ({
                         <Plus className="size-4" />
                     </a>
                 </div>
-                <p className="mt-2 px-2.5 text-xs leading-5 text-quaternary">Your projects will be listed here.</p>
+                {projects.length === 0 ? (
+                    <p className="mt-2 px-2.5 text-xs leading-5 text-quaternary">Your projects will be listed here.</p>
+                ) : (
+                    <ul className="mt-1.5 flex flex-col gap-0.5 overflow-y-auto">
+                        {projects.slice(0, 12).map((p) => {
+                            const href = `/projects/${p.id}`;
+                            const active = currentPath.startsWith(href);
+                            return (
+                                <li key={p.id}>
+                                    <a
+                                        href={hrefFor(href)}
+                                        aria-current={active ? "page" : undefined}
+                                        className={cx(
+                                            "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition",
+                                            active
+                                                ? "bg-primary font-medium text-primary shadow-xs ring-1 ring-secondary"
+                                                : "text-tertiary hover:bg-primary_hover hover:text-secondary",
+                                        )}
+                                    >
+                                        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-tertiary font-display text-[10px] font-semibold text-secondary">
+                                            {p.name.slice(0, 1).toUpperCase()}
+                                        </span>
+                                        <span className="truncate">{p.name}</span>
+                                    </a>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
             </div>
         ) : (
-            <div className="mt-5 flex justify-center border-t border-secondary pt-4">
+            <div className="mt-5 flex flex-col items-center gap-1 border-t border-secondary pt-4">
+                {projects.slice(0, 6).map((p) => (
+                    <a
+                        key={p.id}
+                        href={hrefFor(`/projects/${p.id}`)}
+                        aria-label={p.name}
+                        className="group relative rounded-lg p-1.5 transition hover:bg-primary_hover"
+                    >
+                        <span className="flex size-6 items-center justify-center rounded-md bg-tertiary font-display text-[11px] font-semibold text-secondary">
+                            {p.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <RailTip label={p.name} show />
+                    </a>
+                ))}
                 <a
                     href={hrefFor("/projects/new")}
                     aria-label="New project"
@@ -250,7 +297,7 @@ const Sidebar = ({
     </aside>
 );
 
-export const AppShell = ({ user, company, children, onSignOut, initialCollapsed = false, activeUrl, hrefFor = (h) => h }: AppShellProps) => {
+export const AppShell = ({ user, company, projects = [], children, onSignOut, initialCollapsed = false, activeUrl, hrefFor = (h) => h }: AppShellProps) => {
     const pathname = usePathname();
     const current = activeUrl ?? "/" + (pathname.split("/")[1] ?? "");
     const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -263,7 +310,7 @@ export const AppShell = ({ user, company, children, onSignOut, initialCollapsed 
         });
     }, []);
 
-    const shared = { user, company, current, onSignOut, hrefFor };
+    const shared = { user, company, projects, currentPath: pathname, current, onSignOut, hrefFor };
 
     return (
         <div className="flex min-h-dvh flex-col bg-secondary lg:flex-row">
