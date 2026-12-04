@@ -7,6 +7,7 @@ import { FormAlert } from "@/components/hourswise/forms";
 import { Ghost } from "@/components/hourswise/previews";
 import { DocumentDropzone, formatBytes } from "@/components/hourswise/projects/document-dropzone";
 import { ProjectForm, type ProjectFormValues } from "@/components/hourswise/projects/project-form";
+import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { cx } from "@/utils/cx";
 
 type ProjectView = {
@@ -25,6 +26,15 @@ type ProjectView = {
     source: "manual" | "documents";
 };
 
+export type PlanSummary = {
+    itemCount: number;
+    phases: { id: string; title: string; startDate: string | null; endDate: string | null }[];
+    start: string | null;
+    end: string | null;
+    criticalCount: number;
+    baseline: { version: number; approvedAt: string } | null;
+};
+
 type SetupItem = { id: string; title: string; description: string; optional?: boolean };
 
 const formatDate = (iso: string | null) =>
@@ -38,6 +48,7 @@ const resolveLink = (projectId: string, id: string): { href: string; label: stri
         scope: { href: `/projects/${projectId}/edit#scope`, label: "Add scope" },
         documents: { href: "#documents", label: "Upload" },
         team: { href: "/team", label: "Invite" },
+        plan: { href: `/projects/${projectId}/plan`, label: "Open plan" },
     })[id] ?? null;
 
 const Card = ({
@@ -69,6 +80,88 @@ const Detail = ({ label, value }: { label: string; value: string | null }) => (
     </div>
 );
 
+const PlanCard = ({ projectId, plan }: { projectId: string; plan: PlanSummary }) => {
+    const href = `/projects/${projectId}/plan`;
+    if (plan.itemCount === 0) {
+        return (
+            <Card title="Project plan" className="hw-rise">
+                <div className="relative overflow-hidden rounded-lg">
+                    <div aria-hidden className="flex flex-col gap-3 py-2 opacity-60">
+                        {[
+                            ["ml-0 w-2/5", "w-24"],
+                            ["ml-[25%] w-1/3", "w-20"],
+                            ["ml-[45%] w-2/5", "w-28"],
+                        ].map(([bar, label], i) => (
+                            <div key={i} className="flex items-center gap-4">
+                                <Ghost className={cx("h-2 shrink-0", label)} />
+                                <div className="relative h-5 flex-1">
+                                    <span className={cx("absolute inset-y-0 rounded-md bg-brand-primary ring-1 ring-brand-200", bar)} />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-linear-to-r from-white/60 via-white/90 to-white/60">
+                        <p className="max-w-sm text-center text-sm text-tertiary">
+                            <span className="font-semibold text-primary">No plan yet.</span> Draft one with AI from your documents, or build it yourself.
+                        </p>
+                        <Button size="sm" href={href} iconTrailing={ArrowRight}>
+                            Start the plan
+                        </Button>
+                    </div>
+                </div>
+            </Card>
+        );
+    }
+
+    const DAY = 86400000;
+    const min = plan.start ? new Date(`${plan.start}T00:00:00`).getTime() : 0;
+    const max = plan.end ? new Date(`${plan.end}T00:00:00`).getTime() + DAY : 1;
+    const pos = (iso: string) => ((new Date(`${iso}T00:00:00`).getTime() - min) / (max - min)) * 100;
+
+    return (
+        <Card
+            title="Project plan"
+            action={
+                <a href={href} className="flex items-center gap-1 text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
+                    Open plan <ArrowRight className="size-4" />
+                </a>
+            }
+            className="hw-rise"
+        >
+            <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-tertiary">
+                {plan.baseline ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-success-primary">
+                        <CheckCircle className="size-4" /> Baseline v{plan.baseline.version} approved
+                    </span>
+                ) : (
+                    <span className="font-medium text-warning-primary">Draft, not approved yet</span>
+                )}
+                <span>
+                    {formatDate(plan.start) ?? "?"} to {formatDate(plan.end) ?? "?"}
+                </span>
+                <span>{plan.itemCount} items</span>
+                {plan.criticalCount > 0 && <span>{plan.criticalCount} on the critical path</span>}
+            </div>
+            <a href={href} className="-mx-2 flex flex-col gap-2 rounded-lg px-2 py-2 transition hover:bg-primary_hover">
+                {plan.phases.slice(0, 6).map((ph) => (
+                    <div key={ph.id} className="flex items-center gap-4">
+                        <span className="w-36 shrink-0 truncate text-sm text-secondary">{ph.title}</span>
+                        <div className="relative h-4 flex-1 rounded bg-secondary">
+                            {ph.startDate && ph.endDate && (
+                                <span
+                                    className="absolute inset-y-0 rounded bg-brand-solid"
+                                    style={{ left: `${pos(ph.startDate)}%`, width: `${Math.max(1.5, pos(ph.endDate) - pos(ph.startDate) + (DAY / (max - min)) * 100)}%` }}
+                                />
+                            )}
+                        </div>
+                    </div>
+                ))}
+                {plan.phases.length > 6 && <p className="text-xs text-quaternary">and {plan.phases.length - 6} more phases</p>}
+            </a>
+        </Card>
+    );
+};
+
 export const ProjectOverview = ({
     project,
     setupItems,
@@ -77,6 +170,7 @@ export const ProjectOverview = ({
     documents,
     banner,
     warning,
+    plan,
 }: {
     project: ProjectView;
     setupItems: SetupItem[];
@@ -85,24 +179,23 @@ export const ProjectOverview = ({
     documents: { id: string; fileName: string; sizeBytes: number | null; createdAt: string }[];
     banner: "created" | "updated" | null;
     warning: string | null;
+    plan: PlanSummary;
 }) => {
     const required = setupItems.filter((i) => !i.optional);
     const dates = project.startDate || project.endDate ? `${formatDate(project.startDate) ?? "?"}  to  ${formatDate(project.endDate) ?? "?"}` : null;
 
     return (
         <>
-            <header className="flex h-14 items-center justify-between gap-4 border-b border-secondary px-4 lg:px-8">
-                <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Breadcrumb">
-                    <a href="/projects" className="font-medium text-tertiary transition hover:text-secondary">
-                        Projects
-                    </a>
-                    <span className="text-quaternary">/</span>
-                    <span className="truncate font-medium text-secondary">{project.name}</span>
-                </nav>
-                <Button size="sm" color="secondary" iconLeading={Edit05} href={`/projects/${project.id}/edit`}>
-                    Edit details
-                </Button>
-            </header>
+            <ProjectHeader
+                projectId={project.id}
+                projectName={project.name}
+                active="overview"
+                actions={
+                    <Button size="sm" color="secondary" iconLeading={Edit05} href={`/projects/${project.id}/edit`}>
+                        Edit details
+                    </Button>
+                }
+            />
 
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-16 lg:px-8">
                 {banner === "created" && (
@@ -121,9 +214,15 @@ export const ProjectOverview = ({
                             {project.kind === "client" ? <Building07 className="size-3.5" /> : <Users01 className="size-3.5" />}
                             {project.kind === "client" ? (project.clientName ?? "Client project") : "Internal project"}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-primary px-2.5 py-0.5 text-xs font-medium text-warning-primary">
-                            <span className="size-1.5 rounded-full bg-warning-solid" /> Setting up
-                        </span>
+                        {project.status === "active" ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-primary px-2.5 py-0.5 text-xs font-medium text-success-primary">
+                                <span className="size-1.5 rounded-full bg-success-solid" /> Active
+                            </span>
+                        ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-primary px-2.5 py-0.5 text-xs font-medium text-warning-primary">
+                                <span className="size-1.5 rounded-full bg-warning-solid" /> {project.status === "planning" ? "Planning" : "Setting up"}
+                            </span>
+                        )}
                     </div>
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{project.name}</h1>
                     {project.description && <p className="max-w-3xl text-md text-tertiary">{project.description}</p>}
@@ -184,31 +283,43 @@ export const ProjectOverview = ({
                             )}
                         </Card>
 
-                        {/* Plan preview: arrives in Phase 2 */}
-                        <Card title="Project plan" className="hw-rise">
-                            <div className="relative overflow-hidden rounded-lg">
-                                <div aria-hidden className="flex flex-col gap-3 py-2 opacity-70">
-                                    {[
-                                        ["ml-0 w-2/5", "w-24"],
-                                        ["ml-[25%] w-1/3", "w-20"],
-                                        ["ml-[45%] w-2/5", "w-28"],
-                                        ["ml-[60%] w-1/4", "w-16"],
-                                    ].map(([bar, label], i) => (
-                                        <div key={i} className="flex items-center gap-4">
-                                            <Ghost className={cx("h-2 shrink-0", label)} />
-                                            <div className="relative h-5 flex-1">
-                                                <span className={cx("absolute inset-y-0 rounded-md bg-brand-primary ring-1 ring-brand-200", bar)} />
-                                            </div>
+                        <PlanCard projectId={project.id} plan={plan} />
+
+                        {/* Scope: in the main column so long SOW scopes have room */}
+                        <Card
+                            id="scope"
+                            title="Scope"
+                            action={
+                                <a href={`/projects/${project.id}/edit#scope`} className="text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
+                                    Edit
+                                </a>
+                            }
+                            className="hw-rise"
+                        >
+                            {project.scopeSummary || project.deliverables.length ? (
+                                <div className="flex flex-col gap-5">
+                                    {project.scopeSummary && <p className="max-w-3xl text-sm leading-6 whitespace-pre-line text-secondary">{project.scopeSummary}</p>}
+                                    {project.deliverables.length > 0 && (
+                                        <div>
+                                            <p className="mb-2 text-xs font-semibold tracking-wide text-quaternary uppercase">Deliverables</p>
+                                            <ul className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+                                                {project.deliverables.map((d) => (
+                                                    <li key={d} className="flex gap-2.5 text-sm text-secondary">
+                                                        <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-solid" /> {d}
+                                                    </li>
+                                                ))}
+                                            </ul>
                                         </div>
-                                    ))}
+                                    )}
                                 </div>
-                                <div className="absolute inset-0 flex items-center justify-center bg-linear-to-r from-white/60 via-white/90 to-white/60">
-                                    <p className="max-w-sm text-center text-sm text-tertiary">
-                                        <span className="font-semibold text-primary">Phases, milestones and tasks</span> will live here. Planning, including an
-                                        AI drafted plan from your documents, is the next release.
-                                    </p>
-                                </div>
-                            </div>
+                            ) : (
+                                <p className="text-sm text-tertiary">
+                                    No scope yet.{" "}
+                                    <a href={`/projects/${project.id}/edit#scope`} className="font-semibold text-brand-secondary">
+                                        Add it
+                                    </a>
+                                </p>
+                            )}
                         </Card>
 
                         {/* Documents */}
@@ -262,30 +373,6 @@ export const ProjectOverview = ({
                             </dl>
                         </Card>
 
-                        <Card title="Scope" className="hw-rise">
-                            {project.scopeSummary || project.deliverables.length ? (
-                                <div className="flex flex-col gap-4">
-                                    {project.scopeSummary && <p className="text-sm leading-6 text-secondary">{project.scopeSummary}</p>}
-                                    {project.deliverables.length > 0 && (
-                                        <ul className="flex flex-col gap-2">
-                                            {project.deliverables.map((d) => (
-                                                <li key={d} className="flex gap-2.5 text-sm text-secondary">
-                                                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-solid" /> {d}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                </div>
-                            ) : (
-                                <p className="text-sm text-tertiary">
-                                    No scope yet.{" "}
-                                    <a href={`/projects/${project.id}/edit#scope`} className="font-semibold text-brand-secondary">
-                                        Add it
-                                    </a>
-                                </p>
-                            )}
-                        </Card>
-
                         {project.kind === "client" && (
                             <Card title="Client contacts" className="hw-rise">
                                 {contacts.length ? (
@@ -322,7 +409,7 @@ export const ProjectOverview = ({
 
                         <Card title="Coming next" className="hw-rise">
                             <ul className="flex flex-col gap-2.5 text-sm text-tertiary">
-                                {["Plan and baseline", "Daily check-ins", "Risks and blockers", "Reports"].map((t) => (
+                                {["Daily check-ins", "Risks and blockers", "Reports"].map((t) => (
                                     <li key={t} className="flex items-center gap-2.5">
                                         <Calendar className="size-4 text-fg-quaternary" /> {t}
                                     </li>

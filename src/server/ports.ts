@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch } from "@/server/domain/company";
+import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
 import type { Result } from "@/server/result";
@@ -38,11 +39,36 @@ export interface ProjectRepository {
     findById(projectId: string): Promise<ProjectRecord | null>;
     create(input: NewProjectRecord): Promise<Result<{ id: string }>>;
     update(projectId: string, patch: Partial<Omit<NewProjectRecord, "companyId" | "createdBy">>): Promise<Result<null>>;
+    setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>>;
     listContacts(projectId: string): Promise<(ContactInput & { id: string })[]>;
     addContacts(projectId: string, companyId: string, contacts: ContactInput[]): Promise<Result<null>>;
     listDocuments(projectId: string): Promise<DocumentRecord[]>;
+    /** Stored files of a project, for reading their contents. */
+    listDocumentFiles(projectId: string): Promise<StoredFile[]>;
     attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[]): Promise<Result<null>>;
 }
+
+export type NewPlanItem = Omit<PlanItem, "id">;
+
+export interface PlanRepository {
+    load(projectId: string): Promise<PlanSnapshot>;
+    addItems(projectId: string, companyId: string, items: (NewPlanItem & { key?: string })[]): Promise<Result<Map<string, string>>>;
+    updateItem(itemId: string, patch: Partial<NewPlanItem>): Promise<Result<null>>;
+    updateDates(changes: { id: string; startDate: string; endDate: string }[]): Promise<Result<null>>;
+    deleteItem(itemId: string): Promise<Result<null>>;
+    clear(projectId: string): Promise<Result<null>>;
+    addDependency(projectId: string, companyId: string, predecessorId: string, successorId: string): Promise<Result<null>>;
+    removeDependency(predecessorId: string, successorId: string): Promise<Result<null>>;
+    latestBaseline(projectId: string): Promise<Baseline | null>;
+    saveBaseline(projectId: string, companyId: string, approvedBy: string, snapshot: PlanSnapshot): Promise<Result<{ version: number }>>;
+    /** An AI draft waiting for keep or discard, with the plan it replaced. */
+    findDraft(projectId: string): Promise<PlanDraft | null>;
+    /** Starts a draft; if one is already open, keeps its original "previous" plan and updates the assumptions. */
+    saveDraft(projectId: string, companyId: string, createdBy: string, previous: PlanSnapshot, assumptions: string[]): Promise<Result<null>>;
+    deleteDraft(projectId: string): Promise<Result<null>>;
+}
+
+export type PlanDraft = { previous: PlanSnapshot; assumptions: string[]; createdAt: string };
 
 export type StoredFile = { path: string; fileName: string; mimeType: string; sizeBytes: number };
 
@@ -53,7 +79,7 @@ export interface DocumentStorage {
     list(companyId: string, folder: string): Promise<StoredFile[]>;
 }
 
-export type AIUnavailableReason = "not_configured" | "timeout" | "rate_limited" | "invalid_output" | "error";
+export type AIUnavailableReason = "not_configured" | "timeout" | "rate_limited" | "invalid_output" | "cut_off" | "error";
 export type AIResult<T> = { ok: true; data: T; model: string } | { ok: false; reason: AIUnavailableReason; message: string };
 
 /** A document handed to the AI: PDFs go as files, other formats as extracted text. */

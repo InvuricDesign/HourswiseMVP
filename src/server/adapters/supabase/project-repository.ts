@@ -90,6 +90,11 @@ export class SupabaseProjectRepository implements ProjectRepository {
         return error ? fail("update_failed", "We couldn't save your changes. Please try again.") : ok(null);
     }
 
+    async setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>> {
+        const { error } = await this.db.from("projects").update({ status }).eq("id", projectId);
+        return error ? fail("update_failed", "We couldn't update the project status.") : ok(null);
+    }
+
     async listContacts(projectId: string) {
         const { data } = await this.db.from("project_contacts").select("id, name, email, role").eq("project_id", projectId).order("created_at");
         return (data ?? []) as (ContactInput & { id: string })[];
@@ -108,6 +113,11 @@ export class SupabaseProjectRepository implements ProjectRepository {
             .eq("project_id", projectId)
             .order("created_at", { ascending: false });
         return (data ?? []).map((d) => ({ id: d.id, fileName: d.file_name, mimeType: d.mime_type, sizeBytes: d.size_bytes, createdAt: d.created_at }));
+    }
+
+    async listDocumentFiles(projectId: string): Promise<StoredFile[]> {
+        const { data } = await this.db.from("project_documents").select("file_name, storage_path, mime_type, size_bytes").eq("project_id", projectId).order("created_at");
+        return (data ?? []).map((d) => ({ path: d.storage_path, fileName: d.file_name, mimeType: d.mime_type ?? "", sizeBytes: d.size_bytes ?? 0 }));
     }
 
     async attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[]): Promise<Result<null>> {

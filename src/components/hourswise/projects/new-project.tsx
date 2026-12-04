@@ -1,18 +1,42 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle, Edit05, File06, Stars02 } from "@untitledui/icons";
+import { ArrowRight, CheckCircle, Edit05, File06, Save01, Stars02 } from "@untitledui/icons";
 import { type ExtractResult, createProjectAction, extractAction, startFromDocumentsAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { DocumentDropzone, formatBytes } from "@/components/hourswise/projects/document-dropzone";
+import { useSavedDraft } from "@/components/hourswise/projects/draft-autosave";
 import { EMPTY_PROJECT, ProjectForm, type ProjectFormValues } from "@/components/hourswise/projects/project-form";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
 import { cx } from "@/utils/cx";
 
 /* ------------------------------ Start: choose ------------------------------ */
 
+const ContinueDraft = () => {
+    const draft = useSavedDraft<ProjectFormValues>("new-project");
+    if (!draft) return null;
+    return (
+        <a
+            href="/projects/new?mode=manual&resume=1"
+            className="group hw-rise col-span-full flex items-center gap-4 rounded-xl border border-secondary px-5 py-4 transition hover:bg-primary_hover"
+        >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-fg-brand-primary">
+                <Save01 className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-primary">Continue your draft{draft.values.name ? `: ${draft.values.name}` : ""}</p>
+                <p className="text-sm text-tertiary">
+                    Saved on this device {new Date(draft.savedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                </p>
+            </div>
+            <ArrowRight className="size-5 text-fg-quaternary transition group-hover:translate-x-0.5" />
+        </a>
+    );
+};
+
 export const NewProjectStart = ({ aiAvailable }: { aiAvailable: boolean }) => (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
+        <ContinueDraft />
         <section className="hw-rise rounded-xl border border-secondary p-6">
             <div className="mb-5 flex items-start justify-between gap-4">
                 <div>
@@ -58,8 +82,15 @@ export const NewProjectStart = ({ aiAvailable }: { aiAvailable: boolean }) => (
 
 /* ------------------------------ Manual form -------------------------------- */
 
-export const ManualProjectForm = ({ initial }: { initial: Partial<ProjectFormValues> }) => (
-    <ProjectForm initial={{ ...EMPTY_PROJECT, ...initial }} action={createProjectAction} submitLabel="Create project" pendingLabel="Creating project" />
+export const ManualProjectForm = ({ initial, resume }: { initial: Partial<ProjectFormValues>; resume?: boolean }) => (
+    <ProjectForm
+        initial={{ ...EMPTY_PROJECT, ...initial }}
+        action={createProjectAction}
+        submitLabel="Create project"
+        pendingLabel="Creating project"
+        autosaveKey="new-project"
+        resumeDraft={resume}
+    />
 );
 
 /* --------------------------- Review AI extraction -------------------------- */
@@ -203,6 +234,7 @@ export const ReviewExtraction = ({ draftId, brief, skipped }: { draftId: string;
             aiFields={prepared?.aiFields}
             action={createProjectAction}
             draftId={draftId}
+            autosaveKey={`review-${draftId}`}
             header={header}
             submitLabel="Create project"
             pendingLabel="Creating project"

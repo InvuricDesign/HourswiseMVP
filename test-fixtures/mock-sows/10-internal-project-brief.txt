@@ -1,0 +1,17 @@
+INTERNAL PROJECT BRIEF: Move payroll to the new HR system
+
+Owner: Finance and HR, Invuric Technologies (internal, no client)
+
+Why: Payroll runs in spreadsheets and an old desktop tool. Errors in leave deductions cost us about 6 hours every month to fix.
+
+What needs to happen:
+- Pick an HR and payroll system (shortlist: Keka, greytHR, Zoho People)
+- Clean and import employee records for 48 employees
+- Set up salary structures, leave policies and tax declarations
+- Run two months of parallel payroll in the old and new systems
+- Train managers on leave approvals
+- Switch off the old tool
+
+When: we want the first live payroll in the new system for April 2027 salaries, paid on 30 April.
+Budget: up to INR 3 lakh for the first year of software, no external consultants.
+People: Shreya (HR lead), Vikram (Finance), one IT person part time.
