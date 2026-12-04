@@ -1,14 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Figtree, Instrument_Sans } from "next/font/google";
 import { RouteProvider } from "@/providers/router-provider";
 import { Theme } from "@/providers/theme";
 import "@/styles/globals.css";
 import { cx } from "@/utils/cx";
 
-const inter = Inter({
+// Brand fonts (Hourswise brand guidelines): Instrument Sans for headings, Figtree for text.
+const instrumentSans = Instrument_Sans({
     subsets: ["latin"],
     display: "swap",
-    variable: "--font-inter",
+    variable: "--font-instrument-sans",
+});
+
+const figtree = Figtree({
+    subsets: ["latin"],
+    display: "swap",
+    variable: "--font-figtree",
 });
 
 export const metadata: Metadata = {
@@ -18,7 +25,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
     themeColor: "#7f56d9",
-    colorScheme: "light dark",
+    colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -28,7 +35,7 @@ export default function RootLayout({
 }>) {
     return (
         <html lang="en" suppressHydrationWarning>
-            <body className={cx(inter.variable, "bg-primary antialiased")}>
+            <body className={cx(instrumentSans.variable, figtree.variable, "bg-primary antialiased")}>
                 <RouteProvider>
                     <Theme>{children}</Theme>
                 </RouteProvider>
