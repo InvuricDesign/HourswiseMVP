@@ -1,7 +1,7 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import { CheckSquare, ChevronDown, ChevronRight, Flag05, Package, Plus, Stars02 } from "@untitledui/icons";
+import { CheckSquare, ChevronDown, ChevronRight, Flag05, LayersThree01, Package, Plus, Stars02 } from "@untitledui/icons";
 import { addDays, toDay, weekdayOf } from "@/lib/plan-dates";
 import { cx } from "@/utils/cx";
 
@@ -21,7 +21,11 @@ export type GanttItem = {
     endDate: string | null;
     sortOrder: number;
     createdByAi: boolean;
+    sourceRequirement?: string | null;
 };
+
+/** Which add row is open: a phase id (add an item to it), "phase" (add a phase) or none. */
+export type AddingRow = string | null;
 
 export type Zoom = "week" | "month" | "quarter";
 const DAY_WIDTH: Record<Zoom, number> = { week: 36, month: 14, quarter: 5 };
@@ -44,17 +48,19 @@ type Props = {
     onSelect: (id: string) => void;
     onChangeDates: (id: string, startDate: string, endDate: string) => void;
     onQuickAdd: (parentId: string, type: "task" | "milestone" | "deliverable", title: string) => void;
+    onAddPhase: (title: string) => void;
+    adding: AddingRow;
+    onAddingChange: (row: AddingRow) => void;
 };
 
-type Row = { kind: "phase"; item: GanttItem; childCount: number } | { kind: "item"; item: GanttItem } | { kind: "add"; parentId: string };
+type Row = { kind: "phase"; item: GanttItem; childCount: number } | { kind: "item"; item: GanttItem } | { kind: "add"; parentId: string } | { kind: "addPhase" };
 
 const TYPE_ICON = { task: CheckSquare, milestone: Flag05, deliverable: Package } as const;
 
-export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, workingDays, projectStart, projectEnd, zoom, selectedId, onSelect, onChangeDates, onQuickAdd }: Props) => {
+export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, workingDays, projectStart, projectEnd, zoom, selectedId, onSelect, onChangeDates, onQuickAdd, onAddPhase, adding, onAddingChange: setAdding }: Props) => {
     const dayWidth = DAY_WIDTH[zoom];
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
     const [preview, setPreview] = useState<{ id: string; startDate: string; endDate: string } | null>(null);
-    const [adding, setAdding] = useState<string | null>(null);
     const scroller = useRef<HTMLDivElement>(null);
     const working = useMemo(() => new Set(workingDays), [workingDays]);
     const [LEFT, setLeft] = useState(LEFT_WIDE);
@@ -84,6 +90,7 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
                 }
             });
         items.filter((i) => i.type !== "phase" && !i.parentId).forEach((i) => out.push({ kind: "item", item: i }));
+        out.push({ kind: "addPhase" });
         return out;
     }, [items, collapsed]);
 
@@ -189,13 +196,13 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
     }, [range, dayWidth, zoom, working]);
 
     const rowIndex = new Map<string, number>();
-    rows.forEach((r, i) => r.kind !== "add" && rowIndex.set(r.item.id, i));
+    rows.forEach((r, i) => (r.kind === "phase" || r.kind === "item") && rowIndex.set(r.item.id, i));
     const width = range.days * dayWidth;
     const height = rows.length * ROW;
     const todayX = (toDay(new Date().toISOString().slice(0, 10)) - range.start) * dayWidth;
 
     return (
-        <div ref={scroller} className="relative overflow-auto rounded-xl border border-secondary bg-primary" style={{ maxHeight: "calc(100dvh - 300px)", minHeight: 360 }}>
+        <div ref={scroller} className="relative overflow-auto rounded-xl border border-secondary bg-primary" style={{ maxHeight: "calc(100dvh - 300px)" }}>
             <div className="relative" style={{ width: LEFT + width, minHeight: HEADER + height }}>
                 {/* Header */}
                 <div className="sticky top-0 z-30 flex border-b border-secondary bg-primary" style={{ height: HEADER }}>
@@ -223,7 +230,9 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
                     {/* Outline */}
                     <div className="sticky left-0 z-20 border-r border-secondary bg-primary" style={{ width: LEFT, minWidth: LEFT }}>
                         {rows.map((r, i) =>
-                            r.kind === "add" ? (
+                            r.kind === "addPhase" ? (
+                                <PhaseAdd key="add-phase" open={adding === "phase"} onOpen={() => setAdding("phase")} onClose={() => setAdding(null)} onAdd={onAddPhase} />
+                            ) : r.kind === "add" ? (
                                 <QuickAdd key={`add-${r.parentId}`} open={adding === r.parentId} onOpen={() => setAdding(r.parentId)} onClose={() => setAdding(null)} onAdd={(type, title) => onQuickAdd(r.parentId, type, title)} />
                             ) : r.kind === "phase" ? (
                                 <button
@@ -263,7 +272,14 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
                                         return <Icon className={cx("size-4 shrink-0", critical.has(r.item.id) ? "text-fg-error-primary" : "text-fg-quaternary")} />;
                                     })()}
                                     <span className="min-w-0 flex-1 truncate text-sm text-secondary">{r.item.title}</span>
-                                    {r.item.createdByAi && <Stars02 className="size-3.5 shrink-0 text-fg-brand-primary" aria-label="Drafted by AI" />}
+                                    {r.item.createdByAi &&
+                                        (r.item.sourceRequirement ? (
+                                            <Stars02 className="size-3.5 shrink-0 text-fg-brand-primary" aria-label="Drafted by AI from your documents" />
+                                        ) : (
+                                            <span className="shrink-0 rounded-full px-1.5 py-px text-[11px] font-medium text-tertiary ring-1 ring-secondary ring-inset" title="AI suggested this. It isn't in your documents.">
+                                                Suggested
+                                            </span>
+                                        ))}
                                     {r.item.ownerName && <span className="max-w-20 shrink-0 truncate text-xs text-quaternary">{r.item.ownerName}</span>}
                                 </button>
                             ),
@@ -333,7 +349,7 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
 
                         {/* Bars */}
                         {rows.map((r, i) => {
-                            if (r.kind === "add") return null;
+                            if (r.kind === "add" || r.kind === "addPhase") return null;
                             const item = r.item;
                             if (r.kind === "phase") {
                                 const span = phaseSpans[item.id];
@@ -411,6 +427,40 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
 };
 
 /* Quick add row under each phase. */
+const PhaseAdd = ({ open, onOpen, onClose, onAdd }: { open: boolean; onOpen: () => void; onClose: () => void; onAdd: (title: string) => void }) => {
+    const [title, setTitle] = useState("");
+    if (!open)
+        return (
+            <button onClick={onOpen} className="flex w-full items-center gap-2 overflow-hidden border-b border-secondary px-3 text-left text-sm font-medium whitespace-nowrap text-tertiary transition hover:bg-primary_hover hover:text-secondary" style={{ height: ROW }}>
+                <LayersThree01 className="size-4 shrink-0" /> <span className="truncate">Add phase</span>
+            </button>
+        );
+    return (
+        <form
+            className="flex items-center gap-1.5 border-b border-secondary bg-primary px-2"
+            style={{ height: ROW }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (!title.trim()) return;
+                onAdd(title.trim());
+                setTitle("");
+            }}
+        >
+            <LayersThree01 className="ml-1 size-4 shrink-0 text-fg-quaternary" />
+            <input
+                autoFocus
+                aria-label="Phase name"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && onClose()}
+                onBlur={() => !title && onClose()}
+                placeholder="Phase name, then Enter"
+                className="h-7 min-w-0 flex-1 rounded-md px-2 text-sm text-primary ring-1 ring-primary outline-none focus:ring-brand"
+            />
+        </form>
+    );
+};
+
 const QuickAdd = ({ open, onOpen, onClose, onAdd }: { open: boolean; onOpen: () => void; onClose: () => void; onAdd: (type: "task" | "milestone" | "deliverable", title: string) => void }) => {
     const [title, setTitle] = useState("");
     const [type, setType] = useState<"task" | "milestone" | "deliverable">("task");

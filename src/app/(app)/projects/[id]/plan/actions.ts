@@ -56,14 +56,39 @@ export async function fixOrderAction(projectId: string): Promise<PlanActionResul
     return result.ok ? done(projectId, shiftedMessage(result.data.shifted) ?? "Everything is already in order.") : { ok: false, message: result.error.message };
 }
 
-export async function generatePlanAction(projectId: string, note: string | null): Promise<PlanActionResult & { assumptions?: string[]; code?: string }> {
-    const { company, services } = await requireWorkspace();
+export async function generatePlanAction(projectId: string, note: string | null): Promise<PlanActionResult & { code?: string }> {
+    const { user, company, services } = await requireWorkspace();
     const project = await services.projects.overview(projectId);
     if (!project) return { ok: false, message: "We couldn't find that project." };
-    const result = await services.plans.generateWithAI(project.project, company.id, company.settings, note?.trim().slice(0, 500) || null);
+    const result = await services.plans.generateWithAI(user, project.project, company.id, company.settings, note?.trim().slice(0, 500) || null);
     if (!result.ok) return { ok: false, code: result.error.code, message: result.error.message };
-    revalidatePath(`/projects/${projectId}`, "layout");
-    return { ok: true, message: `AI drafted ${result.data.items} items. Review and adjust before approving.`, assumptions: result.data.assumptions };
+    const { items, suggested } = result.data;
+    const fromDocs = items - suggested;
+    return done(
+        projectId,
+        suggested === items
+            ? `AI suggested ${items} items. Nothing came from documents, so check each one, then keep or discard the draft.`
+            : `AI drafted ${items} items: ${fromDocs} from your documents and ${suggested} suggested. Review them, then keep or discard the draft.`,
+    );
+}
+
+export async function keepDraftAction(projectId: string): Promise<PlanActionResult> {
+    const { services } = await requireWorkspace();
+    const result = await services.plans.keepDraft(projectId);
+    return result.ok ? done(projectId, "Draft kept. It's now your working plan. Approve it when it's ready.") : { ok: false, message: result.error.message };
+}
+
+export async function discardDraftAction(projectId: string): Promise<PlanActionResult> {
+    const { company, services } = await requireWorkspace();
+    const result = await services.plans.discardDraft(projectId, company.id);
+    return result.ok ? done(projectId, "Draft discarded. Your previous plan is back.") : { ok: false, message: result.error.message };
+}
+
+export async function addPhasesAction(projectId: string, titles: string[]): Promise<PlanActionResult & { ids?: string[] }> {
+    const { company, services } = await requireWorkspace();
+    const result = await services.plans.addPhases(projectId, company.id, Array.isArray(titles) ? titles.map(String) : []);
+    if (!result.ok) return { ok: false, message: result.error.message };
+    return { ...done(projectId), ids: result.data.ids };
 }
 
 export async function clearPlanAction(projectId: string): Promise<PlanActionResult> {

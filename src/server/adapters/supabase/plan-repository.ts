@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
-import type { NewPlanItem, PlanRepository } from "@/server/ports";
+import type { NewPlanItem, PlanDraft, PlanRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
 type ItemRow = {
@@ -136,5 +136,23 @@ export class SupabasePlanRepository implements PlanRepository {
         const version = (current?.version ?? 0) + 1;
         const { error } = await this.db.from("plan_baselines").insert({ project_id: projectId, company_id: companyId, approved_by: approvedBy, version, snapshot });
         return error ? fail("approve_failed", "We couldn't approve the plan. Please try again.") : ok({ version });
+    }
+
+    async findDraft(projectId: string): Promise<PlanDraft | null> {
+        const { data } = await this.db.from("plan_drafts").select("previous, assumptions, created_at").eq("project_id", projectId).maybeSingle();
+        return data ? { previous: data.previous as PlanSnapshot, assumptions: (data.assumptions as string[]) ?? [], createdAt: data.created_at } : null;
+    }
+
+    async saveDraft(projectId: string, companyId: string, createdBy: string, previous: PlanSnapshot, assumptions: string[]): Promise<Result<null>> {
+        const existing = await this.findDraft(projectId);
+        const { error } = existing
+            ? await this.db.from("plan_drafts").update({ assumptions }).eq("project_id", projectId)
+            : await this.db.from("plan_drafts").insert({ project_id: projectId, company_id: companyId, created_by: createdBy, previous, assumptions });
+        return error ? fail("save_failed", SAVE_FAILED) : ok(null);
+    }
+
+    async deleteDraft(projectId: string): Promise<Result<null>> {
+        const { error } = await this.db.from("plan_drafts").delete().eq("project_id", projectId);
+        return error ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 }

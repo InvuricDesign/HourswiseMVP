@@ -6,7 +6,7 @@
         "dev": "next dev --turbopack",
         "build": "next build",
         "start": "next start",
-        "test": "tsx src/server/domain/plan.test.ts"
+        "test": "tsx src/server/domain/plan.test.ts && tsx src/server/services/ai-plan-parser.test.ts"
     },
     "dependencies": {
         "@anthropic-ai/sdk": "^1.16.0",

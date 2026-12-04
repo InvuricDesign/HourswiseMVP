@@ -61,7 +61,14 @@ export interface PlanRepository {
     removeDependency(predecessorId: string, successorId: string): Promise<Result<null>>;
     latestBaseline(projectId: string): Promise<Baseline | null>;
     saveBaseline(projectId: string, companyId: string, approvedBy: string, snapshot: PlanSnapshot): Promise<Result<{ version: number }>>;
+    /** An AI draft waiting for keep or discard, with the plan it replaced. */
+    findDraft(projectId: string): Promise<PlanDraft | null>;
+    /** Starts a draft; if one is already open, keeps its original "previous" plan and updates the assumptions. */
+    saveDraft(projectId: string, companyId: string, createdBy: string, previous: PlanSnapshot, assumptions: string[]): Promise<Result<null>>;
+    deleteDraft(projectId: string): Promise<Result<null>>;
 }
+
+export type PlanDraft = { previous: PlanSnapshot; assumptions: string[]; createdAt: string };
 
 export type StoredFile = { path: string; fileName: string; mimeType: string; sizeBytes: number };
 
@@ -72,7 +79,7 @@ export interface DocumentStorage {
     list(companyId: string, folder: string): Promise<StoredFile[]>;
 }
 
-export type AIUnavailableReason = "not_configured" | "timeout" | "rate_limited" | "invalid_output" | "error";
+export type AIUnavailableReason = "not_configured" | "timeout" | "rate_limited" | "invalid_output" | "cut_off" | "error";
 export type AIResult<T> = { ok: true; data: T; model: string } | { ok: false; reason: AIUnavailableReason; message: string };
 
 /** A document handed to the AI: PDFs go as files, other formats as extracted text. */
