@@ -1,5 +1,26 @@
+import type { Metadata } from "next";
 import { ProjectsEmpty } from "@/components/hourswise/empty-screens";
+import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
+import { requireWorkspace } from "@/server/session";
 
-export default function ProjectsPage() {
-    return <ProjectsEmpty />;
+export const metadata: Metadata = { title: "Projects" };
+
+export default async function ProjectsPage() {
+    const { company, services } = await requireWorkspace();
+    const projects = await services.projects.list(company.id);
+    if (projects.length === 0) return <ProjectsEmpty />;
+    return (
+        <ProjectsTable
+            projects={projects.map((p) => ({
+                id: p.id,
+                name: p.name,
+                kind: p.kind,
+                status: p.status,
+                clientName: p.clientName,
+                startDate: p.startDate,
+                endDate: p.endDate,
+                updatedAt: p.updatedAt,
+            }))}
+        />
+    );
 }

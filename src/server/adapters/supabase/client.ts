@@ -1,12 +1,12 @@
-import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import "server-only";
 import { serverEnv } from "@/server/env";
 
 /**
- * The ONLY place the app creates a Supabase client.
- * Screens and components never import this. They call services in src/server/*,
- * so replacing Supabase (Azure, AWS) means rewriting src/server/backend and the services, not the UI.
+ * The ONLY place the app creates a Supabase client (used by src/server/container.ts).
+ * Screens never import this; they call services, so replacing Supabase means writing
+ * new adapters, not touching the UI.
  */
 export async function getSupabase() {
     const cookieStore = await cookies();

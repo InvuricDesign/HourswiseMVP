@@ -138,13 +138,23 @@ export const ErrorState = ({
  * Shown wherever an AI result would appear but AI failed or is off.
  * SOW rule: the page still works and offers the manual route.
  */
-export const AIUnavailableNotice = ({ message, onRetry, manualAction }: { message: string; onRetry?: () => void; manualAction?: ReactNode }) => (
+export const AIUnavailableNotice = ({
+    title = "AI unavailable",
+    message,
+    onRetry,
+    manualAction,
+}: {
+    title?: string;
+    message: string;
+    onRetry?: () => void;
+    manualAction?: ReactNode;
+}) => (
     <div className="flex flex-col gap-3 rounded-xl bg-secondary p-4 ring-1 ring-secondary ring-inset sm:flex-row sm:items-center" role="status">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-fg-quaternary ring-1 ring-secondary ring-inset">
             <Stars02 className="size-5" />
         </span>
         <div className="flex-1">
-            <p className="text-sm font-semibold text-secondary">AI summary unavailable</p>
+            <p className="text-sm font-semibold text-secondary">{title}</p>
             <p className="text-sm text-tertiary">{message}</p>
         </div>
         <div className="flex gap-2">

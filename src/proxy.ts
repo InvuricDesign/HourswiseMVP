@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { refreshSession } from "@/server/backend/session";
+import { refreshSession } from "@/server/adapters/supabase/session";
 
 /** Pages a signed out visitor may open. Everything else requires a session. */
-const PUBLIC_PATHS = ["/log-in", "/sign-up", "/verify-email", "/forgot-password", "/auth/callback", "/check-in"];
+const PUBLIC_PATHS = ["/log-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password", "/auth/callback", "/auth/microsoft", "/check-in"];
 
 /** Pages a signed in user should not see (they go to the app instead). */
 const SIGNED_OUT_ONLY = ["/log-in", "/sign-up", "/forgot-password"];

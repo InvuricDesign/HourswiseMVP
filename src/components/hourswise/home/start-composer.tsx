@@ -1,43 +1,58 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, startTransition, useRef, useState } from "react";
 import { ArrowUp, File06, Paperclip, Plus, Stars02, Users01, XClose } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
+import { startFromDocumentsAction } from "@/app/(app)/projects/actions";
+import { FormAlert, useFormAction } from "@/components/hourswise/forms";
 import { cx } from "@/utils/cx";
 
 /**
- * The conversational starting point on Home: drop an SOW or PRD, or describe the
- * project in a sentence. Hands off to project creation (W02 TF01), which does the
- * AI extraction and the review step.
+ * Conversational starting point on Home (approved rules):
+ * - Documents attached: they are uploaded and AI reads them (the only path that uses AI).
+ * - Text only: no AI. Opens the short setup form with the text filled in. Instant and free.
+ * - AI off or unavailable: the box says so; documents are still saved and setup is manual.
  */
 
-const ACCEPTED = ".pdf,.doc,.docx,.txt,.md";
+export const ACCEPTED_DOCUMENTS = ".pdf,.doc,.docx,.txt,.md";
+const MAX_FILES = 5;
 
-export const StartComposer = ({ hrefFor = (h: string) => h }: { hrefFor?: (href: string) => string }) => {
+export const StartComposer = ({ aiAvailable = true, hrefFor = (h: string) => h }: { aiAvailable?: boolean; hrefFor?: (href: string) => string }) => {
     const router = useRouter();
     const fileInput = useRef<HTMLInputElement>(null);
     const [text, setText] = useState("");
     const [files, setFiles] = useState<File[]>([]);
-    const canSubmit = text.trim().length > 0 || files.length > 0;
+    const [state, action, pending] = useFormAction(startFromDocumentsAction);
+    const canSubmit = (text.trim().length > 0 || files.length > 0) && !pending;
 
     const submit = (event?: FormEvent) => {
         event?.preventDefault();
         if (!canSubmit) return;
-        const params = new URLSearchParams({ mode: files.length ? "upload" : "describe" });
-        if (text.trim()) params.set("brief", text.trim().slice(0, 500));
-        router.push(hrefFor(`/projects/new?${params.toString()}`));
+        if (files.length === 0) {
+            // Text only never calls AI: straight to the setup form, prefilled.
+            const brief = text.trim().slice(0, 500);
+            const params = new URLSearchParams({ mode: "manual", name: brief.slice(0, 160) });
+            if (brief.length > 60) params.set("brief", brief);
+            router.push(hrefFor(`/projects/new?${params.toString()}`));
+            return;
+        }
+        const form = new FormData();
+        files.forEach((f) => form.append("documents", f));
+        if (text.trim()) form.set("brief", text.trim());
+        startTransition(() => action(form));
     };
 
     const addFiles = (list: FileList | null) => {
         if (!list) return;
-        // Keyed by name and size so the same file can't be added twice.
+        // Keyed by name and size so the same file isn't added twice.
         const byKey = new Map(files.map((f) => [`${f.name}:${f.size}`, f]));
         Array.from(list).forEach((f) => byKey.set(`${f.name}:${f.size}`, f));
-        setFiles(Array.from(byKey.values()));
+        setFiles(Array.from(byKey.values()).slice(0, MAX_FILES));
     };
 
     return (
         <div className="flex flex-col gap-4">
+            {state.message && <FormAlert>{state.message}</FormAlert>}
             <form
                 onSubmit={submit}
                 onDragOver={(e) => e.preventDefault()}
@@ -48,7 +63,7 @@ export const StartComposer = ({ hrefFor = (h: string) => h }: { hrefFor?: (href:
                 className="rounded-2xl border border-primary bg-primary p-2 shadow-lg transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand-100"
             >
                 <label htmlFor="start-brief" className="sr-only">
-                    Describe your project or attach documents
+                    Drop your SOW or PRD, or type a project name
                 </label>
                 <textarea
                     id="start-brief"
@@ -58,7 +73,7 @@ export const StartComposer = ({ hrefFor = (h: string) => h }: { hrefFor?: (href:
                     onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) submit(e);
                     }}
-                    placeholder="Drop an SOW or PRD, or describe the project in a sentence…"
+                    placeholder={files.length ? "Add a note for AI (optional), then press Enter" : "Drop your SOW or PRD, or type a project name…"}
                     className="w-full resize-none bg-transparent px-4 pt-3 pb-2 text-lg text-primary outline-none placeholder:text-placeholder"
                 />
 
@@ -86,7 +101,7 @@ export const StartComposer = ({ hrefFor = (h: string) => h }: { hrefFor?: (href:
 
                 <div className="flex items-center justify-between px-2 pb-1">
                     <div className="flex items-center gap-1">
-                        <input ref={fileInput} type="file" multiple accept={ACCEPTED} className="hidden" onChange={(e) => addFiles(e.target.files)} />
+                        <input ref={fileInput} type="file" multiple accept={ACCEPTED_DOCUMENTS} className="hidden" onChange={(e) => addFiles(e.target.files)} />
                         <button
                             type="button"
                             onClick={() => fileInput.current?.click()}
@@ -95,27 +110,41 @@ export const StartComposer = ({ hrefFor = (h: string) => h }: { hrefFor?: (href:
                             <Paperclip className="size-4" /> Attach documents
                         </button>
                         <span className="mx-1 hidden h-4 w-px bg-border-secondary sm:block" />
-                        <span className="hidden items-center gap-1 px-2 text-xs font-medium text-brand-secondary sm:inline-flex">
-                            <Stars02 className="size-3.5" /> AI drafts, you review
+                        <span
+                            className={cx(
+                                "hidden items-center gap-1 px-2 text-xs font-medium sm:inline-flex",
+                                aiAvailable ? "text-brand-secondary" : "text-tertiary",
+                            )}
+                        >
+                            <Stars02 className="size-3.5" />
+                            {aiAvailable ? "AI reads documents, you review" : "AI is off. Documents are saved and you set up manually"}
                         </span>
                     </div>
                     <button
                         type="submit"
                         disabled={!canSubmit}
-                        aria-label="Start project"
+                        aria-label={files.length ? "Upload and read documents" : "Continue to setup"}
                         className={cx(
                             "flex size-9 items-center justify-center rounded-lg text-white shadow-sm outline-focus-ring transition focus-visible:outline-2",
-                            canSubmit ? "hw-gradient hover:opacity-95" : "cursor-not-allowed bg-tertiary text-fg-quaternary shadow-none",
+                            canSubmit
+                                ? files.length && aiAvailable
+                                    ? "hw-gradient hover:opacity-95"
+                                    : "bg-brand-solid hover:bg-brand-solid_hover"
+                                : "cursor-not-allowed bg-tertiary text-fg-quaternary shadow-none",
                         )}
                     >
-                        <ArrowUp className="size-5" />
+                        {pending ? (
+                            <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                        ) : (
+                            <ArrowUp className="size-5" />
+                        )}
                     </button>
                 </div>
             </form>
 
             <div className="flex flex-wrap items-center justify-center gap-2">
                 {[
-                    { label: "Client project from an SOW", icon: File06, href: "/projects/new?mode=upload&kind=client" },
+                    { label: "Client project from an SOW", icon: File06, href: "/projects/new?mode=upload" },
                     { label: "Internal project", icon: Users01, href: "/projects/new?mode=manual&kind=internal" },
                     { label: "Set up manually", icon: Plus, href: "/projects/new?mode=manual" },
                 ].map((c) => (

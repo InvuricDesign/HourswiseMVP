@@ -11,6 +11,9 @@ const nextConfig = {
     },
     experimental: {
         optimizePackageImports: ["@untitledui/icons"],
+        // Project documents (up to 5 files of 20 MB) are uploaded through server actions.
+        serverActions: { bodySizeLimit: "100mb" },
+        proxyClientMaxBodySize: "100mb",
     },
 };
 

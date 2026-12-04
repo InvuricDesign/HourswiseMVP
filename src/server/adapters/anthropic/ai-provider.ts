@@ -1,0 +1,89 @@
+import Anthropic from "@anthropic-ai/sdk";
+import "server-only";
+import type { z } from "zod";
+import type { AIDocument, AIProvider, AIRequest, AIResult, AIUnavailableReason } from "@/server/ports";
+
+/**
+ * AIProvider backed by Anthropic's Claude.
+ *
+ * Product rule (SOW): AI is assistive. Calls never throw: callers get either a result
+ * or { ok: false, reason, message } and must offer their manual route.
+ */
+
+const DEFAULT_MODEL = "claude-sonnet-5-5";
+const DEFAULT_TIMEOUT_MS = 90_000;
+
+const MESSAGES: Record<AIUnavailableReason, string> = {
+    not_configured: "AI isn't switched on for this workspace yet. You can continue manually.",
+    timeout: "AI took too long to respond. You can retry or continue manually.",
+    rate_limited: "AI is busy right now. Try again in a minute, or continue manually.",
+    invalid_output: "AI returned something we couldn't use. You can retry or continue manually.",
+    error: "AI is unavailable right now. You can retry or continue manually.",
+};
+
+const unavailable = (reason: AIUnavailableReason): AIResult<never> => ({ ok: false, reason, message: MESSAGES[reason] });
+
+export class AnthropicAIProvider implements AIProvider {
+    private readonly client: Anthropic | null;
+    private readonly model: string;
+
+    constructor(apiKey: string | null, model: string | null) {
+        this.client = apiKey ? new Anthropic({ apiKey }) : null;
+        this.model = model || DEFAULT_MODEL;
+    }
+
+    get isConfigured() {
+        return this.client !== null;
+    }
+
+    async askText(request: AIRequest): Promise<AIResult<string>> {
+        if (!this.client) return unavailable("not_configured");
+        try {
+            const response = await this.client.messages.create(
+                {
+                    model: this.model,
+                    max_tokens: request.maxTokens ?? 2048,
+                    system: request.system,
+                    messages: [{ role: "user", content: [...(request.documents ?? []).map(toContentBlock), { type: "text", text: request.prompt }] }],
+                },
+                { timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS, maxRetries: 1 },
+            );
+            const text = response.content
+                .filter((b) => b.type === "text")
+                .map((b) => (b as { text: string }).text)
+                .join("\n")
+                .trim();
+            return text ? { ok: true, data: text, model: this.model } : unavailable("invalid_output");
+        } catch (err) {
+            return unavailable(classify(err));
+        }
+    }
+
+    async askJSON<T>(request: AIRequest & { schema: z.ZodType<T> }): Promise<AIResult<T>> {
+        const result = await this.askText({ ...request, system: `${request.system}\n\nRespond with one JSON object only. No prose, no markdown fences.` });
+        if (!result.ok) return result;
+        try {
+            const cleaned = result.data.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+            const start = cleaned.indexOf("{");
+            const end = cleaned.lastIndexOf("}");
+            const parsed = request.schema.safeParse(JSON.parse(cleaned.slice(start, end + 1)));
+            return parsed.success ? { ok: true, data: parsed.data, model: result.model } : unavailable("invalid_output");
+        } catch {
+            return unavailable("invalid_output");
+        }
+    }
+}
+
+function toContentBlock(doc: AIDocument): Anthropic.ContentBlockParam {
+    if (doc.kind === "pdf") {
+        return { type: "document", title: doc.name, source: { type: "base64", media_type: "application/pdf", data: doc.base64 } };
+    }
+    return { type: "document", title: doc.name, source: { type: "text", media_type: "text/plain", data: doc.text } };
+}
+
+function classify(err: unknown): AIUnavailableReason {
+    if (err instanceof Anthropic.APIConnectionTimeoutError) return "timeout";
+    if (err instanceof Anthropic.RateLimitError) return "rate_limited";
+    if (err instanceof Anthropic.APIError && (err.status === 529 || err.status === 503)) return "rate_limited";
+    return "error";
+}

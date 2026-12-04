@@ -17,27 +17,35 @@ This MVP is tested with 5 to 6 users, then handed to engineering. The frontend i
 ```
 src/
   app/                 routes (Next.js App Router)
-    (app)/             signed in area, wrapped in AppShell
-    auth/callback/     email link landing (verification, password reset)
+    (auth)/            signed out pages: sign up, log in, verify email, forgot and reset password (W01 TF01)
+    (onboarding)/      workspace setup /welcome (W01 TF02)
+    (app)/             signed in area, wrapped in AppShell; projects/ is W02 TF01
+    auth/              email link callback, Microsoft sign in start
     dev/               design review gallery, development only
   components/
-    base/ application/ foundations/ shared-assets/   Untitled UI React (do not restyle ad hoc)
-    hourswise/         Hourswise components: app shell, logo, state patterns, screens
-  server/              ALL backend access lives here
-    backend/           the only code that knows about Supabase
-    auth/ companies/ projects/   services returning Result<T>
-    ai/claude.ts       the only code that calls Anthropic
-    env.ts             server env vars
+    base/ application/ foundations/ shared-assets/   Untitled UI React
+    hourswise/         Hourswise components: shell, logo, states, forms, auth, onboarding, projects
+  lib/                 code shared by browser and server (validation rules, form state)
+  server/              ALL backend access lives here (object oriented)
+    ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, DocumentStorage, AIProvider
+    domain/            entities and value objects with their rules (Project, WorkspaceSettings, ...)
+    services/          AuthService, WorkspaceService, ProjectService: business logic, depend only on ports
+    adapters/supabase/ Supabase implementations of the ports
+    adapters/anthropic/ Claude implementation of AIProvider
+    container.ts       composition root: the one place implementations are chosen (per request)
+    session.ts         requireWorkspace / requireVerifiedUser helpers for pages and actions
   proxy.ts             session refresh and route guard
 supabase/migrations/   SQL schema, applied to the Supabase project in order
 ```
 
 **The backend boundary is the most important rule in this repo.**
-- Only `src/server/**` may import `@supabase/*` or `@anthropic-ai/sdk`.
-- Components and pages never talk to Supabase directly. They call server actions, which call services in `src/server`.
-- Services return `Result<T>` (`src/server/result.ts`) with a user safe message, never throw to the UI.
-- AI calls go through `askText` / `askJSON` in `src/server/ai/claude.ts`, which never throw and return `{ ok: false, reason, message }` when AI is unavailable.
+- Only `src/server/adapters/**` may import `@supabase/*` or `@anthropic-ai/sdk`.
+- Pages and server actions get services from `services()` (or `requireWorkspace()`), never a database client.
+- Services depend on the interfaces in `ports.ts`, never on adapters. To move off Supabase, write new adapters and swap them in `container.ts`.
+- Services and repositories return `Result<T>` (`src/server/result.ts`) with a user safe message, never throw to the UI.
+- AI goes through `AIProvider` (`askText` / `askJSON`), which never throws and returns `{ ok: false, reason, message }` when AI is unavailable. Only uploaded documents trigger AI in project creation; typed text never does.
 - The Anthropic key is server only. Never prefix secrets with `NEXT_PUBLIC_`.
+- OOP lives in the server layer. React components stay functional. Use the data structure that fits (Set/Map for lookups, single joined queries, parallel independent reads); algorithms matter for planning (dependency graphs), change impact and capacity.
 
 **Data security.** Every table has row level security. A user only sees data of companies they belong to (`is_company_member`, `is_company_admin`). New tables must enable RLS and add policies in the same migration. Schema changes go in a new file in `supabase/migrations/` and are applied to Supabase in the same order.
 
