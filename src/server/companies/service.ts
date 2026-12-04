@@ -76,3 +76,10 @@ export async function createCompany(input: CreateCompanyInput): Promise<Result<{
     }
     return ok({ id: (data as { id: string }).id });
 }
+
+/** Number of people in a workspace (used by the getting started checklist). */
+export async function countMembers(companyId: string): Promise<number> {
+    const supabase = await getSupabase();
+    const { count, error } = await supabase.from("company_members").select("user_id", { count: "exact", head: true }).eq("company_id", companyId);
+    return error || count === null ? 1 : count;
+}

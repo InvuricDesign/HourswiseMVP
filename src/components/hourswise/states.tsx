@@ -2,7 +2,6 @@
 
 import type { FC, ReactNode } from "react";
 import { AlertCircle, Clock, RefreshCw01, Stars02 } from "@untitledui/icons";
-import { EmptyState as UUIEmptyState } from "@/components/application/empty-state/empty-state";
 import { LoadingIndicator } from "@/components/application/loading-indicator/loading-indicator";
 import { Button } from "@/components/base/buttons/button";
 import { cx } from "@/utils/cx";
@@ -11,6 +10,45 @@ import { cx } from "@/utils/cx";
  * Shared state patterns. Every screen uses these so empty, loading, error,
  * AI unavailable and stale data look and read the same everywhere.
  */
+
+/** Shared layout for simple centred states: icon tile, title, message, actions. */
+const CentredState = ({
+    icon: Icon,
+    tone = "brand",
+    title,
+    description,
+    actions,
+    size = "lg",
+    className,
+    role,
+}: {
+    icon: FC<{ className?: string }>;
+    tone?: "brand" | "error";
+    title: string;
+    description: string;
+    actions?: ReactNode;
+    size?: "sm" | "md" | "lg";
+    className?: string;
+    role?: string;
+}) => (
+    <div className={cx("flex hw-rise justify-center", size === "lg" ? "py-20" : size === "md" ? "py-14" : "py-8", className)} role={role}>
+        <div className="flex max-w-md flex-col items-center gap-5 text-center">
+            <span
+                className={cx(
+                    "flex size-12 items-center justify-center rounded-xl bg-primary shadow-md ring-1 ring-secondary",
+                    tone === "error" ? "text-fg-error-primary" : "text-fg-brand-primary",
+                )}
+            >
+                <Icon className="size-6" />
+            </span>
+            <div className="flex flex-col gap-1.5">
+                <h2 className={cx("font-display font-semibold text-primary", size === "sm" ? "text-md" : "text-xl")}>{title}</h2>
+                <p className="text-md text-tertiary">{description}</p>
+            </div>
+            {actions && <div className="flex flex-wrap items-center justify-center gap-3">{actions}</div>}
+        </div>
+    </div>
+);
 
 /** First time / nothing here yet. Always says what goes here and gives the next step. */
 export const EmptyState = ({
@@ -30,30 +68,42 @@ export const EmptyState = ({
     size?: "sm" | "md" | "lg";
     className?: string;
 }) => (
-    <div className={cx("flex justify-center overflow-hidden py-12", className)}>
-        <UUIEmptyState size={size}>
-            <UUIEmptyState.Header pattern="circle">
-                <UUIEmptyState.FeaturedIcon icon={icon} color="brand" theme="modern" />
-            </UUIEmptyState.Header>
-            <UUIEmptyState.Content>
-                <UUIEmptyState.Title>{title}</UUIEmptyState.Title>
-                <UUIEmptyState.Description>{description}</UUIEmptyState.Description>
-            </UUIEmptyState.Content>
-            {(primaryAction || secondaryAction) && (
-                <UUIEmptyState.Footer>
+    <CentredState
+        icon={icon}
+        title={title}
+        description={description}
+        size={size}
+        className={className}
+        actions={
+            primaryAction || secondaryAction ? (
+                <>
                     {secondaryAction}
                     {primaryAction}
-                </UUIEmptyState.Footer>
-            )}
-        </UUIEmptyState>
+                </>
+            ) : undefined
+        }
+    />
+);
+
+/** Skeleton loading: the shape of the page, shimmering, instead of a spinner. */
+export const PageLoading = ({ label = "Loading" }: { label?: string }) => (
+    <div className="flex flex-col gap-4 py-6" role="status" aria-live="polite" aria-label={label}>
+        <span className="h-3 w-40 animate-pulse rounded-full bg-secondary" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+                <div key={i} className="flex animate-pulse flex-col gap-3 rounded-xl border border-secondary p-4">
+                    <span className="h-2.5 w-24 rounded-full bg-secondary" />
+                    <span className="h-2 w-full rounded-full bg-secondary" />
+                    <span className="h-2 w-2/3 rounded-full bg-secondary" />
+                </div>
+            ))}
+        </div>
+        <span className="sr-only">{label}</span>
     </div>
 );
 
-export const PageLoading = ({ label = "Loading" }: { label?: string }) => (
-    <div className="flex min-h-80 items-center justify-center" role="status" aria-live="polite">
-        <LoadingIndicator type="line-spinner" size="md" label={label} />
-    </div>
-);
+/** Small inline spinner for buttons and inline waits. */
+export const InlineSpinner = ({ label }: { label?: string }) => <LoadingIndicator type="line-simple" size="sm" label={label} />;
 
 /** Something failed. Plain message plus a retry, never a dead end. */
 export const ErrorState = ({
@@ -67,24 +117,21 @@ export const ErrorState = ({
     onRetry?: () => void;
     retryLabel?: string;
 }) => (
-    <div className="flex justify-center overflow-hidden py-12" role="alert">
-        <UUIEmptyState size="md">
-            <UUIEmptyState.Header pattern="circle">
-                <UUIEmptyState.FeaturedIcon icon={AlertCircle} color="error" theme="modern" />
-            </UUIEmptyState.Header>
-            <UUIEmptyState.Content>
-                <UUIEmptyState.Title>{title}</UUIEmptyState.Title>
-                <UUIEmptyState.Description>{message}</UUIEmptyState.Description>
-            </UUIEmptyState.Content>
-            {onRetry && (
-                <UUIEmptyState.Footer>
-                    <Button color="secondary" size="md" iconLeading={RefreshCw01} onClick={onRetry}>
-                        {retryLabel}
-                    </Button>
-                </UUIEmptyState.Footer>
-            )}
-        </UUIEmptyState>
-    </div>
+    <CentredState
+        icon={AlertCircle}
+        tone="error"
+        size="md"
+        role="alert"
+        title={title}
+        description={message}
+        actions={
+            onRetry ? (
+                <Button color="secondary" size="md" iconLeading={RefreshCw01} onClick={onRetry}>
+                    {retryLabel}
+                </Button>
+            ) : undefined
+        }
+    />
 );
 
 /**

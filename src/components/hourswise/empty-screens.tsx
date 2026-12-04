@@ -1,100 +1,149 @@
 "use client";
 
-import { BarChartSquare02, Folder, FolderPlus, HelpCircle, Plus, Settings01, UploadCloud02, Users01, Zap } from "@untitledui/icons";
+import { BarChartSquare02, Folder, HelpCircle, Plus, Settings01, UserPlus01 } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { PageFrame } from "@/components/hourswise/app-shell";
+import { GhostReportCard, GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { EmptyState } from "@/components/hourswise/states";
 
 /**
  * First time screens for each company level section.
- * Copy explains what will live here and the one step that fills it.
+ * Each shows a faded preview of the filled page, says what will live here,
+ * and offers the one step that fills it.
  */
 
-export const HomeEmpty = ({ firstName }: { firstName?: string | null }) => (
-    <PageFrame title={firstName ? `Welcome, ${firstName}` : "Welcome to Hourswise"} description="Everything that needs your attention across projects will show up here.">
-        <EmptyState
-            icon={FolderPlus}
-            title="Start with your first project"
-            description="Upload an SOW or PRD and Hourswise drafts the project details for you to review. No documents yet? Set it up manually in a couple of minutes."
-            primaryAction={
-                <Button size="lg" iconLeading={UploadCloud02} href="/projects/new?mode=upload">
-                    Upload documents
-                </Button>
-            }
-            secondaryAction={
-                <Button size="lg" color="secondary" href="/projects/new?mode=manual">
-                    Set up manually
-                </Button>
-            }
-        />
-    </PageFrame>
-);
+type Linker = { hrefFor?: (href: string) => string };
+const id = (h: string) => h;
 
-export const ProjectsEmpty = () => (
+export const ProjectsEmpty = ({ hrefFor = id }: Linker) => (
     <PageFrame
         title="Projects"
         description="Every project in your workspace, with its health and what needs attention."
         actions={
-            <Button size="md" iconLeading={Plus} href="/projects/new">
+            <Button size="sm" iconLeading={Plus} href={hrefFor("/projects/new")}>
                 New project
             </Button>
         }
     >
-        <EmptyState
+        <PreviewEmptyState
             icon={Folder}
             title="No projects yet"
-            description="Create a project to bring its documents, plan, team and updates into one place."
-            primaryAction={
-                <Button size="lg" iconLeading={Plus} href="/projects/new">
-                    New project
-                </Button>
+            description="Create a project to bring its documents, plan, team and daily updates into one place."
+            actions={
+                <>
+                    <Button size="md" color="secondary" href={hrefFor("/projects/new?mode=manual")}>
+                        Set up manually
+                    </Button>
+                    <Button size="md" iconLeading={Plus} href={hrefFor("/projects/new")}>
+                        New project
+                    </Button>
+                </>
             }
+            preview={<GhostTable rows={6} />}
         />
     </PageFrame>
 );
 
-export const TeamEmpty = () => (
-    <PageFrame title="Team" description="Who's in your workspace, what they own and how busy they are.">
-        <EmptyState
-            icon={Users01}
+export const TeamEmpty = ({ hrefFor = id }: Linker) => (
+    <PageFrame
+        title="Team"
+        description="Who's in your workspace, what they own and how busy they are."
+        actions={
+            <Button size="sm" iconLeading={UserPlus01} href={hrefFor("/team/invite")}>
+                Invite people
+            </Button>
+        }
+    >
+        <PreviewEmptyState
+            icon={UserPlus01}
             title="It's just you for now"
-            description="Invite the people you run projects with. Team members can answer daily check-ins without learning another tool."
-            primaryAction={
-                <Button size="lg" iconLeading={Plus} isDisabled>
+            description="Invite the people you run projects with. Team members answer daily check-ins from a link, without learning another tool."
+            actions={
+                <Button size="md" iconLeading={UserPlus01} href={hrefFor("/team/invite")}>
                     Invite people
                 </Button>
             }
+            preview={<GhostTable rows={5} avatar />}
         />
     </PageFrame>
 );
 
-export const ReportsEmpty = () => (
-    <PageFrame title="Reports" description="Weekly and client reports you've generated, ready to review and share.">
-        <EmptyState
+export const ReportsEmpty = ({ hrefFor = id }: Linker) => (
+    <PageFrame title="Reports" description="Weekly and client reports, ready to review, edit and share.">
+        <PreviewEmptyState
             icon={BarChartSquare02}
             title="No reports yet"
-            description="Reports are built from a project's plan, progress and check-ins. Once a project is running, you can generate one in a click and edit it before sharing."
-            primaryAction={
-                <Button size="lg" color="secondary" href="/projects">
+            description="Reports are built from a project's plan, progress and check-ins. Once a project is running, generate one in a click and edit it before sharing."
+            actions={
+                <Button size="md" color="secondary" href={hrefFor("/projects")}>
                     Go to projects
                 </Button>
             }
+            preview={
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    {Array.from({ length: 6 }, (_, i) => (
+                        <GhostReportCard key={i} />
+                    ))}
+                </div>
+            }
         />
     </PageFrame>
 );
 
-export const IntegrationsEmpty = () => (
-    <PageFrame title="Integrations" description="Connect the tools your team already uses. They stay the source of truth; Hourswise reads from them.">
-        <EmptyState
-            icon={Zap}
-            title="No tools connected"
-            description="Connect Jira, Asana or Monday so task updates flow in automatically, and Teams, Slack or Google for communication. Everything still works without them."
-            primaryAction={
-                <Button size="lg" isDisabled>
-                    Connect a tool
-                </Button>
-            }
-        />
+type Tool = { name: string; monogram: string; category: string; description: string };
+
+const TOOLS: { group: string; description: string; tools: Tool[] }[] = [
+    {
+        group: "Task tracking",
+        description: "Task status and updates flow in automatically. These tools stay the source of truth.",
+        tools: [
+            { name: "Jira", monogram: "J", category: "Task tracking", description: "Sync issues, status and check-in updates both ways." },
+            { name: "Asana", monogram: "A", category: "Task tracking", description: "Bring tasks and progress into project health." },
+            { name: "Monday", monogram: "M", category: "Task tracking", description: "Follow boards and items without double entry." },
+        ],
+    },
+    {
+        group: "Communication",
+        description: "Send check-ins and updates where your team already talks.",
+        tools: [
+            { name: "Microsoft Teams", monogram: "T", category: "Communication", description: "Check-ins, alerts and meeting notes in Teams." },
+            { name: "Slack", monogram: "S", category: "Communication", description: "Daily check-ins and blocker alerts in channels." },
+            { name: "Google Workspace", monogram: "G", category: "Communication", description: "Calendar for meetings, Drive for documents." },
+        ],
+    },
+];
+
+export const IntegrationsCatalog = () => (
+    <PageFrame title="Integrations" description="Connect the tools your team already uses. Everything in Hourswise also works without them.">
+        <div className="flex flex-col gap-10">
+            {TOOLS.map((section, s) => (
+                <section key={section.group} className="flex hw-rise flex-col gap-4" style={{ animationDelay: `${60 + s * 60}ms` }}>
+                    <div>
+                        <h2 className="font-display text-md font-semibold text-primary">{section.group}</h2>
+                        <p className="text-sm text-tertiary">{section.description}</p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        {section.tools.map((tool) => (
+                            <div key={tool.name} className="flex flex-col gap-5 rounded-xl border border-secondary bg-primary p-5 transition hover:shadow-sm">
+                                <div className="flex items-start justify-between">
+                                    <span className="flex size-10 items-center justify-center rounded-lg bg-secondary font-display text-md font-semibold text-secondary ring-1 ring-secondary">
+                                        {tool.monogram}
+                                    </span>
+                                    <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-tertiary">Coming soon</span>
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <h3 className="text-md font-semibold text-primary">{tool.name}</h3>
+                                    <p className="text-sm text-tertiary">{tool.description}</p>
+                                </div>
+                                <Button size="sm" color="secondary" isDisabled className="w-fit">
+                                    Connect
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            ))}
+        </div>
     </PageFrame>
 );
 
@@ -106,6 +155,6 @@ export const SettingsPlaceholder = () => (
 
 export const HelpPlaceholder = () => (
     <PageFrame title="Help" description="Guides for PMs and team members.">
-        <EmptyState size="md" icon={HelpCircle} title="Help centre is on the way" description="Guides for every workflow will live here." />
+        <EmptyState size="md" icon={HelpCircle} title="Help centre is on the way" description="Step by step guides for every workflow will live here." />
     </PageFrame>
 );

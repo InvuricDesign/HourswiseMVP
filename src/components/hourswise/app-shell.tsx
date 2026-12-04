@@ -1,30 +1,40 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type FC, type ReactNode, useCallback, useState } from "react";
 import {
     BarChartSquare02,
+    ChevronLeftDouble,
+    ChevronRightDouble,
+    ChevronSelectorVertical,
     Folder,
     HelpCircle,
     Home03,
     LogOut01,
+    Plus,
+    SearchMd,
     Settings01,
     Users01,
     Zap,
 } from "@untitledui/icons";
 import { usePathname } from "next/navigation";
 import { MobileNavigationHeader } from "@/components/application/app-navigation/base-components/mobile-header";
-import { NavItemBase } from "@/components/application/app-navigation/base-components/nav-item";
-import { NavList } from "@/components/application/app-navigation/base-components/nav-list";
-import type { NavItemType } from "@/components/application/app-navigation/config";
-import { Avatar } from "@/components/base/avatar/avatar";
-import { HourswiseLogo } from "@/components/hourswise/logo";
+import { HourswiseLogo, HourswiseMark } from "@/components/hourswise/logo";
+import { SIDEBAR_COOKIE } from "@/components/hourswise/sidebar-cookie";
 import { cx } from "@/utils/cx";
+
+/**
+ * Hourswise app shell, direction A ("calm canvas"):
+ * the sidebar sits on a soft grey canvas and every page is one white sheet floating on it.
+ * The sidebar collapses to icons; the choice is remembered in a cookie so the server
+ * renders it correctly on the next visit (no flicker).
+ */
 
 export type ShellUser = { fullName: string | null; email: string };
 export type ShellCompany = { name: string; role: "admin" | "member" };
 
-/** Company level navigation. Project level navigation lives inside each project. */
-export const companyNav: NavItemType[] = [
+type NavItem = { label: string; href: string; icon: FC<{ className?: string }> };
+
+export const companyNav: NavItem[] = [
     { label: "Home", href: "/home", icon: Home03 },
     { label: "Projects", href: "/projects", icon: Folder },
     { label: "Team", href: "/team", icon: Users01 },
@@ -32,7 +42,7 @@ export const companyNav: NavItemType[] = [
     { label: "Integrations", href: "/integrations", icon: Zap },
 ];
 
-const footerNav: NavItemType[] = [
+const footerNav: NavItem[] = [
     { label: "Help", href: "/help", icon: HelpCircle },
     { label: "Settings", href: "/settings", icon: Settings01 },
 ];
@@ -43,108 +53,270 @@ export const initialsOf = (name: string | null, email: string) => {
     return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 };
 
-const SIDEBAR_WIDTH = 280;
-
 type AppShellProps = {
     user: ShellUser;
     company: ShellCompany;
     children: ReactNode;
     /** Server action that signs the user out. */
     onSignOut?: () => void | Promise<void>;
-    /** Override the active item (used by the design review gallery). */
+    /** Read from the sidebar cookie on the server. */
+    initialCollapsed?: boolean;
+    /** Override the active item (design review gallery). */
     activeUrl?: string;
+    /** Rewrite nav links (design review gallery). */
+    hrefFor?: (href: string) => string;
 };
 
-export const AppShell = ({ user, company, children, onSignOut, activeUrl }: AppShellProps) => {
+/** Tooltip that appears to the right of a collapsed sidebar item. */
+const RailTip = ({ label, show }: { label: string; show: boolean }) =>
+    show ? (
+        <span className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 -translate-y-1/2 rounded-md bg-primary-solid px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
+            {label}
+        </span>
+    ) : null;
+
+const NavLink = ({ item, active, collapsed, href }: { item: NavItem; active: boolean; collapsed: boolean; href: string }) => (
+    <a
+        href={href}
+        aria-current={active ? "page" : undefined}
+        aria-label={collapsed ? item.label : undefined}
+        className={cx(
+            "group relative flex items-center gap-2.5 rounded-lg py-1.5 text-sm font-medium outline-focus-ring transition focus-visible:outline-2",
+            collapsed ? "justify-center px-0" : "px-2.5",
+            active ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:bg-primary_hover hover:text-secondary",
+        )}
+    >
+        <item.icon className={cx("size-[18px] shrink-0", active ? "text-fg-brand-primary" : "text-fg-quaternary group-hover:text-fg-tertiary")} />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+        <RailTip label={item.label} show={collapsed} />
+    </a>
+);
+
+const Sidebar = ({
+    user,
+    company,
+    current,
+    collapsed,
+    onToggle,
+    onSignOut,
+    hrefFor,
+    isMobile = false,
+}: {
+    user: ShellUser;
+    company: ShellCompany;
+    current: string;
+    collapsed: boolean;
+    onToggle?: () => void;
+    onSignOut?: () => void | Promise<void>;
+    hrefFor: (href: string) => string;
+    isMobile?: boolean;
+}) => (
+    <aside
+        className={cx(
+            "flex h-full flex-col bg-secondary pt-6 pb-4 transition-[width] duration-200 ease-out",
+            isMobile ? "w-full px-3" : collapsed ? "w-[68px] px-3" : "w-64 px-3",
+        )}
+    >
+        {/* Logo */}
+        <div className={cx("flex h-8 items-center pb-5", collapsed ? "justify-center" : "px-2.5")}>
+            {collapsed ? <HourswiseMark className="h-[20px]" /> : <HourswiseLogo className="h-[22px]" />}
+        </div>
+
+        {/* Workspace */}
+        <button
+            className={cx(
+                "group relative mb-3 flex items-center gap-2.5 rounded-lg py-1.5 text-left outline-focus-ring transition hover:bg-primary_hover focus-visible:outline-2",
+                collapsed ? "justify-center px-0" : "px-2",
+            )}
+            aria-label={collapsed ? company.name : undefined}
+        >
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-solid font-display text-xs font-semibold text-white">
+                {company.name.slice(0, 1).toUpperCase()}
+            </span>
+            {!collapsed && (
+                <>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">{company.name}</span>
+                    <ChevronSelectorVertical className="size-4 text-fg-quaternary" />
+                </>
+            )}
+            <RailTip label={company.name} show={collapsed} />
+        </button>
+
+        {/* Search */}
+        <button
+            className={cx(
+                "group relative mb-4 flex items-center gap-2 rounded-lg border border-secondary bg-primary py-1.5 text-sm text-quaternary shadow-xs outline-focus-ring transition hover:border-primary focus-visible:outline-2",
+                collapsed ? "justify-center px-0" : "px-2.5",
+            )}
+            aria-label="Search"
+        >
+            <SearchMd className="size-4 shrink-0" />
+            {!collapsed && (
+                <>
+                    <span className="flex-1 text-left">Search</span>
+                    <kbd className="rounded border border-secondary px-1.5 font-body text-[11px] text-quaternary">⌘K</kbd>
+                </>
+            )}
+            <RailTip label="Search  ⌘K" show={collapsed} />
+        </button>
+
+        <nav className="flex flex-col gap-0.5" aria-label="Main">
+            {companyNav.map((item) => (
+                <NavLink key={item.href} item={item} active={item.href === current} collapsed={collapsed} href={hrefFor(item.href)} />
+            ))}
+        </nav>
+
+        {/* Projects section */}
+        {!collapsed ? (
+            <div className="mt-7">
+                <div className="flex items-center justify-between px-2.5">
+                    <span className="text-xs font-medium text-quaternary">Projects</span>
+                    <a
+                        href={hrefFor("/projects/new")}
+                        aria-label="New project"
+                        className="rounded p-0.5 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-tertiary"
+                    >
+                        <Plus className="size-4" />
+                    </a>
+                </div>
+                <p className="mt-2 px-2.5 text-xs leading-5 text-quaternary">Your projects will be listed here.</p>
+            </div>
+        ) : (
+            <div className="mt-5 flex justify-center border-t border-secondary pt-4">
+                <a
+                    href={hrefFor("/projects/new")}
+                    aria-label="New project"
+                    className="group relative rounded-lg p-1.5 text-fg-quaternary transition hover:bg-primary_hover"
+                >
+                    <Plus className="size-[18px]" />
+                    <RailTip label="New project" show />
+                </a>
+            </div>
+        )}
+
+        {/* Footer */}
+        <div className="mt-auto flex flex-col gap-0.5">
+            {footerNav.map((item) => (
+                <NavLink key={item.href} item={item} active={item.href === current} collapsed={collapsed} href={hrefFor(item.href)} />
+            ))}
+
+            {!isMobile && onToggle && (
+                <button
+                    onClick={onToggle}
+                    aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                    className={cx(
+                        "group relative flex items-center gap-2.5 rounded-lg py-1.5 text-sm font-medium text-tertiary outline-focus-ring transition hover:bg-primary_hover focus-visible:outline-2",
+                        collapsed ? "justify-center px-0" : "px-2.5",
+                    )}
+                >
+                    {collapsed ? (
+                        <ChevronRightDouble className="size-[18px] text-fg-quaternary" />
+                    ) : (
+                        <ChevronLeftDouble className="size-[18px] text-fg-quaternary" />
+                    )}
+                    {!collapsed && "Collapse"}
+                    <RailTip label="Expand sidebar" show={collapsed} />
+                </button>
+            )}
+
+            <div className={cx("mt-3 flex items-center gap-2.5 rounded-lg py-2", collapsed ? "justify-center px-0" : "px-2")}>
+                <span
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-tertiary text-xs font-semibold text-secondary"
+                    title={collapsed ? (user.fullName ?? user.email) : undefined}
+                >
+                    {initialsOf(user.fullName, user.email)}
+                </span>
+                {!collapsed && (
+                    <>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-primary">{user.fullName || "Your account"}</p>
+                            <p className="truncate text-xs text-tertiary">{user.email}</p>
+                        </div>
+                        {onSignOut && (
+                            <form action={onSignOut}>
+                                <button
+                                    type="submit"
+                                    aria-label="Log out"
+                                    className="flex rounded-md p-1.5 text-fg-quaternary outline-focus-ring transition hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2"
+                                >
+                                    <LogOut01 className="size-4" />
+                                </button>
+                            </form>
+                        )}
+                    </>
+                )}
+            </div>
+        </div>
+    </aside>
+);
+
+export const AppShell = ({ user, company, children, onSignOut, initialCollapsed = false, activeUrl, hrefFor = (h) => h }: AppShellProps) => {
     const pathname = usePathname();
     const current = activeUrl ?? "/" + (pathname.split("/")[1] ?? "");
+    const [collapsed, setCollapsed] = useState(initialCollapsed);
 
-    const sidebar = (
-        <aside
-            style={{ "--width": `${SIDEBAR_WIDTH}px` } as React.CSSProperties}
-            className="flex h-full w-full max-w-full flex-col justify-between overflow-auto border-secondary bg-primary pt-4 md:border-r lg:w-(--width) lg:pt-5"
-        >
-            <div className="flex flex-col gap-5 px-4 lg:px-5">
-                <HourswiseLogo />
+    const toggle = useCallback(() => {
+        setCollapsed((prev) => {
+            const next = !prev;
+            document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "expanded"}; path=/; max-age=31536000; samesite=lax`;
+            return next;
+        });
+    }, []);
 
-                <div className="flex items-center gap-3 rounded-lg bg-secondary px-3 py-2 ring-1 ring-secondary ring-inset">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-secondary ring-1 ring-secondary ring-inset">
-                        {company.name.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-primary">{company.name}</p>
-                        <p className="text-xs text-tertiary">{company.role === "admin" ? "Admin" : "Member"}</p>
-                    </div>
-                </div>
-            </div>
-
-            <NavList activeUrl={current} items={companyNav} />
-
-            <div className="mt-auto flex flex-col gap-4 px-4 py-4 lg:px-5 lg:py-5">
-                <ul className="flex flex-col">
-                    {footerNav.map((item) => (
-                        <li key={item.label} className="py-px">
-                            <NavItemBase icon={item.icon} href={item.href} type="link" current={item.href === current}>
-                                {item.label}
-                            </NavItemBase>
-                        </li>
-                    ))}
-                </ul>
-
-                <div className="flex items-center gap-3 border-t border-secondary pt-5">
-                    <Avatar size="md" initials={initialsOf(user.fullName, user.email)} alt={user.fullName ?? user.email} />
-                    <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-primary">{user.fullName || "Your account"}</p>
-                        <p className="truncate text-sm text-tertiary">{user.email}</p>
-                    </div>
-                    {onSignOut && (
-                        <form action={onSignOut}>
-                            <button
-                                type="submit"
-                                aria-label="Log out"
-                                className="flex rounded-md p-1.5 text-fg-quaternary outline-focus-ring transition hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2"
-                            >
-                                <LogOut01 className="size-5" />
-                            </button>
-                        </form>
-                    )}
-                </div>
-            </div>
-        </aside>
-    );
+    const shared = { user, company, current, onSignOut, hrefFor };
 
     return (
-        <div className="flex min-h-dvh flex-col bg-primary lg:flex-row">
-            <MobileNavigationHeader logo={<HourswiseLogo />}>{sidebar}</MobileNavigationHeader>
-            <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex">{sidebar}</div>
-            <div style={{ paddingLeft: SIDEBAR_WIDTH }} className="invisible hidden lg:sticky lg:top-0 lg:block" />
-            <main className="min-w-0 flex-1 bg-primary">{children}</main>
+        <div className="flex min-h-dvh flex-col bg-secondary lg:flex-row">
+            <MobileNavigationHeader logo={<HourswiseLogo className="h-5" />}>
+                <Sidebar {...shared} collapsed={false} isMobile />
+            </MobileNavigationHeader>
+
+            <div className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0">
+                <Sidebar {...shared} collapsed={collapsed} onToggle={toggle} />
+            </div>
+
+            <main className="min-w-0 flex-1 lg:py-2 lg:pr-2">
+                <div className="min-h-[calc(100dvh-64px)] bg-primary lg:min-h-[calc(100dvh-16px)] lg:rounded-xl lg:border lg:border-secondary lg:shadow-xs">
+                    {children}
+                </div>
+            </main>
         </div>
     );
 };
 
-/** Standard page frame: header with title, description and actions, then content. */
+/**
+ * Standard page frame inside the white sheet: a slim top bar (page name and actions),
+ * then the page heading and content.
+ */
 export const PageFrame = ({
     title,
     description,
     actions,
     children,
+    hideHeading = false,
     className,
 }: {
     title: string;
     description?: string;
     actions?: ReactNode;
     children: ReactNode;
+    /** Hide the large heading (pages that design their own hero, like Home). */
+    hideHeading?: boolean;
     className?: string;
 }) => (
-    <div className={cx("flex flex-col gap-8 px-4 pt-8 pb-12 lg:px-8 lg:pt-12", className)}>
-        <header className="flex flex-col gap-4 border-b border-secondary pb-5 md:flex-row md:items-start md:justify-between">
-            <div className="flex flex-col gap-1">
-                <h1 className="text-display-xs font-semibold text-primary">{title}</h1>
-                {description && <p className="text-md text-tertiary">{description}</p>}
-            </div>
-            {actions && <div className="flex shrink-0 gap-3">{actions}</div>}
+    <>
+        <header className="flex h-14 items-center justify-between gap-4 border-b border-secondary px-4 lg:px-8">
+            <span className="text-sm font-medium text-tertiary">{title}</span>
+            {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
-        {children}
-    </div>
+        <div className={cx("mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-16 lg:px-8", className)}>
+            {!hideHeading && (
+                <div className="flex hw-rise flex-col gap-1.5">
+                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{title}</h1>
+                    {description && <p className="max-w-2xl text-md text-tertiary">{description}</p>}
+                </div>
+            )}
+            {children}
+        </div>
+    </>
 );
