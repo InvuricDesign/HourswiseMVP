@@ -152,8 +152,7 @@ Onboarding gets a person from a link or the sign up page to the right place in u
 
 | Case | What happens |
 | --- | --- |
-| Link expired | "This link has expired." Button: Send a new link. |
-| Link already used, account verified | "Your email is already verified." Button: Sign in. |
+| Link expired or already used | "This link has expired or was already used." Buttons: Send a new link, and Sign in. One message for both, because the sign in system cannot tell them apart (decision of 8 December 2026). |
 | Email never arrives | Resend; the tip names the sender address to search for. |
 | Unverified person tries to sign in | They see Check your email with Resend, not an error. |
 

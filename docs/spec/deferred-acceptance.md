@@ -24,6 +24,10 @@ These M01 criteria are built and tested in code but can only pass for real once 
 - [ ] M01.05: Google works the same way.
 - [ ] M01.04: accounts created only with Microsoft get a reset email that says to use Continue with Microsoft.
 
+### Terms and privacy pages
+
+- [ ] M01.01.S1: the line under the Sign up button links the terms and the privacy policy (set NEXT_PUBLIC_TERMS_URL and NEXT_PUBLIC_PRIVACY_URL once the pages exist).
+
 ## Waiting on Spec A, M03 (same spec, later module)
 
 - [ ] M01.09 test 2: request to join, approve as Admin: the requester enters as Team Member with the welcome card (approving is M03.02).
