@@ -42,14 +42,14 @@ export type ExtractResult =
 
 /** Step 2: AI reads the stored documents. Runs from the review screen so we can show progress. */
 export async function extractAction(draftId: string, brief: string | null): Promise<ExtractResult> {
-    const { company, services } = await requireWorkspace();
+    const { user, company, services } = await requireWorkspace();
     if (!UUID.test(draftId)) return { ok: false, reason: "invalid", message: "This upload has expired. Start again.", files: [] };
 
     const stored = await services.projects.draftDocuments(company.id, draftId);
     const files = stored.map((f) => ({ name: f.fileName, sizeBytes: f.sizeBytes }));
     if (stored.length === 0) return { ok: false, reason: "invalid", message: "We couldn't find those documents. Upload them again.", files };
 
-    const result = await services.projects.extractFromDocuments(stored, brief);
+    const result = await services.projects.extractFromDocuments(user, company.id, draftId, stored, brief);
     return result.ok ? { ok: true, extraction: result.data, files } : { ok: false, reason: result.reason, message: result.message, files };
 }
 
@@ -79,7 +79,7 @@ export async function createProjectAction(_prev: FormState, form: FormData): Pro
 }
 
 export async function updateProjectAction(projectId: string, _prev: FormState, form: FormData): Promise<FormState> {
-    const { services } = await requireWorkspace();
+    const { user, services } = await requireWorkspace();
     let payload: unknown;
     try {
         payload = JSON.parse(String(form.get("payload") ?? "{}"));
@@ -89,7 +89,7 @@ export async function updateProjectAction(projectId: string, _prev: FormState, f
     const parsed = projectDraftSchema.safeParse(payload);
     if (!parsed.success) return { status: "error", message: "Check the highlighted fields.", fieldErrors: fieldErrorsOf(parsed.error.issues) };
 
-    const result = await services.projects.updateDetails(projectId, parsed.data);
+    const result = await services.projects.updateDetails(user, projectId, parsed.data);
     if (!result.ok) return { status: "error", message: result.error.message };
     revalidatePath("/", "layout");
     redirect(`/projects/${projectId}?updated=1`);

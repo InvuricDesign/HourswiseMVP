@@ -47,7 +47,7 @@ const resolveLink = (projectId: string, id: string): { href: string; label: stri
         dates: { href: `/projects/${projectId}/edit#dates`, label: "Set dates" },
         scope: { href: `/projects/${projectId}/edit#scope`, label: "Add scope" },
         documents: { href: "#documents", label: "Upload" },
-        team: { href: "/team", label: "Invite" },
+        team: { href: "/people", label: "Invite" },
         plan: { href: `/projects/${projectId}/plan`, label: "Open plan" },
     })[id] ?? null;
 

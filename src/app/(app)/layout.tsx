@@ -3,11 +3,16 @@ import { cookies } from "next/headers";
 import { AppShell } from "@/components/hourswise/app-shell";
 import { SIDEBAR_COOKIE } from "@/components/hourswise/sidebar-cookie";
 import { requireWorkspace } from "@/server/session";
-import { signOutAction } from "./actions";
+import { markNotificationsReadAction, signOutAction } from "./actions";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
     const { user, company, services } = await requireWorkspace();
-    const [projects, cookieStore] = await Promise.all([services.projects.list(company.id), cookies()]);
+    const [projects, cookieStore, inbox, unread] = await Promise.all([
+        services.projects.list(company.id),
+        cookies(),
+        services.notifications.inbox(company.id, 30),
+        services.notifications.unreadCount(company.id),
+    ]);
 
     return (
         <AppShell
@@ -16,6 +21,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             projects={projects.map((p) => ({ id: p.id, name: p.name }))}
             onSignOut={signOutAction}
             initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
+            notifications={inbox.map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, readAt: n.readAt, createdAt: n.createdAt }))}
+            unreadNotifications={unread}
+            onMarkNotificationsRead={markNotificationsReadAction}
+            supportEmail={process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@hourswise.com"}
         >
             {children}
         </AppShell>

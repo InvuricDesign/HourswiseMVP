@@ -45,7 +45,7 @@ The connector framework is built once with Jira; each later integration reuses i
 
 **How it works**
 
-1. Integrations (sidebar for Admins, project settings for PMs) lists each integration as a card: what it does, status (Not connected, Connected, Needs attention, Needs reconnecting), connected by, last sync.
+1. Integrations (under Settings for Admins, project settings for PMs; hidden until built) lists each integration as a card: what it does, status (Not connected, Connected, Needs attention, Needs reconnecting), connected by, last sync.
 2. Connect walks through the provider's sign in, explains each permission, then asks the setup questions for that tool.
 3. Each connected card has: Sync now, Settings, Activity log (last 100 sync events), Disconnect.
 

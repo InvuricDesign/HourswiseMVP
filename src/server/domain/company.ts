@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type CompanyRole = "admin" | "member";
+export type CompanyRole = "admin" | "member" | "leadership";
 
 export type CompanyRecord = {
     id: string;

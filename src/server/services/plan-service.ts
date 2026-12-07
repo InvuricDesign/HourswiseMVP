@@ -4,9 +4,11 @@ import { WEEKDAYS, WorkspaceSettings } from "@/server/domain/company";
 import { type Baseline, type PlanItem, type PlanItemType, PlanGraph, type PlanSnapshot, samePlan, WorkCalendar, fromDay, isScheduled, toDay } from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
-import type { AIProvider, NewPlanItem, PlanRepository, ProjectRepository } from "@/server/ports";
+import type { NewPlanItem, PlanRepository, ProjectRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import { parseAIPlan } from "@/server/services/ai-plan-parser";
+import type { AIService } from "@/server/services/ai-service";
+import type { ChangeHistoryService } from "@/server/services/change-history-service";
 import type { DocumentReader } from "@/server/services/document-reader";
 
 /** Everything the plan screen needs, computed on the server. */
@@ -66,7 +68,8 @@ export class PlanService {
         private readonly plans: PlanRepository,
         private readonly projects: ProjectRepository,
         private readonly reader: DocumentReader,
-        private readonly ai: AIProvider,
+        private readonly ai: AIService,
+        private readonly history: ChangeHistoryService,
     ) {}
 
     /** Working days from the workspace settings, as 0 (Mon) to 6 (Sun). */
@@ -78,7 +81,12 @@ export class PlanService {
     async view(projectId: string, workspaceSettings: unknown): Promise<PlanView | null> {
         const project = await this.projects.findById(projectId);
         if (!project) return null;
-        const [snapshot, baseline, draft] = await Promise.all([this.plans.load(projectId), this.plans.latestBaseline(projectId), this.plans.findDraft(projectId)]);
+        const [snapshot, baseline, draft, ai] = await Promise.all([
+            this.plans.load(projectId),
+            this.plans.latestBaseline(projectId),
+            this.plans.findDraft(projectId),
+            this.ai.status(project.companyId),
+        ]);
         const { calendar, workingDays } = PlanService.calendarFor(workspaceSettings);
         const graph = new PlanGraph(snapshot.items, snapshot.dependencies, calendar);
         const analysis = graph.analyse();
@@ -98,7 +106,7 @@ export class PlanService {
             baseline,
             draft: draft ? { assumptions: draft.assumptions, createdAt: draft.createdAt } : null,
             changedSinceBaseline: baseline ? !samePlan(snapshot, baseline.snapshot) : false,
-            aiAvailable: this.ai.isConfigured,
+            aiAvailable: ai.available,
         };
     }
 
@@ -146,23 +154,30 @@ export class PlanService {
     }
 
     /** Saves changes; if dates moved, dependents are pushed later to keep the order of work. */
-    async updateItem(projectId: string, itemId: string, patch: Partial<PlanItemInput>, settings: unknown): Promise<Result<{ shifted: number }>> {
+    async updateItem(user: AuthUser, projectId: string, companyId: string, itemId: string, patch: Partial<PlanItemInput>, settings: unknown): Promise<Result<{ shifted: number }>> {
         if (patch.startDate && patch.endDate && patch.endDate < patch.startDate) return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
-        const updated = await this.plans.updateItem(itemId, {
+        const before = (await this.plans.load(projectId)).items.find((i) => i.id === itemId);
+        if (!before) return fail("not_found", "That item no longer exists. Refresh to see the latest plan.");
+        const changes: Partial<NewPlanItem> = {
             ...(patch.title !== undefined && { title: patch.title }),
             ...(patch.description !== undefined && { description: patch.description }),
             ...(patch.ownerName !== undefined && { ownerName: patch.ownerName }),
             ...(patch.sourceRequirement !== undefined && { sourceRequirement: patch.sourceRequirement }),
             ...(patch.startDate !== undefined && { startDate: patch.startDate }),
             ...(patch.endDate !== undefined && { endDate: patch.endDate }),
-        });
+        };
+        const updated = await this.plans.updateItem(itemId, changes);
         if (!updated.ok) return updated;
+        await this.history.recordPatch({ companyId, projectId, changedBy: user.id }, "plan_item", itemId, before as unknown as Record<string, unknown>, changes);
         if (patch.startDate === undefined && patch.endDate === undefined) return ok({ shifted: 0 });
         return this.shiftFrom(projectId, itemId, settings);
     }
 
-    deleteItem(itemId: string) {
-        return this.plans.deleteItem(itemId);
+    async deleteItem(user: AuthUser, projectId: string, companyId: string, itemId: string): Promise<Result<null>> {
+        const before = (await this.plans.load(projectId)).items.find((i) => i.id === itemId);
+        const deleted = await this.plans.deleteItem(itemId);
+        if (deleted.ok && before) await this.history.recordEvent({ companyId, projectId, changedBy: user.id }, "plan_item", itemId, "deleted", { title: before.title, type: before.type });
+        return deleted;
     }
 
     async addDependency(projectId: string, companyId: string, predecessorId: string, successorId: string, settings: unknown): Promise<Result<{ shifted: number }>> {
@@ -219,7 +234,8 @@ export class PlanService {
      * is kept so the PM can discard it, and nothing counts until the PM keeps it.
      */
     async generateWithAI(user: AuthUser, project: ProjectRecord, companyId: string, settings: unknown, note: string | null): Promise<Result<{ items: number; suggested: number; assumptions: string[] }>> {
-        if (!this.ai.isConfigured) return fail("ai_unavailable", "AI isn't switched on yet. Build the plan manually instead.");
+        const status = await this.ai.status(companyId);
+        if (!status.available) return fail("ai_unavailable", `${status.message.replace(/ You can continue manually\.$/, "")} Build the plan manually instead.`);
 
         const files = await this.projects.listDocumentFiles(project.id);
         const documents = files.length ? await this.reader.read(files) : [];
@@ -230,7 +246,7 @@ export class PlanService {
         const available = endDay ? calendar.index(endDay) - calendar.index(startDay) : null;
         const grounded = documents.length > 0 || hasDetails;
 
-        const result = await this.ai.askJSON({
+        const result = await this.ai.askJSON({ companyId, userId: user.id, feature: "plan_draft", inputRef: project.id }, {
             system: [
                 "You are an experienced delivery manager drafting a project plan for Hourswise, a tool for project managers. A project manager will review and edit your draft.",
                 "Read the material and extract only what a plan needs: phases of work, the tasks and deliverables in each, milestones such as sign offs and launches, rough effort, and which work depends on which.",
@@ -391,6 +407,7 @@ export class PlanService {
         if (!saved.ok) return saved;
         await this.plans.deleteDraft(projectId); // approving an AI draft keeps it
         await this.projects.setStatus(projectId, "active");
+        await this.history.recordEvent({ companyId, projectId, changedBy: user.id }, "plan", projectId, "approved", { version: saved.data.version });
         return saved;
     }
 }

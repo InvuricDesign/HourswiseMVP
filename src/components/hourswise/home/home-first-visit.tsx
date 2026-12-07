@@ -38,8 +38,7 @@ export const HomeFirstVisit = ({
     const steps = [
         { title: "Create your workspace", description: `${progress.workspaceName} is ready.`, done: true, href: "/settings" },
         { title: "Start your first project", description: "Upload an SOW or set it up manually.", done: progress.hasProject, href: "/projects/new" },
-        { title: "Invite your team", description: "They answer check-ins from a link.", done: progress.hasTeammates, href: "/team" },
-        { title: "Connect Jira or Slack", description: "Updates flow in on their own.", done: progress.hasIntegration, href: "/integrations", optional: true },
+        { title: "Invite your team", description: "They answer check-ins from a link.", done: progress.hasTeammates, href: "/people" },
     ];
     const doneCount = steps.filter((s) => s.done).length;
 
@@ -125,7 +124,6 @@ export const HomeFirstVisit = ({
                                     <span className="min-w-0">
                                         <span className={cx("block text-sm font-medium", s.done ? "text-quaternary line-through" : "text-primary")}>
                                             {s.title}
-                                            {s.optional && <span className="ml-1.5 text-xs font-normal text-quaternary no-underline">Optional</span>}
                                         </span>
                                         {!s.done && <span className="block text-xs text-tertiary">{s.description}</span>}
                                     </span>

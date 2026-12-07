@@ -1,0 +1,268 @@
+/**
+ * Shared services: limits, AI service, notifications, change history, jobs.
+ * Runs with in-memory fakes of the ports (npm test). No network, no database.
+ */
+import { z } from "zod";
+import { creditsFor, effectiveLimits, isAllowed, limitMessage } from "../domain/limits";
+import type {
+    AIProvider,
+    AIResult,
+    AIRunRecord,
+    ChangeEntry,
+    EmailSender,
+    EmailToQueue,
+    NotificationInput,
+    NotificationRecord,
+    NotificationRepository,
+    OutgoingEmail,
+    QueuedEmail,
+    WorkspacePlan,
+} from "../ports";
+import { ok } from "../result";
+import { AIService } from "./ai-service";
+import { ChangeHistoryService } from "./change-history-service";
+import { JobRunner } from "./job-runner";
+import { LimitsService } from "./limits-service";
+import { NotificationService } from "./notification-service";
+
+const assert = (c: boolean, m: string) => {
+    if (!c) {
+        console.error("FAIL", m);
+        process.exitCode = 1;
+    } else console.log("ok", m);
+};
+
+async function main() {
+    /* ---------------- limits (domain) ---------------- */
+    assert(creditsFor(10_000, 0) === 1 && creditsFor(0, 2_500) === 1, "credits: output weighted 4 to 1");
+    assert(creditsFor(1234, 567) === 0.35, "credits rounded to 2 decimals: " + creditsFor(1234, 567));
+    const eff = effectiveLimits({ active_projects: 2, ai_credits_per_month: null }, { active_projects: 5, ai_credits_per_month: 100 });
+    assert(eff.active_projects === 5 && eff.ai_credits_per_month === 100, "overrides apply on top of the plan");
+    assert(effectiveLimits({ active_projects: 2 }, { active_projects: null }).active_projects === null, "an override can lift a limit");
+    assert(isAllowed(2, 1, 1) && !isAllowed(2, 2, 1), "counted limit: 2 of 2 blocks the third");
+    assert(isAllowed(10, 9.5, 0) && !isAllowed(10, 10, 0), "budget limit: allowed while anything is left");
+    assert(isAllowed(null, 999, 1), "null means no limit");
+    assert(limitMessage("active_projects", 2, 2, "Free") === "You're using 2 of 2 active projects on the Free plan.", "limit message matches the spec wording");
+
+    /* ---------------- limits service ---------------- */
+    let plan: WorkspacePlan | null = {
+        planKey: "free",
+        planName: "Free",
+        limits: { active_projects: 2, ai_credits_per_month: 10 },
+        aiEnabled: true,
+        workspaceName: "Acme",
+    };
+    let usage: Record<string, number> = { active_projects: 2, ai_credits_per_month: 3 };
+    const limits = new LimitsService({ planFor: async () => plan, usage: async () => usage });
+    const projects = await limits.check("c1", "active_projects");
+    assert(!projects.allowed && projects.message?.includes("2 of 2") === true, "project limit reached shows message");
+    assert((await limits.check("c1", "ai_credits_per_month", 0)).allowed, "credits left: allowed");
+    plan = null;
+    assert((await limits.check("c1", "active_projects")).allowed, "plan unreadable: never locks people out");
+    plan = { planKey: "free", planName: "Free", limits: { active_projects: 2, ai_credits_per_month: 10 }, aiEnabled: true, workspaceName: "Acme" };
+
+    /* ---------------- AI service ---------------- */
+    const runs: AIRunRecord[] = [];
+    let calls = 0;
+    let respond: () => AIResult<string> = () => ({ ok: true, data: '{"a":1}', model: "m", usage: { inputTokens: 1000, outputTokens: 500 } });
+    let configured = true;
+    const provider: AIProvider = {
+        get isConfigured() {
+            return configured;
+        },
+        askText: async () => {
+            calls++;
+            await new Promise((r) => setTimeout(r, 20));
+            return respond();
+        },
+        askJSON: async <T>() => {
+            calls++;
+            await new Promise((r) => setTimeout(r, 20));
+            const r = respond();
+            return (r.ok ? { ...r, data: JSON.parse(r.data) } : r) as AIResult<T>;
+        },
+    };
+    const ai = new AIService(provider, { record: async (r) => void runs.push(r) }, limits);
+    const ctx = { companyId: "c1", userId: "u1", feature: "plan_draft", inputRef: "p1" };
+    const schema = z.object({ a: z.number() });
+
+    const first = await ai.askJSON(ctx, { system: "", prompt: "", schema });
+    assert(first.ok && runs.length === 1 && runs[0].credits === 0.3 && runs[0].outcome === "success", "run recorded with credits: " + JSON.stringify(runs[0]));
+
+    const [x, y] = await Promise.all([ai.askJSON(ctx, { system: "", prompt: "", schema }), ai.askJSON(ctx, { system: "", prompt: "", schema })]);
+    assert(calls === 2 && x.ok && !y.ok && !y.ok && y.reason === "busy", "same action clicked twice: one run");
+
+    plan = { ...plan, aiEnabled: false };
+    const off = await ai.askJSON(ctx, { system: "", prompt: "", schema });
+    assert(!off.ok && off.reason === "disabled" && calls === 2, "AI switched off: no call made");
+    plan = { ...plan, aiEnabled: true };
+
+    usage = { ...usage, ai_credits_per_month: 10 };
+    const spent = await ai.askJSON(ctx, { system: "", prompt: "", schema });
+    assert(!spent.ok && spent.reason === "out_of_credits" && calls === 2, "out of credits: no call made");
+    const onboarding = await ai.askJSON({ ...ctx, companyId: null, complimentary: true, inputRef: null }, { system: "", prompt: "", schema });
+    assert(onboarding.ok && runs.at(-1)?.complimentary === true, "complimentary onboarding AI still runs and is marked complimentary");
+    usage = { ...usage, ai_credits_per_month: 3 };
+
+    respond = () => ({ ok: false, reason: "cut_off", message: "cut", model: "m", usage: { inputTokens: 2000, outputTokens: 8000 } });
+    const cut = await ai.askText({ ...ctx, inputRef: "p2" }, { system: "", prompt: "" });
+    assert(!cut.ok && runs.at(-1)?.outcome === "partial" && runs.at(-1)?.reason === "cut_off", "failed run is logged with its reason");
+    assert(runs.at(-1)?.credits === 0 && runs.at(-1)?.outputTokens === 8000, "failed run costs no credits but keeps its real token count");
+
+    configured = false;
+    assert((await ai.status("c1")).available === false, "not configured: unavailable");
+    configured = true;
+
+    const brokenRecorder = new AIService(
+        provider,
+        {
+            record: async () => {
+                throw new Error("db down");
+            },
+        },
+        limits,
+    );
+    respond = () => ({ ok: true, data: "hi", model: "m", usage: { inputTokens: 1, outputTokens: 1 } });
+    assert((await brokenRecorder.askText({ ...ctx, inputRef: "p3" }, { system: "", prompt: "" })).ok, "recording failure never breaks the result");
+
+    /* ---------------- notifications ---------------- */
+    const members = new Set(["u1", "u2"]);
+    const created: NotificationRecord[] = [];
+    const queue: (QueuedEmail & { groupKey: string | null })[] = [];
+    const marks: { id: string; status: string }[] = [];
+    let now = Date.parse("2027-01-04T09:00:00Z");
+    const repo: NotificationRepository = {
+        create: async (_c, items: NotificationInput[]) => {
+            const out = items
+                .filter((i) => members.has(i.userId))
+                .map((i, n) => ({
+                    id: `n${created.length + n}`,
+                    userId: i.userId,
+                    projectId: i.projectId ?? null,
+                    type: i.type,
+                    title: i.title,
+                    body: i.body ?? null,
+                    link: i.link ?? null,
+                    inApp: i.inApp ?? true,
+                    readAt: null,
+                    createdAt: "",
+                }));
+            created.push(...out);
+            return out;
+        },
+        recipientEmails: async (_c, ids) => ids.map((id) => ({ userId: id, email: `${id}@acme.test`, fullName: id })),
+        // Mirrors the queue_email database function: merge into a pending email in the window, else wait out the window.
+        queueEmail: async (_c, e: EmailToQueue) => {
+            const pending = queue.find((q) => q.groupKey && q.groupKey === e.groupKey && q.status === "pending" && Date.parse(q.sendAfter) > now);
+            if (pending) {
+                pending.html += e.html;
+                pending.subject = e.groupSubject ?? pending.subject;
+                return ok(pending);
+            }
+            const lastSent = queue
+                .filter((q) => q.groupKey && q.groupKey === e.groupKey && q.status !== "pending")
+                .map((q) => Date.parse(q.sendAfter))
+                .sort()
+                .at(-1);
+            const sendAfter = lastSent && lastSent > now - 15 * 60_000 ? lastSent + 15 * 60_000 : now;
+            const q = { ...e, groupKey: e.groupKey ?? null, id: `e${queue.length}`, sendAfter: new Date(sendAfter).toISOString(), status: "pending" };
+            queue.push(q);
+            return ok(q);
+        },
+        markEmail: async (id, status) => {
+            marks.push({ id, status });
+            const q = queue.find((e) => e.id === id);
+            if (q) q.status = status;
+        },
+        inbox: async () => created,
+        unreadCount: async () => created.filter((n) => !n.readAt).length,
+        markRead: async () => undefined,
+    };
+    const sent: OutgoingEmail[] = [];
+    let failNext = false;
+    const sender: EmailSender = {
+        kind: "provider",
+        send: async (e) => {
+            if (failNext) {
+                failNext = false;
+                return { ok: false, error: { code: "rejected", message: "Mailbox does not exist" } };
+            }
+            sent.push(e);
+            return ok({ providerId: "re_1" });
+        },
+    };
+    const notifications = new NotificationService(repo, sender, "https://app.hourswise.test", () => now);
+    const from = { companyId: "c1", workspaceName: "Acme Studio", replyTo: "pm@acme.test" };
+    const event = {
+        type: "task_assigned",
+        recipients: ["u2", "u2", "outsider"],
+        projectId: "p1",
+        title: "You own Design review",
+        link: "/projects/p1/plan",
+        reason: "you were made the owner of this task",
+        inApp: true,
+        email: true,
+    };
+
+    const r1 = await notifications.notify(from, event);
+    assert(r1.notified === 1 && r1.emailed === 1 && sent.length === 1, "outsider skipped, duplicate recipient collapsed, first email sent at once");
+    assert(sent[0].fromName === "Acme Studio" && sent[0].replyTo === "pm@acme.test", "sender name is the workspace, replies go to the PM");
+    assert(
+        sent[0].html.includes("https://app.hourswise.test/projects/p1/plan") && sent[0].text.includes("You're receiving this because you were made the owner"),
+        "email links to the exact item and says why",
+    );
+
+    now += 5 * 60_000;
+    await notifications.notify(from, { ...event, title: "You own QA" });
+    now += 60_000;
+    await notifications.notify(from, { ...event, title: "You own Launch" });
+    assert(
+        sent.length === 1 && queue.length === 2 && queue[1].html.includes("QA") && queue[1].html.includes("Launch"),
+        "burst within 15 minutes grouped into one waiting email",
+    );
+
+    // The scheduled job sends it once the window closes.
+    const jobs = { dueEmails: async () => queue.filter((q) => q.status === "pending" && Date.parse(q.sendAfter) <= now), markEmail: repo.markEmail };
+    const runner = new JobRunner(jobs, sender, () => now);
+    await runner.runAll();
+    assert(sent.length === 1, "job waits while the window is open");
+    now += 15 * 60_000;
+    const report = await runner.runAll();
+    assert(sent.length === 2 && report[0].detail.startsWith("1 due: 1 sent"), "job sends the grouped email after the window: " + report[0].detail);
+
+    failNext = true;
+    now += 60 * 60_000;
+    await notifications.notify(from, { ...event, projectId: "p9" });
+    assert(marks.at(-1)?.status === "bounced", "a rejected email is marked bounced, never assumed delivered");
+
+    const skipped = await new JobRunner(null, sender).runAll();
+    assert(!skipped[0].ran && skipped[0].detail.includes("SUPABASE_SERVICE_ROLE_KEY"), "jobs skip with a clear reason when the key is missing");
+
+    /* ---------------- change history ---------------- */
+    const logged: ChangeEntry[] = [];
+    const history = new ChangeHistoryService({ record: async (e) => void logged.push(...e), forRecord: async () => [] });
+    await history.recordPatch(
+        { companyId: "c1", projectId: "p1", changedBy: "u1" },
+        "plan_item",
+        "i1",
+        { title: "Design", endDate: "2027-01-08", ownerName: null },
+        { title: "Design", endDate: "2027-01-15", ownerName: undefined },
+    );
+    assert(
+        logged.length === 1 && logged[0].field === "endDate" && logged[0].oldValue === "2027-01-08" && logged[0].newValue === "2027-01-15",
+        "only changed fields are logged, with from and to",
+    );
+    await history.recordPatch(
+        { companyId: "c1", projectId: "p1", changedBy: "u1", viaAi: true },
+        "project",
+        "p1",
+        { deliverables: ["a"] },
+        { deliverables: ["a", "b"] },
+    );
+    assert(logged.at(-1)?.viaAi === true && logged.at(-1)?.field === "deliverables", "AI changes are marked as AI");
+}
+
+main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

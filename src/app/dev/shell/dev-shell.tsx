@@ -2,11 +2,19 @@
 
 import { Button } from "@/components/base/buttons/button";
 import { AppShell, PageFrame } from "@/components/hourswise/app-shell";
-import { HelpPlaceholder, IntegrationsCatalog, ProjectsEmpty, ReportsEmpty, SettingsPlaceholder, TeamEmpty } from "@/components/hourswise/empty-screens";
+import {
+    ClientsEmpty,
+    IntegrationsCatalog,
+    MyWorkEmpty,
+    PeopleEmpty,
+    ProjectsEmpty,
+    ReportsEmpty,
+    SettingsPlaceholder,
+} from "@/components/hourswise/empty-screens";
 import { HomeFirstVisit } from "@/components/hourswise/home/home-first-visit";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
 
-const SECTIONS = ["home", "projects", "team", "reports", "integrations", "settings", "help", "states"];
+const SECTIONS = ["home", "my-work", "projects", "clients", "people", "reports", "settings", "integrations", "states"];
 
 /** Keeps every link inside the gallery so you can click around without logging in. */
 const hrefFor = (href: string) => {
@@ -24,11 +32,12 @@ export function DevShell({ section, collapsed }: { section: string; collapsed: b
             />
         ),
         projects: <ProjectsEmpty hrefFor={hrefFor} />,
-        team: <TeamEmpty hrefFor={hrefFor} />,
+        "my-work": <MyWorkEmpty hrefFor={hrefFor} />,
+        clients: <ClientsEmpty hrefFor={hrefFor} />,
+        people: <PeopleEmpty hrefFor={hrefFor} />,
         reports: <ReportsEmpty hrefFor={hrefFor} />,
         integrations: <IntegrationsCatalog />,
         settings: <SettingsPlaceholder />,
-        help: <HelpPlaceholder />,
         states: (
             <PageFrame title="State patterns" description="Shared loading, error, AI unavailable and data freshness patterns.">
                 <div className="flex flex-col gap-8">
@@ -65,6 +74,26 @@ export function DevShell({ section, collapsed }: { section: string; collapsed: b
             initialCollapsed={collapsed}
             hrefFor={hrefFor}
             onSignOut={async () => {}}
+            notifications={[
+                {
+                    id: "n1",
+                    title: "Charito approved the design sign off",
+                    body: "Flick Connect: Design sign off",
+                    link: "/projects",
+                    readAt: null,
+                    createdAt: new Date(Date.now() - 1000 * 60 * 8).toISOString(),
+                },
+                {
+                    id: "n2",
+                    title: "You own QA round 1",
+                    body: "Assigned by Ankit in Flick Connect",
+                    link: "/projects",
+                    readAt: new Date().toISOString(),
+                    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 26).toISOString(),
+                },
+            ]}
+            unreadNotifications={1}
+            onMarkNotificationsRead={async () => {}}
         >
             {screens[section] ?? screens.home}
         </AppShell>

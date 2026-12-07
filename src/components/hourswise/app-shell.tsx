@@ -3,23 +3,25 @@
 import { type FC, type ReactNode, useCallback, useState } from "react";
 import {
     BarChartSquare02,
+    Building07,
+    CheckDone01,
     ChevronLeftDouble,
     ChevronRightDouble,
     ChevronSelectorVertical,
     Folder,
-    HelpCircle,
     Home03,
     LogOut01,
     Plus,
     SearchMd,
     Settings01,
     Users01,
-    Zap,
 } from "@untitledui/icons";
 import { usePathname } from "next/navigation";
 import { MobileNavigationHeader } from "@/components/application/app-navigation/base-components/mobile-header";
 import { HourswiseLogo, HourswiseMark } from "@/components/hourswise/logo";
+import { type ShellNotification, ShellProvider } from "@/components/hourswise/shell-context";
 import { SIDEBAR_COOKIE } from "@/components/hourswise/sidebar-cookie";
+import { TopBarTools } from "@/components/hourswise/top-bar-tools";
 import { cx } from "@/utils/cx";
 
 /**
@@ -30,23 +32,28 @@ import { cx } from "@/utils/cx";
  */
 
 export type ShellUser = { fullName: string | null; email: string };
-export type ShellCompany = { name: string; role: "admin" | "member" };
+export type ShellCompany = { name: string; role: "admin" | "member" | "leadership" };
 export type ShellProject = { id: string; name: string };
 
-type NavItem = { label: string; href: string; icon: FC<{ className?: string }> };
+type NavItem = { label: string; href: string; icon: FC<{ className?: string }>; roles: ShellCompany["role"][] };
 
+/**
+ * Sidebar per role (Product Definition 6). Help lives in the top bar (?), integrations will
+ * live under Settings once built. Team Members are workspace "member"s who manage no project;
+ * until project roles reach the sidebar (Spec A M02), every member sees the PM set.
+ */
 export const companyNav: NavItem[] = [
-    { label: "Home", href: "/home", icon: Home03 },
-    { label: "Projects", href: "/projects", icon: Folder },
-    { label: "Team", href: "/team", icon: Users01 },
-    { label: "Reports", href: "/reports", icon: BarChartSquare02 },
-    { label: "Integrations", href: "/integrations", icon: Zap },
+    { label: "Home", href: "/home", icon: Home03, roles: ["admin", "member", "leadership"] },
+    { label: "My work", href: "/my-work", icon: CheckDone01, roles: ["admin", "member"] },
+    { label: "Projects", href: "/projects", icon: Folder, roles: ["admin", "member", "leadership"] },
+    { label: "Clients", href: "/clients", icon: Building07, roles: ["admin", "member", "leadership"] },
+    { label: "People", href: "/people", icon: Users01, roles: ["admin", "member", "leadership"] },
+    { label: "Reports", href: "/reports", icon: BarChartSquare02, roles: ["admin", "member", "leadership"] },
 ];
 
-const footerNav: NavItem[] = [
-    { label: "Help", href: "/help", icon: HelpCircle },
-    { label: "Settings", href: "/settings", icon: Settings01 },
-];
+const footerNav: NavItem[] = [{ label: "Settings", href: "/settings", icon: Settings01, roles: ["admin"] }];
+
+export const navFor = (items: NavItem[], role: ShellCompany["role"]) => items.filter((i) => i.roles.includes(role));
 
 export const initialsOf = (name: string | null, email: string) => {
     const source = name?.trim() || email;
@@ -67,6 +74,11 @@ type AppShellProps = {
     activeUrl?: string;
     /** Rewrite nav links (design review gallery). */
     hrefFor?: (href: string) => string;
+    /** The bell's inbox, newest first. */
+    notifications?: ShellNotification[];
+    unreadNotifications?: number;
+    onMarkNotificationsRead?: (ids: string[] | "all") => Promise<void>;
+    supportEmail?: string | null;
 };
 
 /** Tooltip that appears to the right of a collapsed sidebar item. */
@@ -167,7 +179,7 @@ const Sidebar = ({
         </button>
 
         <nav className="flex flex-col gap-0.5" aria-label="Main">
-            {companyNav.map((item) => (
+            {navFor(companyNav, company.role).map((item) => (
                 <NavLink key={item.href} item={item} active={item.href === current} collapsed={collapsed} href={hrefFor(item.href)} />
             ))}
         </nav>
@@ -243,7 +255,7 @@ const Sidebar = ({
 
         {/* Footer */}
         <div className="mt-auto flex flex-col gap-0.5">
-            {footerNav.map((item) => (
+            {navFor(footerNav, company.role).map((item) => (
                 <NavLink key={item.href} item={item} active={item.href === current} collapsed={collapsed} href={hrefFor(item.href)} />
             ))}
 
@@ -297,7 +309,20 @@ const Sidebar = ({
     </aside>
 );
 
-export const AppShell = ({ user, company, projects = [], children, onSignOut, initialCollapsed = false, activeUrl, hrefFor = (h) => h }: AppShellProps) => {
+export const AppShell = ({
+    user,
+    company,
+    projects = [],
+    children,
+    onSignOut,
+    initialCollapsed = false,
+    activeUrl,
+    hrefFor = (h) => h,
+    notifications = [],
+    unreadNotifications = 0,
+    onMarkNotificationsRead,
+    supportEmail = null,
+}: AppShellProps) => {
     const pathname = usePathname();
     const current = activeUrl ?? "/" + (pathname.split("/")[1] ?? "");
     const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -313,21 +338,25 @@ export const AppShell = ({ user, company, projects = [], children, onSignOut, in
     const shared = { user, company, projects, currentPath: pathname, current, onSignOut, hrefFor };
 
     return (
-        <div className="flex min-h-dvh flex-col bg-secondary lg:flex-row">
-            <MobileNavigationHeader logo={<HourswiseLogo className="h-5" />}>
-                <Sidebar {...shared} collapsed={false} isMobile />
-            </MobileNavigationHeader>
+        <ShellProvider
+            value={{ notifications, unread: unreadNotifications, onMarkRead: onMarkNotificationsRead, supportEmail, workspaceName: company.name, hrefFor }}
+        >
+            <div className="flex min-h-dvh flex-col bg-secondary lg:flex-row">
+                <MobileNavigationHeader logo={<HourswiseLogo className="h-5" />}>
+                    <Sidebar {...shared} collapsed={false} isMobile />
+                </MobileNavigationHeader>
 
-            <div className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0">
-                <Sidebar {...shared} collapsed={collapsed} onToggle={toggle} />
-            </div>
-
-            <main className="min-w-0 flex-1 lg:py-2 lg:pr-2">
-                <div className="min-h-[calc(100dvh-64px)] bg-primary lg:min-h-[calc(100dvh-16px)] lg:rounded-xl lg:border lg:border-secondary lg:shadow-xs">
-                    {children}
+                <div className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0">
+                    <Sidebar {...shared} collapsed={collapsed} onToggle={toggle} />
                 </div>
-            </main>
-        </div>
+
+                <main className="min-w-0 flex-1 lg:py-2 lg:pr-2">
+                    <div className="min-h-[calc(100dvh-64px)] bg-primary lg:min-h-[calc(100dvh-16px)] lg:rounded-xl lg:border lg:border-secondary lg:shadow-xs">
+                        {children}
+                    </div>
+                </main>
+            </div>
+        </ShellProvider>
     );
 };
 
@@ -354,7 +383,10 @@ export const PageFrame = ({
     <>
         <header className="flex h-14 items-center justify-between gap-4 border-b border-secondary px-4 lg:px-8">
             <span className="text-sm font-medium text-tertiary">{title}</span>
-            {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+            <div className="flex shrink-0 items-center gap-2">
+                {actions}
+                <TopBarTools />
+            </div>
         </header>
         <div className={cx("mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-16 lg:px-8", className)}>
             {!hideHeading && (

@@ -781,7 +781,7 @@ Top to bottom. The visual direction is the calm canvas with the greeting and cha
    4. Add your client and invite them to the portal
    5. Turn on daily check-ins
 2. Each item has one button that opens the right screen. Items tick themselves when done, wherever the person did them.
-3. When all are done, the card shows "You're all set" once and disappears. It can be dismissed at any time with "Hide checklist"; Help can bring it back.
+3. When all are done, the card shows "You're all set" once and disappears. It can be dismissed at any time with "Hide checklist"; the Help menu (?) in the top bar can bring it back.
 
 **Rules**
 
@@ -1144,7 +1144,7 @@ Same mechanics as M01.06.S1, with these differences:
 
 1. Request to join sends the request to all Admins of that workspace (in app and email).
 2. The person sees Join request pending: who was asked, when, and Cancel request. They can also go back and create their own workspace.
-3. An Admin approves (choosing a role, Team Member by default) or declines (M03.02).
+3. An Admin approves (choosing a workspace role, Member by default) or declines (M03.02).
 4. The person is emailed the answer. Approved: they enter the workspace with the welcome card. Declined: they are told and can create their own workspace.
 
 **Rules**
