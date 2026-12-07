@@ -1,6 +1,17 @@
 # Hourswise MVP
 
-Hourswise helps project managers run projects. It sits **alongside** Jira, Asana, Monday, Teams, Slack and Google; it does not replace them. Scope comes from the SOW: 27 features (F01 to F27) delivered through 14 task flows in 3 workflows (W01 onboarding, W02 project setup, W03 execution).
+Hourswise helps project managers run projects. It sits **alongside** Jira, Asana, Monday, Teams, Slack and Google; it does not replace them.
+
+## Source of truth: docs/spec
+
+The signed off specification (7 December 2026) is in `docs/spec/`: README, Product Definition, and Functional Specs A to E. It replaces the SOW of 20 November 2026, which is history only. Never build from the SOW.
+
+- Build one module at a time, in order: Spec A (M01 to M04), then B, C, D. Spec E (integrations) last, after it is detailed further.
+- A story is done only when every acceptance criterion passes. Each story gets tests; AI stories also run against the mock SOWs (`test-fixtures/mock-sows`, `npm run ai-check`).
+- Architecture follows Product Definition section 11: services, ports, adapters; one limits service, one AI service, one notification service; change history on every project record change.
+- If the spec is unclear, contradicts itself, or clashes with existing code: ask Ankit, never guess.
+- Any decision change goes into the matching spec file and is logged in Product Definition section 13 (the editable originals are Claude Docs linked from the Project's "Hourswise Spec Set Index").
+- After each module, show Ankit what was built in plain language before moving on.
 
 This MVP is tested with 5 to 6 users, then handed to engineering. The frontend is meant to be kept; the backend (Supabase today) may move to Azure or AWS.
 
