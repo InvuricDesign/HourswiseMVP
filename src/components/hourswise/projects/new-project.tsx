@@ -34,7 +34,7 @@ const ContinueDraft = () => {
     );
 };
 
-export const NewProjectStart = ({ aiAvailable }: { aiAvailable: boolean }) => (
+export const NewProjectStart = ({ aiAvailable, aiOffNote }: { aiAvailable: boolean; aiOffNote?: string }) => (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         <ContinueDraft />
         <section className="hw-rise rounded-xl border border-secondary p-6">
@@ -44,7 +44,7 @@ export const NewProjectStart = ({ aiAvailable }: { aiAvailable: boolean }) => (
                     <p className="text-sm text-tertiary">
                         {aiAvailable
                             ? "Hourswise reads your SOW or PRD and drafts the project. You review everything before it's saved."
-                            : "Upload your documents and set the details manually. AI reading is switched off."}
+                            : `Upload your documents and set the details manually. ${aiOffNote ?? "AI reading is switched off."}`}
                     </p>
                 </div>
                 {aiAvailable && (

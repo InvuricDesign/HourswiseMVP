@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Membership } from "@/server/domain/company";
+import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Holiday, HolidayRow, Membership } from "@/server/domain/company";
 import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord } from "@/server/domain/project";
@@ -49,6 +49,51 @@ export interface CompanyRepository {
     countMembers(companyId: string): Promise<number>;
     loadSetupDraft(): Promise<SetupDraft | null>;
     saveSetupDraft(draft: SetupDraft | null): Promise<void>;
+
+    /* Workspace administration (M02), Admins only by row level security. */
+    updateCompany(companyId: string, patch: CompanyPatch): Promise<Result<null>>;
+    holidays(companyId: string): Promise<Holiday[]>;
+    addHolidays(companyId: string, rows: HolidayRow[]): Promise<Result<number>>;
+    updateHoliday(id: string, row: HolidayRow): Promise<Result<null>>;
+    deleteHoliday(id: string): Promise<Result<null>>;
+    members(companyId: string): Promise<WorkspaceMember[]>;
+    aiFeatures(companyId: string): Promise<{ feature: string; credits: number; runs: number }[]>;
+    /** Active projects and their PMs, to tell PMs when working days change. */
+    activeProjectPms(companyId: string): Promise<{ projectId: string; projectName: string; pmIds: string[] }[]>;
+    deleteWorkspace(companyId: string, confirmName: string): Promise<Result<null>>;
+    restoreWorkspace(companyId: string): Promise<Result<{ already: boolean }>>;
+}
+
+export type CompanyPatch = Partial<{
+    name: string;
+    website: string | null;
+    websiteDomain: string | null;
+    country: string;
+    industry: string | null;
+    sizeBand: string | null;
+    timezone: string;
+    logoUrl: string | null;
+    settings: Record<string, unknown>;
+    aiEnabled: boolean;
+}>;
+
+export type WorkspaceMember = { userId: string; name: string | null; email: string; role: "admin" | "member" | "leadership" };
+
+/** Workspace logos (public: they appear in emails and the client portal). */
+export interface LogoStorage {
+    upload(companyId: string, file: File): Promise<Result<{ url: string }>>;
+    remove(url: string): Promise<void>;
+}
+
+/** Everything a workspace holds, for the export (M02.07.S1). */
+export type WorkspaceData = { tables: Record<string, Record<string, unknown>[]>; files: { path: string; name: string }[] };
+
+export interface WorkspaceExportStore {
+    collect(companyId: string): Promise<Result<WorkspaceData>>;
+    /** Bytes of one uploaded document. */
+    readFile(path: string): Promise<Uint8Array | null>;
+    /** Stores the finished ZIP and returns a link valid for 24 hours. */
+    save(companyId: string, zip: Uint8Array): Promise<Result<{ url: string; expiresAt: string }>>;
 }
 
 /** Counters for abuse limits. Keys are already hashed by the caller. */
@@ -284,4 +329,6 @@ export interface JobsRepository {
     notificationsNeedingEmail(limit: number): Promise<SystemNotificationEmail[]>;
     markNotificationEmailed(id: string): Promise<void>;
     purgeUnverifiedAccounts(): Promise<number>;
+    /** Removes workspaces deleted more than 30 days ago, files included. Returns how many. */
+    purgeDeletedWorkspaces(): Promise<number>;
 }

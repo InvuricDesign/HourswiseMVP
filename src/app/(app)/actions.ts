@@ -27,7 +27,10 @@ export async function switchWorkspaceAction(companyId: string) {
     if (!isUuid(companyId)) return;
     const svc = await services();
     const switched = await svc.workspaces.switchTo(companyId);
-    if (!switched.ok) return;
+    if (!switched.ok) {
+        if (switched.error.code === "deleted") redirect(`/workspace-deleted/${companyId}`);
+        return;
+    }
     (await cookies()).set(WORKSPACE_COOKIE, companyId, {
         httpOnly: true,
         sameSite: "lax",

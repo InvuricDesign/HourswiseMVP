@@ -5,6 +5,7 @@ import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { JoinRequestStatus } from "@/components/hourswise/onboarding/join-request-status";
 import { WelcomeFlow } from "@/components/hourswise/onboarding/welcome-flow";
 import { PortalHomePlaceholder, PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
+import { WorkspaceDeleted } from "@/components/hourswise/settings/workspace-deleted";
 import { countryOptions } from "@/lib/countries";
 import { workspaceDefaultsFor } from "@/lib/countries";
 import type { Invitation } from "@/server/domain/invitation";
@@ -13,7 +14,7 @@ import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
 /**
  * Design review gallery for M01 screens that need a signed in person (development only).
  * /dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|
- * invite-revoked|client-invite|home-welcome|portal-welcome|portal-home
+ * invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late
  */
 
 const invite: Invitation = {
@@ -152,6 +153,19 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                     }}
                 />
             );
+        case "deleted-admin":
+        case "deleted-member":
+        case "deleted-late": {
+            const restoreBy = new Date(Date.now() + (screen === "deleted-late" ? -1 : 29) * 24 * 3600 * 1000).toISOString();
+            return (
+                <WorkspaceDeleted
+                    preview
+                    email="ankit@invuric.com"
+                    workspace={{ id: "w", name: "Invuric Technologies", isAdmin: screen !== "deleted-member", restoreBy, canRestore: screen !== "deleted-late" }}
+                    others={[{ id: "x", name: "Sins of Design" }, { id: "y", name: "Flick Anticimex (client portal)" }]}
+                />
+            );
+        }
         default:
             return flow("welcome");
     }

@@ -81,6 +81,7 @@ export class SupabaseProjectRepository implements ProjectRepository {
             .insert({ ...toRow(input), company_id: input.companyId, created_by: input.createdBy })
             .select("id")
             .single();
+        if (error?.code === "42501") return fail("not_allowed", "Only Admins and the people they choose can create projects in this workspace.");
         if (error || !data) return fail("create_failed", "We couldn't create the project. Your details are still here, so try again.");
         return ok({ id: data.id as string });
     }

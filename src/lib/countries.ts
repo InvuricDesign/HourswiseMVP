@@ -1,3 +1,5 @@
+import { currentZoneName } from "@/lib/time-zones";
+
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
@@ -153,7 +155,7 @@ const ZONE_COUNTRY: Record<string, string> = {
     "America/Lima": "PE",
 };
 
-export const countryFromTimezone = (zone: string | null | undefined): string | null => (zone ? (ZONE_COUNTRY[zone] ?? null) : null);
+export const countryFromTimezone = (zone: string | null | undefined): string | null => (zone ? (ZONE_COUNTRY[currentZoneName(zone)] ?? null) : null);
 
 /** "Invuric's", but "Invuric Technologies'" for names ending in s. */
 export const possessive = (name: string) => (/s$/i.test(name.trim()) ? `${name}'` : `${name}'s`);

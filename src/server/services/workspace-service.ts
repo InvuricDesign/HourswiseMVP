@@ -1,3 +1,4 @@
+import { currentZoneName } from "@/lib/time-zones";
 import { z } from "zod";
 import { countryName, isCountryCode, workspaceDefaultsFor } from "@/lib/countries";
 import { type CompanyRecord, type DuplicateMatch, type Membership, WorkspaceSettings, normaliseWebsite, websiteDomainOf } from "@/server/domain/company";
@@ -39,6 +40,7 @@ export const companyDetailsSchema = z.object({
         .trim()
         .min(1, "Pick your time zone.")
         .max(64)
+        .transform(currentZoneName)
         .refine((tz) => {
             try {
                 new Intl.DateTimeFormat("en", { timeZone: tz });
@@ -88,6 +90,7 @@ const FILL_LIMIT = 5;
 export type CurrentWorkspace =
     | { kind: "internal"; company: CompanyRecord; memberships: Membership[] }
     | { kind: "client"; membership: Membership; memberships: Membership[] }
+    | { kind: "deleted"; membership: Membership; memberships: Membership[] }
     | { kind: "none"; memberships: Membership[] };
 
 /** Workspaces: which one is current, switching, company setup, duplicates and join requests (Spec A, M01). */
@@ -112,6 +115,11 @@ export class WorkspaceService {
         return this.companies.countMembers(companyId);
     }
 
+    /** Names and roles of the workspace's people (for "Ask your Admin" style messages). */
+    async memberNames(companyId: string) {
+        return (await this.companies.members(companyId)).map((m) => ({ name: m.name ?? m.email, role: m.role }));
+    }
+
     /**
      * M01.03. The workspace to show: the one asked for (if the person belongs to it), else the last one
      * used, else the first. A person who is only a client user gets their client portal.
@@ -123,9 +131,14 @@ export class WorkspaceService {
             this.companies.lastWorkspaceId(),
         ]);
         const byId = new Map(companies.map((c) => [c.id, c]));
-        const pick = (id: string | null) => (id ? memberships.find((m) => m.companyId === id) : undefined);
-        const chosen = pick(preferredId) ?? pick(last) ?? memberships.find((m) => m.kind === "internal") ?? memberships[0];
-        if (!chosen) return { kind: "none", memberships };
+        // A deleted workspace is skipped while the person has another (M02.07.S2); with none left they see it was deleted.
+        const live = memberships.filter((m) => !m.deletedAt);
+        const pick = (id: string | null) => (id ? live.find((m) => m.companyId === id) : undefined);
+        const chosen = pick(preferredId) ?? pick(last) ?? live.find((m) => m.kind === "internal") ?? live[0];
+        if (!chosen) {
+            const deleted = memberships.find((m) => m.deletedAt);
+            return deleted ? { kind: "deleted", membership: deleted, memberships } : { kind: "none", memberships };
+        }
         if (chosen.kind === "client") return { kind: "client", membership: chosen, memberships };
         const company = byId.get(chosen.companyId);
         return company ? { kind: "internal", company, memberships } : { kind: "none", memberships };
@@ -135,6 +148,7 @@ export class WorkspaceService {
     async switchTo(companyId: string): Promise<Result<Membership>> {
         const membership = (await this.companies.memberships()).find((m) => m.companyId === companyId);
         if (!membership) return fail("not_member", "You're not part of that workspace any more.");
+        if (membership.deletedAt) return fail("deleted", "This workspace has been deleted.");
         await this.companies.rememberWorkspace(companyId);
         return ok(membership);
     }

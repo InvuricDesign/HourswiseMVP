@@ -32,19 +32,23 @@ src/
     (onboarding)/      /welcome: owner welcome, company setup in two steps, join request status (M01.07 to M01.09)
     (portal)/          /portal: client portal first visit (M01.11); the portal itself is Spec D
     start/             routes a person after sign in or verification: Welcome, last workspace Home, or portal
-    (app)/             signed in area, wrapped in AppShell: home, my-work, projects, clients, people, reports, settings (Admin only)
+    (app)/             signed in area, wrapped in AppShell: home, my-work, projects, clients, people, reports, settings (Admin only, Spec A M02)
+    workspace-deleted/ /workspace-deleted/[id]: locked workspace screen, Restore for Admins within 30 days (M02.07.S2)
     api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
     auth/              email link and sign in callback, /auth/oauth/[provider] starts Microsoft or Google
     dev/               design review gallery, development only (/dev/shell, /dev/onboarding)
   components/
     base/ application/ foundations/ shared-assets/   Untitled UI React
-    hourswise/         Hourswise components: shell, logo, states, forms, auth, onboarding, projects
-  lib/                 code shared by browser and server (validation rules, form state)
+    hourswise/         Hourswise components: shell, logo, states, forms, auth, onboarding, projects, settings (one file per tab group, settings-kit for save bars and the unsaved changes guard)
+  lib/                 code shared by browser and server (validation rules, form state, countries, time zones: always use time-zones.ts, browsers report old names like Asia/Calcutta)
   server/              ALL backend access lives here (object oriented)
     ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, PlanRepository, DocumentStorage, AIProvider,
-                       AIRunRepository, LimitsRepository, NotificationRepository, EmailSender, ChangeHistoryRepository, JobsRepository
-    domain/            entities and value objects with their rules (Project, WorkspaceSettings, PlanGraph, WorkCalendar, limits and credits)
-    services/          business logic, depend only on ports. Feature services: Auth, Workspace, Project, Plan, DocumentReader.
+                       AIRunRepository, LimitsRepository, NotificationRepository, EmailSender, ChangeHistoryRepository, JobsRepository,
+                       LogoStorage, WorkspaceExportStore
+    domain/            entities and value objects with their rules (Project, WorkspaceSettings, WorkspaceConfig, PlanGraph, WorkCalendar
+                       with holidays, limits and credits). WorkspaceConfig is every workspace default in companies.settings; missing or
+                       invalid values fall back to the spec defaults; projects inherit them unless they override
+    services/          business logic, depend only on ports. Feature services: Auth, Workspace, WorkspaceAdmin (Settings), Project, Plan, DocumentReader.
                        Shared services (Product Definition 11), one of each: AIService (every AI call), LimitsService
                        (every limit check), NotificationService (bell and email), ChangeHistoryService, JobRunner
     adapters/supabase/ Supabase implementations of the ports
@@ -121,4 +125,6 @@ npm run build   # type check and production build
 npm test        # domain and shared service checks (no network)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home`.
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`.
+
+Browser checks: `node scripts/e2e/m01-screens.mjs` and `m02-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).

@@ -284,7 +284,7 @@ One Settings page with these tabs:
 | Governance | Default digests and escalation threshold | M02.04.S1 |
 | AI | AI on or off, usage this month | M02.05.S1 |
 | Projects | Who can create projects, default visibility | M02.06.S1 |
-| Plan and usage | Plan, limits, usage (M19, Spec D) | M19 |
+| Plan and usage | Plan, limits, usage. Read only until M19 (Spec D) adds upgrades | M19 |
 | Danger zone | Export workspace, delete workspace | M02.07.S1, S2 |
 
 **Rules for every tab**
@@ -446,7 +446,7 @@ One Settings page with these tabs:
 **How it works**
 
 1. Export workspace prepares a ZIP with every project's records as CSV and JSON and all uploaded files.
-2. When ready (it can take minutes), the Admin gets an email with a download link valid for 24 hours.
+2. When ready (it can take minutes), the Admin gets an email with a download link valid for 24 hours. The same link also shows on screen as a Download button, in case the email is slow or missing (decided 8 Dec 2026).
 
 **M02.07.S2 Delete our workspace**
 
@@ -457,7 +457,7 @@ One Settings page with these tabs:
 1. Delete workspace explains what will happen and suggests exporting first.
 2. The Admin types the workspace name to confirm.
 3. The workspace is locked at once for everyone (members and client users see "This workspace has been deleted"), and all Admins are emailed.
-4. For 30 days any Admin can restore it from that email. After 30 days, everything is removed permanently.
+4. For 30 days any Admin can restore it from that email, or with the Restore button on the "This workspace has been deleted" screen they see when signing in (decided 8 Dec 2026). After 30 days, everything is removed permanently.
 
 **Rules**
 

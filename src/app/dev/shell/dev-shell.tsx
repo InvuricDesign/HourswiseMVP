@@ -9,8 +9,8 @@ import {
     PeopleEmpty,
     ProjectsEmpty,
     ReportsEmpty,
-    SettingsPlaceholder,
 } from "@/components/hourswise/empty-screens";
+import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { HomeFirstVisit } from "@/components/hourswise/home/home-first-visit";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
 
@@ -22,7 +22,7 @@ const hrefFor = (href: string) => {
     return SECTIONS.includes(section) ? `/dev/shell?section=${section}` : "/dev/shell?section=home";
 };
 
-export function DevShell({ section, collapsed }: { section: string; collapsed: boolean }) {
+export function DevShell({ section, collapsed, settings, settingsTab }: { section: string; collapsed: boolean; settings: SettingsScreenData; settingsTab?: string }) {
     const screens: Record<string, React.ReactNode> = {
         home: (
             <HomeFirstVisit
@@ -37,7 +37,11 @@ export function DevShell({ section, collapsed }: { section: string; collapsed: b
         people: <PeopleEmpty hrefFor={hrefFor} />,
         reports: <ReportsEmpty hrefFor={hrefFor} />,
         integrations: <IntegrationsCatalog />,
-        settings: <SettingsPlaceholder />,
+        settings: (
+            <PageFrame title="Settings" description="Workspace settings for Invuric Technologies. New projects start with these defaults.">
+                <SettingsScreen data={settings} initialTab={settingsTab} />
+            </PageFrame>
+        ),
         states: (
             <PageFrame title="State patterns" description="Shared loading, error, AI unavailable and data freshness patterns.">
                 <div className="flex flex-col gap-8">

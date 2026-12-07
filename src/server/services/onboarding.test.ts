@@ -176,6 +176,7 @@ async function main() {
         clientOrgName: null,
         welcomed: true,
         unread: 0,
+        deletedAt: null,
     });
     let memberships: Membership[] = [m("a", "internal"), m("b", "internal"), m("v", "client")];
     let last: string | null = "b";
@@ -195,6 +196,7 @@ async function main() {
                     sizeBand: null,
                     timezone: "Asia/Kolkata",
                     settings: {},
+                    aiEnabled: true,
                     role: "member" as const,
                 })),
         memberships: async () => memberships,
@@ -207,6 +209,16 @@ async function main() {
         countMembers: async () => 1,
         loadSetupDraft: async () => draft,
         saveSetupDraft: async (d) => void (draft = d),
+        updateCompany: async () => ok(null),
+        holidays: async () => [],
+        addHolidays: async () => ok(0),
+        updateHoliday: async () => ok(null),
+        deleteHoliday: async () => ok(null),
+        members: async () => [],
+        aiFeatures: async () => [],
+        activeProjectPms: async () => [],
+        deleteWorkspace: async () => ok(null),
+        restoreWorkspace: async () => ok({ already: false }),
     };
     let page: Awaited<ReturnType<WebsiteReader["read"]>> = ok({
         url: "https://invuric.com",

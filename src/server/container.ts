@@ -17,6 +17,7 @@ import { SupabaseNotificationRepository } from "@/server/adapters/supabase/notif
 import { SupabasePlanRepository } from "@/server/adapters/supabase/plan-repository";
 import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-repository";
 import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
+import { SupabaseLogoStorage, SupabaseWorkspaceExportStore } from "@/server/adapters/supabase/workspace-files";
 import { HttpWebsiteReader } from "@/server/adapters/web/website-reader";
 import { serverEnv } from "@/server/env";
 import type { EmailQueue, EmailSender } from "@/server/ports";
@@ -30,6 +31,7 @@ import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
+import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
 import { WorkspaceService } from "@/server/services/workspace-service";
 
 /**
@@ -68,6 +70,7 @@ export const services = cache(async () => {
         notifications,
         history,
         workspaces: new WorkspaceService(companies, new SupabaseJoinRequestRepository(db), ai, new HttpWebsiteReader(), limiter),
+        admin: new WorkspaceAdminService(companies, new SupabaseLogoStorage(db), new SupabaseWorkspaceExportStore(db), history, limits, notifications),
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         projects: new ProjectService(projectRepo, companies, storage, ai, reader, history),
         plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),

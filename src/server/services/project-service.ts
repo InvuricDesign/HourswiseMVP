@@ -64,6 +64,11 @@ export class ProjectService {
         return (await this.ai.status(companyId)).available;
     }
 
+    /** Same, with the reason when off, so screens can say "Ask your Admin" (M02.05). */
+    aiStatus(companyId: string) {
+        return this.ai.status(companyId);
+    }
+
     list(companyId: string) {
         return this.projects.listByCompany(companyId);
     }

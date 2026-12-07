@@ -6,11 +6,12 @@ import { requireWorkspace } from "@/server/session";
 export const metadata: Metadata = { title: "Projects" };
 
 export default async function ProjectsPage() {
-    const { company, services } = await requireWorkspace();
+    const { company, canCreateProjects, services } = await requireWorkspace();
     const projects = await services.projects.list(company.id);
-    if (projects.length === 0) return <ProjectsEmpty />;
+    if (projects.length === 0) return <ProjectsEmpty canCreate={canCreateProjects} />;
     return (
         <ProjectsTable
+            canCreate={canCreateProjects}
             projects={projects.map((p) => ({
                 id: p.id,
                 name: p.name,

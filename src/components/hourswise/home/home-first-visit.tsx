@@ -29,12 +29,17 @@ export const HomeFirstVisit = ({
     firstName,
     progress,
     aiAvailable = true,
+    aiOffNote,
+    canCreateProjects = true,
     hrefFor = (h: string) => h,
     banner,
 }: {
     firstName: string | null;
     progress: SetupProgress;
     aiAvailable?: boolean;
+    aiOffNote?: string;
+    /** M02.06: people who can't create projects don't see Create project. */
+    canCreateProjects?: boolean;
     hrefFor?: (href: string) => string;
     /** Shown above the greeting, such as the "You've joined" card for invited people (M01.07). */
     banner?: ReactNode;
@@ -51,12 +56,14 @@ export const HomeFirstVisit = ({
             title="Home"
             hideHeading
             actions={
-                <a
-                    href={hrefFor("/projects/new")}
-                    className="flex items-center gap-1.5 rounded-lg bg-brand-solid px-3 py-1.5 text-sm font-semibold text-white shadow-xs outline-focus-ring transition hover:bg-brand-solid_hover focus-visible:outline-2"
-                >
-                    <Plus className="size-4" /> New project
-                </a>
+                canCreateProjects ? (
+                    <a
+                        href={hrefFor("/projects/new")}
+                        className="flex items-center gap-1.5 rounded-lg bg-brand-solid px-3 py-1.5 text-sm font-semibold text-white shadow-xs outline-focus-ring transition hover:bg-brand-solid_hover focus-visible:outline-2"
+                    >
+                        <Plus className="size-4" /> New project
+                    </a>
+                ) : undefined
             }
             className="gap-14 pt-14 lg:pt-20"
         >
@@ -71,7 +78,7 @@ export const HomeFirstVisit = ({
                     <p className="text-lg text-tertiary">What are we running today?</p>
                 </div>
                 <div className="hw-rise" style={{ animationDelay: "60ms" }}>
-                    <StartComposer aiAvailable={aiAvailable} hrefFor={hrefFor} />
+                    {canCreateProjects && <StartComposer aiAvailable={aiAvailable} aiOffNote={aiOffNote} hrefFor={hrefFor} />}
                 </div>
             </section>
 

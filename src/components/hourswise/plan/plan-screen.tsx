@@ -23,6 +23,7 @@ import { type AddingRow, Gantt, type Zoom } from "@/components/hourswise/plan/ga
 import { ItemPanel, type PanelItem } from "@/components/hourswise/plan/item-panel";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
+import { aiOffMessage } from "@/lib/ai-messages";
 import { cx } from "@/utils/cx";
 
 export type PlanScreenData = {
@@ -35,11 +36,13 @@ export type PlanScreenData = {
     violations: { predecessorId: string; successorId: string }[];
     span: { start: string | null; end: string | null };
     workingDays: number[];
+    holidays: string[];
     approvalProblems: string[];
     baseline: { version: number; approvedAt: string; approvedByName: string | null } | null;
     draft: { assumptions: string[]; createdAt: string } | null;
     changedSinceBaseline: boolean;
     aiAvailable: boolean;
+    aiOffReason: string | null;
     hasDocuments: boolean;
     hasScope: boolean;
 };
@@ -147,7 +150,7 @@ const PhasePicker = ({ busy, onCreate, onCancel }: { busy: boolean; onCreate: (t
 
 /* -------------------------------- Screen ----------------------------------- */
 
-export const PlanScreen = ({ data }: { data: PlanScreenData }) => {
+export const PlanScreen = ({ data, isAdmin = false }: { data: PlanScreenData; isAdmin?: boolean }) => {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
     const [zoom, setZoom] = useState<Zoom>("month");
@@ -487,7 +490,7 @@ export const PlanScreen = ({ data }: { data: PlanScreenData }) => {
                                     <h2 className="font-display text-lg font-semibold text-primary">Draft the plan with AI</h2>
                                     <p className="mt-1 text-sm text-tertiary">
                                         {!data.aiAvailable
-                                            ? "AI isn't switched on, so build the plan yourself."
+                                            ? aiOffMessage(data.aiOffReason, isAdmin)
                                             : grounded
                                               ? "AI picks out phases, deliverables, milestones and dependencies from this project's documents, and suggests what's missing. You review the draft before it counts."
                                               : "No documents yet, so AI will suggest a typical plan for you to edit. Upload the SOW for a plan based on it."}
@@ -562,6 +565,7 @@ export const PlanScreen = ({ data }: { data: PlanScreenData }) => {
                                 critical={critical}
                                 violations={violations}
                                 workingDays={data.workingDays}
+                                holidays={data.holidays}
                                 projectStart={project.startDate}
                                 projectEnd={project.endDate}
                                 zoom={zoom}

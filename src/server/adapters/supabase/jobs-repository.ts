@@ -86,6 +86,31 @@ export class SupabaseJobsRepository implements JobsRepository {
         await this.db.rpc("mark_notification_emailed", { p_id: id });
     }
 
+    async purgeDeletedWorkspaces(): Promise<number> {
+        const { data, error } = await this.db.rpc("purge_deleted_workspaces");
+        if (error || !Array.isArray(data)) return 0;
+        // Files are kept per workspace folder in each bucket; remove them too.
+        for (const companyId of data as string[]) {
+            for (const bucket of ["project-documents", "workspace-logos", "workspace-exports"]) {
+                const files = await this.listAll(bucket, companyId);
+                for (let i = 0; i < files.length; i += 100) await this.db.storage.from(bucket).remove(files.slice(i, i + 100));
+            }
+        }
+        return data.length;
+    }
+
+    /** Every file under a folder, walking sub folders. */
+    private async listAll(bucket: string, prefix: string): Promise<string[]> {
+        const out: string[] = [];
+        const { data } = await this.db.storage.from(bucket).list(prefix, { limit: 1000 });
+        for (const entry of data ?? []) {
+            const path = `${prefix}/${entry.name}`;
+            if (entry.id) out.push(path);
+            else out.push(...(await this.listAll(bucket, path)));
+        }
+        return out;
+    }
+
     async purgeUnverifiedAccounts(): Promise<number> {
         const { data, error } = await this.db.rpc("purge_unverified_accounts");
         return error ? 0 : Number(data) || 0;
