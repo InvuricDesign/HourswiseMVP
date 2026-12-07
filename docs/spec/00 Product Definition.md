@@ -536,7 +536,7 @@ Hourswise has two shells: the **workspace app** for internal users and the **cli
 
 ### Workspace app navigation
 
-Shown = in the sidebar for that role. Every role also has search, notifications, the AI start box, a Help menu (?) and their profile in the top bar. The Help menu holds: Show getting started checklist, Keyboard shortcuts, Request an upgrade, Contact support.
+Shown = in the sidebar for that role. Every role also has search, notifications, the AI start box, a Help menu (?) and their profile in the top bar. The Help menu holds: Show getting started checklist, Keyboard shortcuts, Request an upgrade, Contact support (the last two email support@hourswise.com).
 
 | Sidebar item | Contains | Admin | PM | TM | IL |
 | --- | --- | --- | --- | --- | --- |
@@ -783,7 +783,7 @@ Dates are stored in UTC and shown in the viewer's time zone. Each project has a 
 
 ### 8.9 Plan limits
 
-A single limits service answers one question before any limited action: is this allowed for this workspace right now? It reads the workspace's plan settings and current usage. Every limited action calls it; no limit is checked anywhere else. Limits in the MVP: active projects (2 on Free, archived count) and AI credits (number open). AI used during onboarding is complimentary and never counts against credits.
+A single limits service answers one question before any limited action: is this allowed for this workspace right now? It reads the workspace's plan settings and current usage. Every limited action calls it; no limit is checked anywhere else. Limits in the MVP: active projects (2 on Free, archived count) and AI credits (number open). AI used during onboarding is complimentary and never counts against credits. A failed AI run never counts against credits; its real cost is still recorded.
 
 ### 8.10 Standard screen states
 
@@ -954,6 +954,7 @@ This structure already exists in the code (server domain, ports, adapters, servi
 
 | Date | Change |
 | --- | --- |
+| 7 Dec 2026 | Groundwork answers: Contact support and Request an upgrade go to support@hourswise.com; a failed AI run never uses the workspace's AI credits (its real cost is still recorded); Team Members stop seeing Clients, People and Reports when project roles reach the sidebar (Spec A, M02). |
 | 7 Dec 2026 | Build kickoff answers: Help moves to a ? menu in the top bar; Integrations leaves the sidebar and will sit under Settings for Admins once built; approved join requests default to Member; section 3 open questions resolved (Client Executives cannot invite in the MVP). |
 | 7 Dec 2026 | Functional Specs A to D signed off; Spec E signed off as a first version. Closed projects no longer count toward the active project limit (archived still do). Who can upload documents is a setting (workspace default, per project override); invite links last 7 days; Google sign in in scope after Microsoft. |
 | 7 Dec 2026 | First version, signed off by Ankit. Replaces the Statement of Work of 20 Nov 2026 as the product definition. Adds modules, roles and access, client portal, governance and escalation, plans and limits, and the Quality and Testing module. |

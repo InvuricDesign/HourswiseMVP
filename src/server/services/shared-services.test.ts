@@ -107,6 +107,7 @@ async function main() {
     respond = () => ({ ok: false, reason: "cut_off", message: "cut", model: "m", usage: { inputTokens: 2000, outputTokens: 8000 } });
     const cut = await ai.askText({ ...ctx, inputRef: "p2" }, { system: "", prompt: "" });
     assert(!cut.ok && runs.at(-1)?.outcome === "partial" && runs.at(-1)?.reason === "cut_off", "failed run is logged with its reason");
+    assert(runs.at(-1)?.credits === 0 && runs.at(-1)?.outputTokens === 8000, "failed run costs no credits but keeps its real token count");
 
     configured = false;
     assert((await ai.status("c1")).available === false, "not configured: unavailable");

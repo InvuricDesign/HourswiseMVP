@@ -96,8 +96,8 @@ export class AIService {
                 model: result.model ?? null,
                 inputTokens: usage.inputTokens,
                 outputTokens: usage.outputTokens,
-                // Tokens used on a failed run are still spent, so they still count.
-                credits: creditsFor(usage.inputTokens, usage.outputTokens),
+                // Decision 7 Dec 2026: a failed run never uses the workspace's allowance. Its tokens are still recorded (real cost).
+                credits: result.ok ? creditsFor(usage.inputTokens, usage.outputTokens) : 0,
                 complimentary,
                 durationMs,
                 outcome: result.ok ? "success" : usage.outputTokens > 0 ? "partial" : "failed",

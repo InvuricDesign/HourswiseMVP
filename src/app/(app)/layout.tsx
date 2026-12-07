@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             notifications={inbox.map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, readAt: n.readAt, createdAt: n.createdAt }))}
             unreadNotifications={unread}
             onMarkNotificationsRead={markNotificationsReadAction}
-            supportEmail={process.env.NEXT_PUBLIC_SUPPORT_EMAIL || null}
+            supportEmail={process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@hourswise.com"}
         >
             {children}
         </AppShell>
