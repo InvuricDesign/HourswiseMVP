@@ -18,6 +18,7 @@ const MESSAGES: Record<AIUnavailableReason, string> = {
     timeout: "AI took too long to respond. You can retry or continue manually.",
     rate_limited: "AI is busy right now. Try again in a minute, or continue manually.",
     invalid_output: "AI returned something we couldn't use. You can retry or continue manually.",
+    cut_off: "AI's answer was cut off before it finished. Try again, or continue manually.",
     error: "AI is unavailable right now. You can retry or continue manually.",
 };
 
@@ -39,15 +40,19 @@ export class AnthropicAIProvider implements AIProvider {
     async askText(request: AIRequest): Promise<AIResult<string>> {
         if (!this.client) return unavailable("not_configured");
         try {
-            const response = await this.client.messages.create(
-                {
-                    model: this.model,
-                    max_tokens: request.maxTokens ?? 2048,
-                    system: request.system,
-                    messages: [{ role: "user", content: [...(request.documents ?? []).map(toContentBlock), { type: "text", text: request.prompt }] }],
-                },
-                { timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS, maxRetries: 1 },
-            );
+            // Streamed so long answers (large plans) are allowed; we only need the final message.
+            const response = await this.client.messages
+                .stream(
+                    {
+                        model: this.model,
+                        max_tokens: request.maxTokens ?? 2048,
+                        system: request.system,
+                        messages: [{ role: "user", content: [...(request.documents ?? []).map(toContentBlock), { type: "text", text: request.prompt }] }],
+                    },
+                    { timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS, maxRetries: 1 },
+                )
+                .finalMessage();
+            if (response.stop_reason === "max_tokens") return unavailable("cut_off");
             const text = response.content
                 .filter((b) => b.type === "text")
                 .map((b) => (b as { text: string }).text)

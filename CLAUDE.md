@@ -19,7 +19,7 @@ src/
   app/                 routes (Next.js App Router)
     (auth)/            signed out pages: sign up, log in, verify email, forgot and reset password (W01 TF01)
     (onboarding)/      workspace setup /welcome (W01 TF02)
-    (app)/             signed in area, wrapped in AppShell; projects/ is W02 TF01
+    (app)/             signed in area, wrapped in AppShell; projects/ is W02 TF01, projects/[id]/plan is W02 TF02
     auth/              email link callback, Microsoft sign in start
     dev/               design review gallery, development only
   components/
@@ -27,9 +27,9 @@ src/
     hourswise/         Hourswise components: shell, logo, states, forms, auth, onboarding, projects
   lib/                 code shared by browser and server (validation rules, form state)
   server/              ALL backend access lives here (object oriented)
-    ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, DocumentStorage, AIProvider
-    domain/            entities and value objects with their rules (Project, WorkspaceSettings, ...)
-    services/          AuthService, WorkspaceService, ProjectService: business logic, depend only on ports
+    ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, PlanRepository, DocumentStorage, AIProvider
+    domain/            entities and value objects with their rules (Project, WorkspaceSettings, PlanGraph, WorkCalendar); `npm test` runs plan.test.ts
+    services/          AuthService, WorkspaceService, ProjectService, PlanService, DocumentReader: business logic, depend only on ports
     adapters/supabase/ Supabase implementations of the ports
     adapters/anthropic/ Claude implementation of AIProvider
     container.ts       composition root: the one place implementations are chosen (per request)

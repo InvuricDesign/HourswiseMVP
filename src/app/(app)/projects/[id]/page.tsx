@@ -18,8 +18,8 @@ export default async function ProjectPage({
     searchParams: Promise<{ created?: string; updated?: string; warn?: string }>;
 }) {
     const [{ id }, { created, updated, warn }] = await Promise.all([params, searchParams]);
-    const { services } = await requireWorkspace();
-    const overview = await services.projects.overview(id);
+    const { company, services } = await requireWorkspace();
+    const [overview, view] = await Promise.all([services.projects.overview(id), services.plans.view(id, company.settings)]);
     if (!overview) notFound();
 
     return (
@@ -31,6 +31,16 @@ export default async function ProjectPage({
             documents={overview.documents}
             banner={created ? "created" : updated ? "updated" : null}
             warning={warn ?? null}
+            plan={{
+                itemCount: view?.items.filter((i) => i.type !== "phase").length ?? 0,
+                phases: (view?.items ?? [])
+                    .filter((i) => i.type === "phase")
+                    .map((p) => ({ id: p.id, title: p.title, startDate: view!.phaseSpans[p.id]?.startDate ?? null, endDate: view!.phaseSpans[p.id]?.endDate ?? null })),
+                start: view?.span.start ?? null,
+                end: view?.span.end ?? null,
+                criticalCount: view?.critical.length ?? 0,
+                baseline: view?.baseline ? { version: view.baseline.version, approvedAt: view.baseline.approvedAt } : null,
+            }}
         />
     );
 }

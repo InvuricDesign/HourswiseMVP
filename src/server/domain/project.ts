@@ -134,7 +134,7 @@ export class Project {
             items.push({ id: "team", title: "Add your team", description: "Invite the people working on this project." });
         }
         if (!this.related.hasPlan) {
-            items.push({ id: "plan", title: "Create the project plan", description: "Phases, milestones and tasks. Coming in the next release." });
+            items.push({ id: "plan", title: "Create the project plan", description: "Draft phases, milestones and tasks, then approve it as the baseline." });
         }
         return items;
     }

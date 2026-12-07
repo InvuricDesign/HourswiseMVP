@@ -1,12 +1,13 @@
 "use client";
 
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Building07, Plus, Stars02, Trash01, Users01, XClose } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { NativeSelect } from "@/components/base/select/select-native";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { FormAlert, useFormAction } from "@/components/hourswise/forms";
+import { RestoreDraftBanner, useDraftAutosave } from "@/components/hourswise/projects/draft-autosave";
 import type { FormState } from "@/lib/form-state";
 import { cx } from "@/utils/cx";
 
@@ -57,6 +58,10 @@ type Props = {
     cancelHref?: string;
     /** Existing contacts (edit mode), listed read only above new ones. */
     existingContacts?: { id: string; name: string; email: string | null; role: string | null }[];
+    /** Keeps an unsaved draft on this device under this key (new projects only). */
+    autosaveKey?: string;
+    /** Restore the saved draft straight away (arrived from "Continue your draft"). */
+    resumeDraft?: boolean;
 };
 
 const Section = ({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) => (
@@ -88,11 +93,20 @@ export const ProjectForm = ({
     header,
     cancelHref = "/projects",
     existingContacts = [],
+    autosaveKey,
+    resumeDraft,
 }: Props) => {
     const [values, setValues] = useState<ProjectFormValues>(initial);
     const [newDeliverable, setNewDeliverable] = useState("");
     const [state, formAction, pending] = useFormAction(action);
     const errors = state.fieldErrors ?? {};
+    const draft = useDraftAutosave(autosaveKey, values, initial, state);
+    useEffect(() => {
+        if (resumeDraft && draft.restorable) {
+            setValues(draft.restorable.values);
+            draft.discard();
+        }
+    }, [resumeDraft, draft]);
 
     const set = <K extends keyof ProjectFormValues>(key: K, value: ProjectFormValues[K]) => setValues((v) => ({ ...v, [key]: value }));
     const hint = (key: keyof ProjectFormValues, fallback?: ReactNode) => errors[key] ?? (aiFields?.has(key) ? AI_HINT : fallback);
@@ -116,11 +130,30 @@ export const ProjectForm = ({
     };
 
     return (
-        <form action={formAction} className="flex flex-col" noValidate>
+        <form
+            action={formAction}
+            onSubmit={() => {
+                draft.markSubmitting();
+                draft.clear();
+            }}
+            className="flex flex-col"
+            noValidate
+        >
+            {draft.leaveDialog}
             <input type="hidden" name="payload" value={payload} />
             {draftId && <input type="hidden" name="draftId" value={draftId} />}
 
             {header}
+            {draft.restorable && (
+                <RestoreDraftBanner
+                    savedAt={draft.restorable.savedAt}
+                    onRestore={() => {
+                        setValues(draft.restorable!.values);
+                        draft.discard();
+                    }}
+                    onDiscard={draft.discard}
+                />
+            )}
             {state.message && (
                 <div className="mb-6">
                     <FormAlert>{state.message}</FormAlert>
@@ -228,7 +261,7 @@ export const ProjectForm = ({
                     onChange={(v) => set("scopeSummary", v)}
                     isInvalid={!!errors.scopeSummary}
                     hint={hint("scopeSummary", "Optional.")}
-                    rows={4}
+                    rows={10}
                 />
 
                 <div className="flex flex-col gap-2">

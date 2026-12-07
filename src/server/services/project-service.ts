@@ -1,14 +1,12 @@
-import mammoth from "mammoth";
 import "server-only";
 import { z } from "zod";
 import { Project, type ProjectDraft, type ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
-import type { AIDocument, AIProvider, AIResult, CompanyRepository, DocumentStorage, ProjectRepository, StoredFile } from "@/server/ports";
+import type { AIProvider, AIResult, CompanyRepository, DocumentStorage, ProjectRepository, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
+import type { DocumentReader } from "@/server/services/document-reader";
 
 export const MAX_DOCUMENTS_PER_UPLOAD = 5;
-/** Text sent to AI per document is capped so one huge file can't crowd out the rest. */
-const MAX_TEXT_CHARS = 120_000;
 
 const nullableText = z
     .string()
@@ -55,6 +53,7 @@ export class ProjectService {
         private readonly companies: CompanyRepository,
         private readonly storage: DocumentStorage,
         private readonly ai: AIProvider,
+        private readonly reader: DocumentReader,
     ) {}
 
     get aiAvailable() {
@@ -74,7 +73,7 @@ export class ProjectService {
             this.projects.listDocuments(projectId),
             this.companies.countMembers(project.companyId),
         ]);
-        const entity = new Project(project, { contactCount: contacts.length, documentCount: documents.length, memberCount, hasPlan: false });
+        const entity = new Project(project, { contactCount: contacts.length, documentCount: documents.length, memberCount, hasPlan: project.status !== "setup" && project.status !== "planning" });
         return { project, entity, contacts, documents };
     }
 
@@ -99,7 +98,7 @@ export class ProjectService {
     async extractFromDocuments(files: StoredFile[], brief: string | null): Promise<AIResult<Extraction>> {
         if (!this.ai.isConfigured) return { ok: false, reason: "not_configured", message: "AI isn't switched on yet, so set the project up manually." };
 
-        const documents = (await Promise.all(files.map((f) => this.toAIDocument(f)))).filter((d): d is AIDocument => d !== null);
+        const documents = await this.reader.read(files);
         if (documents.length === 0)
             return { ok: false, reason: "invalid_output", message: "We couldn't read those documents, so set the project up manually." };
 
@@ -180,22 +179,5 @@ export class ProjectService {
         const attached = await this.projects.attachDocuments(projectId, project.companyId, user.id, stored);
         if (!attached.ok) return attached;
         return ok({ errors });
-    }
-
-    private async toAIDocument(file: StoredFile): Promise<AIDocument | null> {
-        const downloaded = await this.storage.download(file.path);
-        if (!downloaded.ok) return null;
-        const { bytes } = downloaded.data;
-        if (file.mimeType === "application/pdf") return { name: file.fileName, kind: "pdf", base64: Buffer.from(bytes).toString("base64") };
-        if (file.mimeType.includes("wordprocessingml")) {
-            try {
-                const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-                return { name: file.fileName, kind: "text", text: value.slice(0, MAX_TEXT_CHARS) };
-            } catch {
-                return null;
-            }
-        }
-        if (file.mimeType.startsWith("text/")) return { name: file.fileName, kind: "text", text: new TextDecoder().decode(bytes).slice(0, MAX_TEXT_CHARS) };
-        return null; // old .doc files are stored but can't be read by AI
     }
 }
