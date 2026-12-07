@@ -95,6 +95,7 @@ export class SupabaseJoinRequestRepository implements JoinRequestRepository {
             expires_at: string;
             decided_at: string | null;
             admins: string[];
+            decline_reason: string | null;
         };
         return (data as Row[]).map((r) => ({
             id: r.id,
@@ -105,6 +106,7 @@ export class SupabaseJoinRequestRepository implements JoinRequestRepository {
             expiresAt: r.expires_at,
             decidedAt: r.decided_at,
             admins: r.admins ?? [],
+            declineReason: r.decline_reason ?? null,
         }));
     }
 }

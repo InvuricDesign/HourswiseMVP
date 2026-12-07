@@ -19,6 +19,11 @@ These M01 criteria are built and tested in code but can only pass for real once 
 - [ ] M02.07.S1: the export email with the 24 hour download link arrives (the same link already shows on screen).
 - [ ] M02.07.S2: every Admin receives the "workspace was deleted" email with its Restore link (needs the service role key for the scheduled job).
 - [ ] M02.02.S1: PMs of active projects get an email when working days change (in app note works today; the email waits for real email).
+- [ ] M01.06 and M03.01: each invited person gets the invite email within 1 minute (today the email is recorded, and the sender copies the link).
+- [ ] M02.01.S1: Given a new logo, when saved, then the next invite email shows it (the sidebar, the invite page and the portal already show it).
+- [ ] M03.01 edge case: a bounced invite shows Bounced with the address (needs delivery reports from the email provider).
+- [ ] M03.02: the decline reason reaches the person by email (today they see it on their join request screen).
+- [ ] M03.04: the client invite email with the plain summary of what they will see.
 - [ ] M02.07.S2: the purge job runs every day in production and removes workspaces deleted more than 30 days ago, with their files (needs the service role key and a production schedule; tested today by a database check).
 
 ### Microsoft and Google app registrations
@@ -32,20 +37,32 @@ These M01 criteria are built and tested in code but can only pass for real once 
 
 - [ ] M01.01.S1: the line under the Sign up button links the terms and the privacy policy (set NEXT_PUBLIC_TERMS_URL and NEXT_PUBLIC_PRIVACY_URL once the pages exist).
 
-## Waiting on Spec A, M03 (same spec, later module)
+## Waiting on a second real person (Ankit can run these now with Copy invite link)
 
-- [ ] M01.09 test 2: request to join, approve as Admin: the requester enters as Team Member with the welcome card (approving is M03.02).
-- [ ] M01.06: invite emails are sent from the invite screens (M03.01, M03.04); until then invites are created for testing only.
-- [ ] M01.03.S3 and Product Definition 6: Team Members do not see Clients, People and Reports in the sidebar (project roles reach the sidebar in M02 and M03).
-- [ ] M02.01.S1: Given a new logo, when saved, then the next invite email shows it (invite emails are built in M03; the sidebar, the invite page and the portal already show it).
-- [ ] M02.06.S1: Given "Admins and chosen people only", when a Team Member who was not chosen signs in, then they see no New project button (tested in code and the database; a real second account comes with M03 invites).
-- [ ] M02.07.S2: Given a deleted workspace, when a Team Member signs in, then they see "This workspace has been deleted" and still reach their other workspaces (tested in the database with one Admin; a real second account comes with M03).
+M03 is built. These need someone other than Ankit to accept an invite. Copy invite link (decision of 8 Dec 2026) makes that possible before email is set up. Each is already covered by unit tests and the database check; this is the real world confirmation.
+
+- [x] M01.03.S3 and Product Definition 6: Team Members do not see Clients, People and Reports in the sidebar; a Team Member who leads a project does (8 Dec 2026, M03).
+- [ ] M01.09 test 2: request to join, approve as Admin: the requester enters as Team Member with the welcome card.
+- [ ] M03.01: Given three valid emails, a role and a project, when sent and accepted, then each person has that role and project. (Sending works; the email itself waits for email setup.)
+- [ ] M03.01: Given a PM inviting, when they open the role list, then only Team Member is available, and Admins get a bell notification.
+- [ ] M03.01 test 2: revoke an invite and open its link: no longer valid.
+- [ ] M03.02: Given a pending request, when one Admin approves, then the person becomes a member and other Admins see it answered (needs two Admins).
+- [ ] M03.04: Given a Client Project Member invited to Flick Connect, when they accept, then the portal shows Flick Connect only.
+- [ ] M03.04: Given a Client Executive, when a new Flick project is created, then it appears in their portal with no extra step.
+- [ ] M03.07: Given a deactivated person, when they sign in, then they cannot reach this workspace but can reach their others.
+- [ ] M03.07: Given a person who is the only PM of a project, when they are removed, then the Admin must pick a new PM before confirming (the screen and the database enforce it; confirm with a real second person).
+- [ ] M02.06.S1: Given "Admins and chosen people only", when a Team Member who was not chosen signs in, then they see no New project button.
+- [ ] M02.07.S2: Given a deleted workspace, when a Team Member signs in, then they see "This workspace has been deleted" and still reach their other workspaces.
 
 ## Waiting on Spec D
 
 - [ ] M01.06.S2 and J3: an accepted client user lands on the portal home with their projects and pending actions (M14). Today they land on the portal welcome and then a holding page.
 
 ## Waiting on Spec B
+
+### M05.01 Project creation
+
+- [ ] M03.03: Given a new client created during project creation, when the PM opens Clients, then it is listed with that project (works today through the client name; Spec B picks the client directly).
 
 ### M05.05 Project overview and health
 
@@ -67,6 +84,7 @@ These M01 criteria are built and tested in code but can only pass for real once 
 - [ ] M03.07.S1 test 1: remove a Team Member with open tasks, reassign to another member: tasks move, history shows the change.
 - [ ] M04.03.S1: Unassigned tasks or actions appear as attention item type 7.
 - [ ] M04.04.S1: My work lists tasks assigned to the person (owners are free text until M07.06).
+- [ ] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs).
 
 ## Waiting on Spec C
 
@@ -97,5 +115,9 @@ These M01 criteria are built and tested in code but can only pass for real once 
 
 - [ ] M01.06.S2 and M01.11.S1: the full portal home (status, pending actions). Spec A ships the portal welcome and a simple portal home listing the client's projects.
 - [ ] M03.05.S1: Given a client user without Approver, when a PM sends an Approve request, then that person cannot be chosen; Acknowledge requests can still go to them.
+- [ ] M03.05: removing Approver from someone with pending approval requests asks the PM to reassign them.
+- [ ] M03.07: removing a client user flags their pending client actions and requests to the PM.
+- [ ] M03.03: the Clients list counts pending client actions (shows None until client actions exist).
+- [ ] M03.03: a client's holidays are skipped when counting due dates and overdue days for client actions and approvals, and shown on the project timeline (the holidays are stored and edited today).
 - [ ] M04.03.S1: approval rejected or request expired (type 3) and client action overdue below threshold (type 4) appear.
 - [ ] M04.04.S1: PM's "Requests I'm chasing" group lists client actions and approvals they sent.

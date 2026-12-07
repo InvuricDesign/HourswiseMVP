@@ -1,10 +1,11 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import "server-only";
 import { WORKSPACE_COOKIE } from "@/lib/cookies";
-import { WorkspaceConfig, canCreateProjects } from "@/server/domain/company";
 import { services } from "@/server/container";
+import { WorkspaceConfig, canCreateProjects } from "@/server/domain/company";
 
 /**
  * The signed in user and their current workspace, for pages inside the app.
@@ -23,6 +24,9 @@ export const requireWorkspace = cache(async () => {
 
     const membership = current.memberships.find((m) => m.companyId === current.company.id);
     const config = WorkspaceConfig.fromStored(current.company.settings);
+    const isPm = current.company.role === "member" ? await svc.people.isPm(current.company.id) : false;
+    // Last active for the People directory (M03.08), after the page is sent; at most every 15 minutes.
+    after(() => svc.people.touch(current.company.id).catch(() => undefined));
     return {
         user,
         company: current.company,
@@ -30,6 +34,9 @@ export const requireWorkspace = cache(async () => {
         memberships: current.memberships,
         config,
         canCreateProjects: canCreateProjects(current.company.role, user.id, config.projects),
+        /** Admins, Internal Leadership, and Team Members who lead a project see Clients, People and Reports. */
+        seesPeople: current.company.role !== "member" || isPm,
+        isPm,
         services: svc,
     };
 });

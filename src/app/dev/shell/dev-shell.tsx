@@ -2,19 +2,34 @@
 
 import { Button } from "@/components/base/buttons/button";
 import { AppShell, PageFrame } from "@/components/hourswise/app-shell";
-import {
-    ClientsEmpty,
-    IntegrationsCatalog,
-    MyWorkEmpty,
-    PeopleEmpty,
-    ProjectsEmpty,
-    ReportsEmpty,
-} from "@/components/hourswise/empty-screens";
-import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
+import { ClientPage, type ClientPageProps } from "@/components/hourswise/clients/client-page";
+import { type ClientRow, ClientsScreen } from "@/components/hourswise/clients/clients-screen";
+import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEmpty, ReportsEmpty } from "@/components/hourswise/empty-screens";
 import { HomeFirstVisit } from "@/components/hourswise/home/home-first-visit";
+import { LeaveWorkspace } from "@/components/hourswise/people/leave-workspace";
+import { PeopleScreen, type PeopleScreenProps } from "@/components/hourswise/people/people-screen";
+import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
+import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
 
-const SECTIONS = ["home", "my-work", "projects", "clients", "people", "reports", "settings", "integrations", "states"];
+export type DevSamples = { people: PeopleScreenProps; clients: ClientRow[]; client: ClientPageProps; team: TeamScreenProps };
+
+const SECTIONS = [
+    "home",
+    "my-work",
+    "projects",
+    "clients",
+    "client",
+    "people",
+    "people-empty",
+    "team",
+    "leave",
+    "reports",
+    "settings",
+    "integrations",
+    "states",
+];
 
 /** Keeps every link inside the gallery so you can click around without logging in. */
 const hrefFor = (href: string) => {
@@ -22,7 +37,19 @@ const hrefFor = (href: string) => {
     return SECTIONS.includes(section) ? `/dev/shell?section=${section}` : "/dev/shell?section=home";
 };
 
-export function DevShell({ section, collapsed, settings, settingsTab }: { section: string; collapsed: boolean; settings: SettingsScreenData; settingsTab?: string }) {
+export function DevShell({
+    section,
+    collapsed,
+    settings,
+    settingsTab,
+    samples,
+}: {
+    section: string;
+    collapsed: boolean;
+    settings: SettingsScreenData;
+    settingsTab?: string;
+    samples: DevSamples;
+}) {
     const screens: Record<string, React.ReactNode> = {
         home: (
             <HomeFirstVisit
@@ -33,8 +60,33 @@ export function DevShell({ section, collapsed, settings, settingsTab }: { sectio
         ),
         projects: <ProjectsEmpty hrefFor={hrefFor} />,
         "my-work": <MyWorkEmpty hrefFor={hrefFor} />,
-        clients: <ClientsEmpty hrefFor={hrefFor} />,
-        people: <PeopleEmpty hrefFor={hrefFor} />,
+        clients: <ClientsScreen clients={samples.clients} canAdd />,
+        "clients-empty": <ClientsEmpty hrefFor={hrefFor} />,
+        client: <ClientPage {...samples.client} />,
+        people: <PeopleScreen {...samples.people} />,
+        "people-empty": <PeopleEmpty hrefFor={hrefFor} />,
+        team: (
+            <>
+                <ProjectHeader projectId={samples.team.project.id} projectName={samples.team.project.name} active="team" />
+                <TeamScreen {...samples.team} />
+            </>
+        ),
+        leave: (
+            <PageFrame
+                title="Leave Invuric Technologies"
+                description="You'll lose access to this workspace. Your other workspaces are not affected, and everything you did keeps your name."
+            >
+                <LeaveWorkspace
+                    workspaceName="Invuric Technologies"
+                    lastAdmin={false}
+                    footprint={[
+                        { projectId: "p1", projectName: "Lew website", role: "pm", onlyPm: true },
+                        { projectId: "p2", projectName: "Flick Connect", role: "member", onlyPm: false },
+                    ]}
+                    candidates={{ p1: [{ userId: "u3", name: "Rahul Mehta" }] }}
+                />
+            </PageFrame>
+        ),
         reports: <ReportsEmpty hrefFor={hrefFor} />,
         integrations: <IntegrationsCatalog />,
         settings: (

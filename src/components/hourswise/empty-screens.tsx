@@ -37,14 +37,14 @@ export const ProjectsEmpty = ({ hrefFor = id, canCreate = true }: Linker) => (
             }
             actions={
                 canCreate && (
-                <>
-                    <Button size="md" color="secondary" href={hrefFor("/projects/new?mode=manual")}>
-                        Set up manually
-                    </Button>
-                    <Button size="md" iconLeading={Plus} href={hrefFor("/projects/new")}>
-                        New project
-                    </Button>
-                </>
+                    <>
+                        <Button size="md" color="secondary" href={hrefFor("/projects/new?mode=manual")}>
+                            Set up manually
+                        </Button>
+                        <Button size="md" iconLeading={Plus} href={hrefFor("/projects/new")}>
+                            New project
+                        </Button>
+                    </>
                 )
             }
             preview={<GhostTable rows={6} />}
@@ -57,7 +57,7 @@ export const PeopleEmpty = ({ hrefFor = id }: Linker) => (
         title="People"
         description="Who's in your workspace, what they own and how busy they are."
         actions={
-            <Button size="sm" iconLeading={UserPlus01} href={hrefFor("/people/invite")}>
+            <Button size="sm" iconLeading={UserPlus01} href={hrefFor("/people?invite=1")}>
                 Invite people
             </Button>
         }
@@ -67,7 +67,7 @@ export const PeopleEmpty = ({ hrefFor = id }: Linker) => (
             title="It's just you for now"
             description="Invite the people you run projects with. Team members answer daily check-ins from a link, without learning another tool."
             actions={
-                <Button size="md" iconLeading={UserPlus01} href={hrefFor("/people/invite")}>
+                <Button size="md" iconLeading={UserPlus01} href={hrefFor("/people?invite=1")}>
                     Invite people
                 </Button>
             }

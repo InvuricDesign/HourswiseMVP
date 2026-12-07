@@ -14,6 +14,7 @@ import { SupabaseInvitationRepository, SupabaseJoinRequestRepository } from "@/s
 import { SupabaseEmailQueue, SupabaseJobsRepository } from "@/server/adapters/supabase/jobs-repository";
 import { SupabaseLimitsRepository } from "@/server/adapters/supabase/limits-repository";
 import { SupabaseNotificationRepository } from "@/server/adapters/supabase/notification-repository";
+import { SupabaseClientRepository, SupabasePeopleRepository } from "@/server/adapters/supabase/people-repository";
 import { SupabasePlanRepository } from "@/server/adapters/supabase/plan-repository";
 import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-repository";
 import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
@@ -24,11 +25,13 @@ import type { EmailQueue, EmailSender } from "@/server/ports";
 import { AIService } from "@/server/services/ai-service";
 import { AuthService } from "@/server/services/auth-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
+import { ClientService } from "@/server/services/client-service";
 import { DocumentReader } from "@/server/services/document-reader";
 import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
+import { PeopleService } from "@/server/services/people-service";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
 import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
@@ -57,6 +60,7 @@ export const services = cache(async () => {
     const ai = new AIService(new AnthropicAIProvider(serverEnv.anthropicApiKey, serverEnv.anthropicModel), new SupabaseAIRunRepository(db), limits);
     const notifications = new NotificationService(new SupabaseNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl);
     const history = new ChangeHistoryService(new SupabaseChangeHistoryRepository(db));
+    const clientRepo = new SupabaseClientRepository(db);
 
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
@@ -72,6 +76,8 @@ export const services = cache(async () => {
         workspaces: new WorkspaceService(companies, new SupabaseJoinRequestRepository(db), ai, new HttpWebsiteReader(), limiter),
         admin: new WorkspaceAdminService(companies, new SupabaseLogoStorage(db), new SupabaseWorkspaceExportStore(db), history, limits, notifications),
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
+        people: new PeopleService(new SupabasePeopleRepository(db), clientRepo, limits, notifications, history, serverEnv.siteUrl),
+        clients: new ClientService(clientRepo, history),
         projects: new ProjectService(projectRepo, companies, storage, ai, reader, history),
         plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),
     };

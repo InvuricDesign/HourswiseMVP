@@ -30,6 +30,8 @@ export type JoinRequest = {
     expiresAt: string;
     decidedAt: string | null;
     admins: string[];
+    /** What the Admin wrote when declining (Spec A M03.02). */
+    declineReason?: string | null;
 };
 
 /** Role names as people see them (Product Definition 2). */

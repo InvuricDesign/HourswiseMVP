@@ -11,7 +11,7 @@ import { HourswiseLogo } from "@/components/hourswise/logo";
  * Also tells the person when a request was declined or expired.
  */
 
-type Request = { id: string; companyName: string; status: string; createdAt: string; admins: string[] };
+type Request = { id: string; companyName: string; status: string; createdAt: string; admins: string[]; declineReason?: string | null };
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -45,7 +45,9 @@ export const JoinRequestStatus = ({ request, email }: { request: Request; email:
                             {waiting
                                 ? `We asked ${names(request.admins)} on ${when(request.createdAt)}. You'll get an email when they answer.`
                                 : request.status === "declined"
-                                  ? "You can set up your own workspace instead."
+                                  ? request.declineReason
+                                      ? `They wrote: "${request.declineReason}" You can set up your own workspace instead.`
+                                      : "You can set up your own workspace instead."
                                   : "Nobody answered within 7 days. Ask again, or set up your own workspace."}
                         </p>
                     </div>

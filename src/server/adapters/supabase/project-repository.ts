@@ -5,7 +5,7 @@ import type { ProjectRepository, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
 const PROJECT_COLUMNS =
-    "id, company_id, name, kind, status, description, client_name, start_date, end_date, timezone, scope_summary, deliverables, budget, source, created_at, updated_at";
+    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, scope_summary, deliverables, budget, source, created_at, updated_at";
 
 type ProjectRow = {
     id: string;
@@ -15,6 +15,7 @@ type ProjectRow = {
     status: ProjectRecord["status"];
     description: string | null;
     client_name: string | null;
+    client_org_id: string | null;
     start_date: string | null;
     end_date: string | null;
     timezone: string | null;
@@ -34,6 +35,7 @@ const toRecord = (r: ProjectRow): ProjectRecord => ({
     status: r.status,
     description: r.description,
     clientName: r.client_name,
+    clientOrgId: r.client_org_id,
     startDate: r.start_date,
     endDate: r.end_date,
     timezone: r.timezone,
