@@ -93,6 +93,12 @@ export function DevShell({ section, collapsed }: { section: string; collapsed: b
                 },
             ]}
             unreadNotifications={1}
+            memberships={[
+                { id: "a", name: "Invuric Technologies", kind: "internal", detail: "Workspace Admin", unread: 1, current: true },
+                { id: "b", name: "Sins of Design", kind: "internal", detail: "Team Member", unread: 3, current: false },
+                { id: "c", name: "Flick Anticimex", kind: "client", detail: "Client portal, Flick Connect", unread: 0, current: false },
+            ]}
+            onSwitchWorkspace={async () => {}}
             onMarkNotificationsRead={async () => {}}
         >
             {screens[section] ?? screens.home}

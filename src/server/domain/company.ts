@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { WEEKDAYS, type Weekday } from "@/lib/countries";
 
 export type CompanyRole = "admin" | "member" | "leadership";
 
 export type CompanyRecord = {
     id: string;
     name: string;
+    logoUrl: string | null;
+    country: string | null;
     website: string | null;
     industry: string | null;
     sizeBand: string | null;
@@ -13,11 +16,25 @@ export type CompanyRecord = {
     role: CompanyRole;
 };
 
-export type DuplicateMatch = { name: string; reason: "same_name" | "same_email_domain" };
+export type DuplicateMatch = { companyId: string; name: string; reason: "same_name" | "same_website" | "same_email_domain" };
+
+/** One workspace or client portal a person belongs to (M01.03.S3). */
+export type Membership = {
+    companyId: string;
+    companyName: string;
+    logoUrl: string | null;
+    kind: "internal" | "client";
+    role: string;
+    clientOrgName: string | null;
+    welcomed: boolean;
+    unread: number;
+};
 
 export type CreateCompanyRecord = {
     name: string;
     website: string | null;
+    websiteDomain: string | null;
+    logoUrl: string | null;
     emailDomain: string | null;
     industry: string | null;
     sizeBand: string | null;
@@ -26,11 +43,16 @@ export type CreateCompanyRecord = {
     settings: WorkspaceSettingsData;
 };
 
-export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
+export { WEEKDAYS, type Weekday };
+
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time.");
 
 export const workspaceSettingsSchema = z.object({
     workingDays: z.array(z.enum(WEEKDAYS)).min(1, "Pick at least one working day.").max(7),
+    workingHours: z
+        .object({ start: clock, end: clock })
+        .default({ start: "09:00", end: "18:00" })
+        .refine((h) => h.end > h.start, "The day has to end after it starts."),
     checkInTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a check-in time."),
     reportDay: z.enum(WEEKDAYS),
 });
@@ -43,6 +65,7 @@ export type WorkspaceSettingsData = z.infer<typeof workspaceSettingsSchema>;
 export class WorkspaceSettings {
     static readonly DEFAULTS: WorkspaceSettingsData = {
         workingDays: ["mon", "tue", "wed", "thu", "fri"],
+        workingHours: { start: "09:00", end: "18:00" },
         checkInTime: "10:00",
         reportDay: "fri",
     };
@@ -50,7 +73,11 @@ export class WorkspaceSettings {
     private constructor(private readonly data: WorkspaceSettingsData) {}
 
     static defaults(): WorkspaceSettings {
-        return new WorkspaceSettings({ ...WorkspaceSettings.DEFAULTS, workingDays: [...WorkspaceSettings.DEFAULTS.workingDays] });
+        return new WorkspaceSettings({
+            ...WorkspaceSettings.DEFAULTS,
+            workingDays: [...WorkspaceSettings.DEFAULTS.workingDays],
+            workingHours: { ...WorkspaceSettings.DEFAULTS.workingHours },
+        });
     }
 
     /** Validates; returns field errors instead of throwing. */
@@ -77,7 +104,7 @@ export class WorkspaceSettings {
     }
 
     toJSON(): WorkspaceSettingsData {
-        return { ...this.data, workingDays: [...this.data.workingDays] };
+        return { ...this.data, workingDays: [...this.data.workingDays], workingHours: { ...this.data.workingHours } };
     }
 }
 
@@ -93,4 +120,11 @@ export function normaliseWebsite(raw: string | null | undefined): string | null 
     } catch {
         return null;
     }
+}
+
+/** The host of a website, without "www.", for duplicate checks: "https://www.acme.com" to "acme.com". */
+export function websiteDomainOf(website: string | null | undefined): string | null {
+    const url = normaliseWebsite(website);
+    if (!url) return null;
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
 }

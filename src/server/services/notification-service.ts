@@ -1,4 +1,4 @@
-import type { EmailSender, NotificationRecord, NotificationRepository, QueuedEmail } from "@/server/ports";
+import type { EmailQueue, EmailSender, NotificationRecord, NotificationRepository, QueuedEmail } from "@/server/ports";
 import { renderEmailSection, wrapEmail } from "@/server/services/email-template";
 
 /** Who is sending: the workspace and the person whose action caused the notification. */
@@ -7,6 +7,8 @@ export type NotificationSender = {
     workspaceName: string;
     /** Replies go to the PM (Product Definition 8.2). */
     replyTo: string | null;
+    /** The person whose action caused it; null for the system. */
+    actorId?: string | null;
 };
 
 export type NotificationEvent = {
@@ -20,6 +22,8 @@ export type NotificationEvent = {
     actionLabel?: string;
     /** Completes "You're receiving this because ...". */
     reason: string;
+    /** A second link in the email (app path or full address). */
+    secondary?: { label: string; link: string };
     inApp: boolean;
     email: boolean;
     /** Subject when several emails for one project are grouped. */
@@ -35,6 +39,7 @@ export type NotifyOutcome = { notified: number; emailed: number; failed: number 
 export class NotificationService {
     constructor(
         private readonly repo: NotificationRepository,
+        private readonly queue: EmailQueue,
         private readonly sender: EmailSender,
         private readonly siteUrl: string,
         private readonly now: () => number = Date.now,
@@ -77,7 +82,8 @@ export class NotificationService {
         let emailed = 0;
         let failed = 0;
         for (const person of addresses) {
-            const queued = await this.repo.queueEmail(from.companyId, {
+            const queued = await this.queue.queue(from.companyId, {
+                createdBy: from.actorId ?? null,
                 toEmail: person.email,
                 toUserId: person.userId,
                 notificationId: byUser.get(person.userId)?.id ?? null,
@@ -102,7 +108,7 @@ export class NotificationService {
 
     /** An email to an address that may not have an account yet (invitations). */
     async emailAddress(
-        from: NotificationSender | { companyId: null; workspaceName: string; replyTo: string | null },
+        from: NotificationSender | { companyId: null; workspaceName: string; replyTo: string | null; actorId?: string | null },
         to: string,
         content: Omit<NotificationEvent, "recipients" | "inApp" | "email" | "type">,
     ) {
@@ -113,8 +119,10 @@ export class NotificationService {
             actionLabel: content.actionLabel,
             actionUrl: this.absolute(content.link),
             reason: content.reason,
+            secondary: content.secondary ? { label: content.secondary.label, url: this.absolute(content.secondary.link) } : undefined,
         });
-        const queued = await this.repo.queueEmail(from.companyId, {
+        const queued = await this.queue.queue(from.companyId, {
+            createdBy: from.actorId ?? null,
             toEmail: to,
             fromName: from.workspaceName,
             replyTo: from.replyTo,
@@ -140,7 +148,7 @@ export class NotificationService {
 
     /** Sends a queued email now if its time has come; grouped emails still waiting are left for the job. */
     sendIfDue(email: QueuedEmail, workspaceName: string) {
-        return deliverEmail(this.sender, email, workspaceName, (...a) => this.repo.markEmail(...a), this.now);
+        return deliverEmail(this.sender, email, workspaceName, (...a) => this.queue.mark(...a), this.now);
     }
 
     private absolute(link: string) {

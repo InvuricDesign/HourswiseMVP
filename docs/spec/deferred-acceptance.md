@@ -4,6 +4,40 @@ Spec A builds the frame for some features whose data only exists once a later mo
 
 How to use: when a module ships, run each criterion listed under it, tick it, and add the date. A spec is only fully accepted when none of its items remain open here.
 
+## Waiting on a setup step by Ankit (not a module)
+
+These M01 criteria are built and tested in code but can only pass for real once the setup step exists.
+
+### Real email (Resend on notify.hourswise.com, Supabase sending through it, link validity set to 24 hours)
+
+- [ ] M01.01.S1: a verification email arrives within 1 minute (today Supabase's own sender is used, which only delivers to the project's team members).
+- [ ] M01.01 test 4: the "you already have an account" email with Sign in and Reset password arrives (today it is recorded in the server log).
+- [ ] M01.02: the link works once and for 24 hours (Supabase setting "Email OTP expiration" is 1 hour by default).
+- [ ] M01.04.S1: a reset email arrives within 1 minute.
+- [ ] M01.09.S2: Admins get the join request by email, and the requester gets the answer by email (needs the service role key for the scheduled job).
+- [ ] M01.06: no stray verification email is sent when an account is created from an invite (needs the service role key so the account is created already verified).
+
+### Microsoft and Google app registrations
+
+- [ ] M01.05.S1: a new Microsoft user finishes Microsoft sign in, a verified account exists and they reach Welcome.
+- [ ] M01.05.S1: an existing email account entering with Microsoft gets the same account and data.
+- [ ] M01.05: Google works the same way.
+- [ ] M01.04: accounts created only with Microsoft get a reset email that says to use Continue with Microsoft.
+
+### Terms and privacy pages
+
+- [ ] M01.01.S1: the line under the Sign up button links the terms and the privacy policy (set NEXT_PUBLIC_TERMS_URL and NEXT_PUBLIC_PRIVACY_URL once the pages exist).
+
+## Waiting on Spec A, M03 (same spec, later module)
+
+- [ ] M01.09 test 2: request to join, approve as Admin: the requester enters as Team Member with the welcome card (approving is M03.02).
+- [ ] M01.06: invite emails are sent from the invite screens (M03.01, M03.04); until then invites are created for testing only.
+- [ ] M01.03.S3 and Product Definition 6: Team Members do not see Clients, People and Reports in the sidebar (project roles reach the sidebar in M02 and M03).
+
+## Waiting on Spec D
+
+- [ ] M01.06.S2 and J3: an accepted client user lands on the portal home with their projects and pending actions (M14). Today they land on the portal welcome and then a holding page.
+
 ## Waiting on Spec B
 
 ### M05.05 Project overview and health

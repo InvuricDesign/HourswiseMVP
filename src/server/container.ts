@@ -3,23 +3,28 @@ import "server-only";
 import { AnthropicAIProvider } from "@/server/adapters/anthropic/ai-provider";
 import { LogEmailSender } from "@/server/adapters/email/log-email-sender";
 import { ResendEmailSender } from "@/server/adapters/email/resend-email-sender";
+import { ImmediateEmailQueue } from "@/server/adapters/memory/immediate-email-queue";
 import { SupabaseAIRunRepository } from "@/server/adapters/supabase/ai-run-repository";
 import { SupabaseAuthGateway } from "@/server/adapters/supabase/auth-gateway";
 import { SupabaseChangeHistoryRepository } from "@/server/adapters/supabase/change-history-repository";
 import { getServiceSupabase, getSupabase } from "@/server/adapters/supabase/client";
 import { SupabaseCompanyRepository } from "@/server/adapters/supabase/company-repository";
 import { SupabaseDocumentStorage } from "@/server/adapters/supabase/document-storage";
-import { SupabaseJobsRepository } from "@/server/adapters/supabase/jobs-repository";
+import { SupabaseInvitationRepository, SupabaseJoinRequestRepository } from "@/server/adapters/supabase/invitation-repository";
+import { SupabaseEmailQueue, SupabaseJobsRepository } from "@/server/adapters/supabase/jobs-repository";
 import { SupabaseLimitsRepository } from "@/server/adapters/supabase/limits-repository";
 import { SupabaseNotificationRepository } from "@/server/adapters/supabase/notification-repository";
 import { SupabasePlanRepository } from "@/server/adapters/supabase/plan-repository";
 import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-repository";
+import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
+import { HttpWebsiteReader } from "@/server/adapters/web/website-reader";
 import { serverEnv } from "@/server/env";
-import type { EmailSender } from "@/server/ports";
+import type { EmailQueue, EmailSender } from "@/server/ports";
 import { AIService } from "@/server/services/ai-service";
 import { AuthService } from "@/server/services/auth-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
 import { DocumentReader } from "@/server/services/document-reader";
+import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
@@ -38,7 +43,8 @@ import { WorkspaceService } from "@/server/services/workspace-service";
 export const services = cache(async () => {
     const db = await getSupabase();
 
-    const auth = new AuthService(new SupabaseAuthGateway(db), serverEnv.siteUrl, process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true");
+    const authGateway = new SupabaseAuthGateway(db);
+    const limiter = new SupabaseRateLimiter(db);
     const companies = new SupabaseCompanyRepository(db);
     const storage = new SupabaseDocumentStorage(db);
     const reader = new DocumentReader(storage);
@@ -47,8 +53,13 @@ export const services = cache(async () => {
     // Shared services (Product Definition 11): one limits service, one AI service, one notification service.
     const limits = new LimitsService(new SupabaseLimitsRepository(db));
     const ai = new AIService(new AnthropicAIProvider(serverEnv.anthropicApiKey, serverEnv.anthropicModel), new SupabaseAIRunRepository(db), limits);
-    const notifications = new NotificationService(new SupabaseNotificationRepository(db), emailSender(), serverEnv.siteUrl);
+    const notifications = new NotificationService(new SupabaseNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl);
     const history = new ChangeHistoryService(new SupabaseChangeHistoryRepository(db));
+
+    const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
+        microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
+        google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
+    });
 
     return {
         auth,
@@ -56,7 +67,8 @@ export const services = cache(async () => {
         ai,
         notifications,
         history,
-        workspaces: new WorkspaceService(companies, ai),
+        workspaces: new WorkspaceService(companies, new SupabaseJoinRequestRepository(db), ai, new HttpWebsiteReader(), limiter),
+        invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         projects: new ProjectService(projectRepo, companies, storage, ai, reader, history),
         plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),
     };
@@ -68,8 +80,17 @@ function emailSender(): EmailSender {
     return key ? new ResendEmailSender(key, serverEnv.emailFromAddress) : new LogEmailSender();
 }
 
+/**
+ * Only the server writes the email queue, with the privileged client. Without the service role key
+ * (local development) emails go out at once, ungrouped, and are not stored.
+ */
+function emailQueue(): EmailQueue {
+    const db = getServiceSupabase();
+    return db ? new SupabaseEmailQueue(db) : new ImmediateEmailQueue();
+}
+
 /** Scheduled jobs run outside any person's request, with the privileged client (or are skipped). */
 export function jobRunner() {
     const db = getServiceSupabase();
-    return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailSender());
+    return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailQueue(), emailSender(), serverEnv.siteUrl);
 }

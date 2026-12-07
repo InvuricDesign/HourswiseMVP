@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
-import type { EmailToQueue, NotificationInput, NotificationRecord, NotificationRepository, QueuedEmail } from "@/server/ports";
-import { GENERIC_ERROR, type Result, fail, ok } from "@/server/result";
+import type { NotificationInput, NotificationRecord, NotificationRepository, QueuedEmail } from "@/server/ports";
 
 type NotificationRow = {
     id: string;
@@ -87,33 +86,6 @@ export class SupabaseNotificationRepository implements NotificationRepository {
             email: r.email,
             fullName: r.full_name,
         }));
-    }
-
-    async queueEmail(companyId: string | null, email: EmailToQueue): Promise<Result<QueuedEmail>> {
-        const { data, error } = await this.db.rpc("queue_email", {
-            target_company: companyId,
-            message: {
-                to_email: email.toEmail,
-                to_user_id: email.toUserId ?? null,
-                notification_id: email.notificationId ?? null,
-                from_name: email.fromName,
-                reply_to: email.replyTo ?? null,
-                subject: email.subject,
-                group_subject: email.groupSubject ?? null,
-                html: email.html,
-                text_body: email.textBody,
-                group_key: email.groupKey ?? null,
-            },
-        });
-        if (error || !data) return fail("email_queue_failed", GENERIC_ERROR);
-        return ok(toQueuedEmail(data as EmailRow));
-    }
-
-    async markEmail(id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null) {
-        await this.db
-            .from("email_messages")
-            .update({ status, provider_id: providerId, error, sent_at: status === "sent" || status === "logged" ? new Date().toISOString() : null })
-            .eq("id", id);
     }
 
     async inbox(companyId: string, limit: number): Promise<NotificationRecord[]> {

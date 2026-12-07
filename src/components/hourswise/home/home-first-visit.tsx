@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check, Plus } from "@untitledui/icons";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { StartComposer } from "@/components/hourswise/home/start-composer";
@@ -29,11 +30,14 @@ export const HomeFirstVisit = ({
     progress,
     aiAvailable = true,
     hrefFor = (h: string) => h,
+    banner,
 }: {
     firstName: string | null;
     progress: SetupProgress;
     aiAvailable?: boolean;
     hrefFor?: (href: string) => string;
+    /** Shown above the greeting, such as the "You've joined" card for invited people (M01.07). */
+    banner?: ReactNode;
 }) => {
     const steps = [
         { title: "Create your workspace", description: `${progress.workspaceName} is ready.`, done: true, href: "/settings" },
@@ -58,6 +62,7 @@ export const HomeFirstVisit = ({
         >
             {/* Greeting and start box (from direction C) */}
             <section className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+                {banner}
                 <div className="flex hw-rise flex-col gap-3 text-center">
                     <h1 className="font-display text-[40px] leading-[48px] font-medium tracking-[-0.03em] text-primary lg:text-[52px] lg:leading-[60px]">
                         {greetingFor(new Date())}

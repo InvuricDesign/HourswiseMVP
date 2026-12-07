@@ -1,5 +1,5 @@
-import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import "server-only";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { NewPlanItem, PlanDraft, PlanRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
@@ -74,7 +74,11 @@ export class SupabasePlanRepository implements PlanRepository {
         const ids = new Map<string, string>();
         const insert = async (batch: (NewPlanItem & { key?: string })[]) => {
             if (!batch.length) return true;
-            const rows = batch.map((i) => ({ ...toRow({ ...i, parentId: i.parentId ? (ids.get(i.parentId) ?? i.parentId) : null }), project_id: projectId, company_id: companyId }));
+            const rows = batch.map((i) => ({
+                ...toRow({ ...i, parentId: i.parentId ? (ids.get(i.parentId) ?? i.parentId) : null }),
+                project_id: projectId,
+                company_id: companyId,
+            }));
             const { data, error } = await this.db.from("plan_items").insert(rows).select("id");
             if (error || !data) return false;
             data.forEach((row, n) => batch[n].key && ids.set(batch[n].key!, row.id as string));
@@ -92,7 +96,9 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async updateDates(changes: { id: string; startDate: string; endDate: string }[]): Promise<Result<null>> {
-        const results = await Promise.all(changes.map((c) => this.db.from("plan_items").update({ start_date: c.startDate, end_date: c.endDate }).eq("id", c.id)));
+        const results = await Promise.all(
+            changes.map((c) => this.db.from("plan_items").update({ start_date: c.startDate, end_date: c.endDate }).eq("id", c.id)),
+        );
         return results.some((r) => r.error) ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 
@@ -109,7 +115,10 @@ export class SupabasePlanRepository implements PlanRepository {
     async addDependency(projectId: string, companyId: string, predecessorId: string, successorId: string): Promise<Result<null>> {
         const { error } = await this.db
             .from("plan_dependencies")
-            .upsert({ project_id: projectId, company_id: companyId, predecessor_id: predecessorId, successor_id: successorId }, { onConflict: "predecessor_id,successor_id", ignoreDuplicates: true });
+            .upsert(
+                { project_id: projectId, company_id: companyId, predecessor_id: predecessorId, successor_id: successorId },
+                { onConflict: "predecessor_id,successor_id", ignoreDuplicates: true },
+            );
         return error ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 
@@ -134,7 +143,9 @@ export class SupabasePlanRepository implements PlanRepository {
     async saveBaseline(projectId: string, companyId: string, approvedBy: string, snapshot: PlanSnapshot): Promise<Result<{ version: number }>> {
         const current = await this.latestBaseline(projectId);
         const version = (current?.version ?? 0) + 1;
-        const { error } = await this.db.from("plan_baselines").insert({ project_id: projectId, company_id: companyId, approved_by: approvedBy, version, snapshot });
+        const { error } = await this.db
+            .from("plan_baselines")
+            .insert({ project_id: projectId, company_id: companyId, approved_by: approvedBy, version, snapshot });
         return error ? fail("approve_failed", "We couldn't approve the plan. Please try again.") : ok({ version });
     }
 

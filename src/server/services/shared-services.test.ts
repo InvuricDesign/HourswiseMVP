@@ -9,13 +9,16 @@ import type {
     AIResult,
     AIRunRecord,
     ChangeEntry,
+    EmailQueue,
     EmailSender,
     EmailToQueue,
+    JobsRepository,
     NotificationInput,
     NotificationRecord,
     NotificationRepository,
     OutgoingEmail,
     QueuedEmail,
+    SystemNotificationEmail,
     WorkspacePlan,
 } from "../ports";
 import { ok } from "../result";
@@ -151,8 +154,15 @@ async function main() {
             return out;
         },
         recipientEmails: async (_c, ids) => ids.map((id) => ({ userId: id, email: `${id}@acme.test`, fullName: id })),
+        inbox: async () => created,
+        unreadCount: async () => created.filter((n) => !n.readAt).length,
+        markRead: async () => undefined,
+    };
+    const systemNotifications: SystemNotificationEmail[] = [];
+    const emailQueue: EmailQueue = {
+        durable: true,
         // Mirrors the queue_email database function: merge into a pending email in the window, else wait out the window.
-        queueEmail: async (_c, e: EmailToQueue) => {
+        queue: async (_c, e: EmailToQueue) => {
             const pending = queue.find((q) => q.groupKey && q.groupKey === e.groupKey && q.status === "pending" && Date.parse(q.sendAfter) > now);
             if (pending) {
                 pending.html += e.html;
@@ -169,14 +179,12 @@ async function main() {
             queue.push(q);
             return ok(q);
         },
-        markEmail: async (id, status) => {
+        mark: async (id, status) => {
             marks.push({ id, status });
             const q = queue.find((e) => e.id === id);
             if (q) q.status = status;
         },
-        inbox: async () => created,
-        unreadCount: async () => created.filter((n) => !n.readAt).length,
-        markRead: async () => undefined,
+        due: async () => queue.filter((q) => q.status === "pending" && Date.parse(q.sendAfter) <= now),
     };
     const sent: OutgoingEmail[] = [];
     let failNext = false;
@@ -191,7 +199,7 @@ async function main() {
             return ok({ providerId: "re_1" });
         },
     };
-    const notifications = new NotificationService(repo, sender, "https://app.hourswise.test", () => now);
+    const notifications = new NotificationService(repo, emailQueue, sender, "https://app.hourswise.test", () => now);
     const from = { companyId: "c1", workspaceName: "Acme Studio", replyTo: "pm@acme.test" };
     const event = {
         type: "task_assigned",
@@ -222,21 +230,34 @@ async function main() {
     );
 
     // The scheduled job sends it once the window closes.
-    const jobs = { dueEmails: async () => queue.filter((q) => q.status === "pending" && Date.parse(q.sendAfter) <= now), markEmail: repo.markEmail };
-    const runner = new JobRunner(jobs, sender, () => now);
+    let purged = 0;
+    const jobs: JobsRepository = {
+        notificationsNeedingEmail: async () => systemNotifications.splice(0),
+        markNotificationEmailed: async () => undefined,
+        purgeUnverifiedAccounts: async () => ++purged,
+    };
+    const runner = new JobRunner(jobs, emailQueue, sender, "https://app.hourswise.test", () => now);
     await runner.runAll();
     assert(sent.length === 1, "job waits while the window is open");
     now += 15 * 60_000;
     const report = await runner.runAll();
-    assert(sent.length === 2 && report[0].detail.startsWith("1 due: 1 sent"), "job sends the grouped email after the window: " + report[0].detail);
+    const due = report.find((r) => r.job === "send_due_emails");
+    assert(sent.length === 2 && due?.detail.startsWith("1 due: 1 sent") === true, "job sends the grouped email after the window: " + due?.detail);
+    assert(purged === 2 && report.some((r) => r.job === "purge_unverified_accounts" && r.ran), "job removes accounts never verified");
+
+    systemNotifications.push({ id: "n9", companyId: "c1", companyName: "Acme Studio", userId: "u1", email: "admin@acme.test", title: "Priya asked to join your workspace", body: "priya@acme.test", link: "/people?tab=requests", type: "join_request" });
+    now += 60 * 60_000;
+    await runner.runAll();
+    assert(sent.at(-1)?.subject === "Priya asked to join your workspace" && sent.at(-1)?.html.includes("/people?tab=requests") === true, "system notifications that ask for email are emailed by the job");
 
     failNext = true;
     now += 60 * 60_000;
     await notifications.notify(from, { ...event, projectId: "p9" });
     assert(marks.at(-1)?.status === "bounced", "a rejected email is marked bounced, never assumed delivered");
 
-    const skipped = await new JobRunner(null, sender).runAll();
-    assert(!skipped[0].ran && skipped[0].detail.includes("SUPABASE_SERVICE_ROLE_KEY"), "jobs skip with a clear reason when the key is missing");
+    const fallback: EmailQueue = { durable: false, queue: emailQueue.queue, mark: async () => undefined, due: async () => [] };
+    const skipped = await new JobRunner(null, fallback, sender, "https://app.hourswise.test").runAll();
+    assert(skipped.every((r) => !r.ran && r.detail.includes("SUPABASE_SERVICE_ROLE_KEY")), "jobs skip with a clear reason when the key is missing");
 
     /* ---------------- change history ---------------- */
     const logged: ChangeEntry[] = [];

@@ -1,33 +1,75 @@
-import type { EmailSender, JobsRepository } from "@/server/ports";
+import type { EmailQueue, EmailSender, JobsRepository } from "@/server/ports";
+import { renderEmailSection } from "@/server/services/email-template";
 import { deliverEmail } from "@/server/services/notification-service";
 
 export type JobReport = { job: string; ran: boolean; detail: string };
 
+const SKIPPED = "Skipped: SUPABASE_SERVICE_ROLE_KEY is not set.";
+
 /**
- * Scheduled jobs (Product Definition 11). Today: send grouped emails whose 15 minute window
- * has closed. Later modules add check-in reminders, overdue client actions and digests here.
+ * Scheduled jobs (Product Definition 11):
+ * 1. Send grouped emails whose 15 minute window has closed.
+ * 2. Email system notifications that asked for it (join requests, requests for a new invite).
+ * 3. Remove accounts never verified within 7 days (Spec A, M01.02).
+ * Later modules add check in reminders, overdue client actions and digests here.
  */
 export class JobRunner {
     constructor(
         private readonly jobs: JobsRepository | null,
+        private readonly queue: EmailQueue,
         private readonly sender: EmailSender,
+        private readonly siteUrl: string,
         private readonly now: () => number = Date.now,
     ) {}
 
     async runAll(): Promise<JobReport[]> {
-        return [await this.sendDueEmails()];
+        // System notification emails first, so they can go out in this same run.
+        const systemEmails = await this.emailSystemNotifications();
+        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified()];
     }
 
     async sendDueEmails(): Promise<JobReport> {
-        const jobs = this.jobs;
-        if (!jobs) return { job: "send_due_emails", ran: false, detail: "Skipped: SUPABASE_SERVICE_ROLE_KEY is not set." };
-        const due = await jobs.dueEmails(50);
+        if (!this.queue.durable) return { job: "send_due_emails", ran: false, detail: SKIPPED };
+        const due = await this.queue.due(50);
         const counts = { sent: 0, logged: 0, failed: 0, waiting: 0 };
         for (const email of due) {
             // The sender name is the workspace name, stored on the email itself.
-            const outcome = await deliverEmail(this.sender, email, email.fromName, (...a) => jobs.markEmail(...a), this.now);
-            counts[outcome]++;
+            counts[await deliverEmail(this.sender, email, email.fromName, (...a) => this.queue.mark(...a), this.now)]++;
         }
         return { job: "send_due_emails", ran: true, detail: `${due.length} due: ${counts.sent} sent, ${counts.logged} logged, ${counts.failed} failed.` };
+    }
+
+    async emailSystemNotifications(): Promise<JobReport> {
+        const jobs = this.jobs;
+        if (!jobs || !this.queue.durable) return { job: "email_system_notifications", ran: false, detail: SKIPPED };
+        const pending = await jobs.notificationsNeedingEmail(50);
+        for (const n of pending) {
+            const section = renderEmailSection({
+                workspaceName: n.companyName,
+                title: n.title,
+                body: n.body,
+                actionUrl: `${this.siteUrl.replace(/\/$/, "")}${n.link ?? "/home"}`,
+                reason: n.type === "join_request" ? `you're an Admin of ${n.companyName}` : `you invited this person to ${n.companyName}`,
+            });
+            const queued = await this.queue.queue(n.companyId, {
+                toEmail: n.email,
+                toUserId: n.userId,
+                notificationId: n.id,
+                fromName: n.companyName,
+                replyTo: null,
+                subject: n.title,
+                html: section.html,
+                textBody: section.text,
+                createdBy: null,
+            });
+            if (queued.ok) await jobs.markNotificationEmailed(n.id);
+        }
+        return { job: "email_system_notifications", ran: true, detail: `${pending.length} queued.` };
+    }
+
+    async purgeUnverified(): Promise<JobReport> {
+        if (!this.jobs) return { job: "purge_unverified_accounts", ran: false, detail: SKIPPED };
+        const removed = await this.jobs.purgeUnverifiedAccounts();
+        return { job: "purge_unverified_accounts", ran: true, detail: `${removed} removed.` };
     }
 }
