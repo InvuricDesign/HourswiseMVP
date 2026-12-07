@@ -25,14 +25,16 @@ const STATUS: Record<string, { label: string; dot: string }> = {
 
 const short = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 
-export const ProjectsTable = ({ projects }: { projects: Row[] }) => (
+export const ProjectsTable = ({ projects, canCreate = true }: { projects: Row[]; canCreate?: boolean }) => (
     <PageFrame
         title="Projects"
         description="Every project in your workspace, with its health and what needs attention."
         actions={
-            <Button size="sm" iconLeading={Plus} href="/projects/new">
-                New project
-            </Button>
+            canCreate ? (
+                <Button size="sm" iconLeading={Plus} href="/projects/new">
+                    New project
+                </Button>
+            ) : undefined
         }
     >
         <div className="hw-rise overflow-hidden rounded-xl border border-secondary">

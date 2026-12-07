@@ -10,6 +10,7 @@ import { NativeSelect } from "@/components/base/select/select-native";
 import { FormAlert } from "@/components/hourswise/forms";
 import { HourswiseLogo } from "@/components/hourswise/logo";
 import { countryFromTimezone, workspaceDefaultsFor } from "@/lib/countries";
+import { detectTimeZone, timeZoneList } from "@/lib/time-zones";
 import { cx } from "@/utils/cx";
 
 /**
@@ -110,8 +111,7 @@ export const WelcomeFlow = ({
     const router = useRouter();
     const [pending, startTransition] = useTransition();
     const [filling, startFill] = useTransition();
-    const detectedZone = useMemo(() => (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC"), []);
-    const zones = useMemo(() => (typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [detectedZone]), [detectedZone]);
+    const detectedZone = useMemo(() => detectTimeZone(), []);
 
     const [details, setDetails] = useState<Details>(() => ({
         name: "",
@@ -386,7 +386,7 @@ export const WelcomeFlow = ({
                                             name="timezone"
                                             value={details.timezone}
                                             onChange={(e) => set("timezone", e.target.value)}
-                                            options={zones.map((z) => ({ label: z.replace(/_/g, " "), value: z }))}
+                                            options={timeZoneList(details.timezone).map((z) => ({ label: z.replace(/_/g, " "), value: z }))}
                                             hint={errors.timezone ? undefined : "From your browser"}
                                             aria-invalid={Boolean(errors.timezone)}
                                         />

@@ -22,6 +22,8 @@ export type PlanView = {
     violations: { predecessorId: string; successorId: string }[];
     span: { start: string | null; end: string | null };
     workingDays: number[];
+    /** Company holidays (YYYY-MM-DD), shaded like days off on the chart. */
+    holidays: string[];
     approvalProblems: string[];
     baseline: Baseline | null;
     /** An AI draft waiting for the PM to keep or discard it. */
@@ -29,6 +31,8 @@ export type PlanView = {
     /** True when there is a baseline and the plan has changed since it was approved. */
     changedSinceBaseline: boolean;
     aiAvailable: boolean;
+    /** Why AI is off, when it is (disabled, out_of_credits, not_configured). */
+    aiOffReason: string | null;
 };
 
 export const planItemInputSchema = z.object({
@@ -72,10 +76,12 @@ export class PlanService {
         private readonly history: ChangeHistoryService,
     ) {}
 
-    /** Working days from the workspace settings, as 0 (Mon) to 6 (Sun). */
+    /** Working days from the workspace settings, as 0 (Mon) to 6 (Sun), and the company's holidays (M02.02). */
     static calendarFor(settings: unknown) {
         const days = WorkspaceSettings.fromStored(settings).toJSON().workingDays.map((d) => WEEKDAYS.indexOf(d));
-        return { calendar: new WorkCalendar(days), workingDays: days };
+        const holidays = (settings as { holidays?: unknown } | null)?.holidays;
+        const list = Array.isArray(holidays) ? holidays.filter((h): h is string => typeof h === "string") : [];
+        return { calendar: new WorkCalendar(days, list), workingDays: days, holidays: list };
     }
 
     async view(projectId: string, workspaceSettings: unknown): Promise<PlanView | null> {
@@ -87,7 +93,7 @@ export class PlanService {
             this.plans.findDraft(projectId),
             this.ai.status(project.companyId),
         ]);
-        const { calendar, workingDays } = PlanService.calendarFor(workspaceSettings);
+        const { calendar, workingDays, holidays } = PlanService.calendarFor(workspaceSettings);
         const graph = new PlanGraph(snapshot.items, snapshot.dependencies, calendar);
         const analysis = graph.analyse();
         const phaseSpans: PlanView["phaseSpans"] = {};
@@ -102,11 +108,13 @@ export class PlanService {
             violations: analysis.violations.map((v) => ({ predecessorId: v.predecessorId, successorId: v.successorId })),
             span: { start: analysis.start, end: analysis.end },
             workingDays,
+            holidays,
             approvalProblems: graph.approvalProblems(),
             baseline,
             draft: draft ? { assumptions: draft.assumptions, createdAt: draft.createdAt } : null,
             changedSinceBaseline: baseline ? !samePlan(snapshot, baseline.snapshot) : false,
             aiAvailable: ai.available,
+            aiOffReason: ai.available ? null : ai.reason,
         };
     }
 

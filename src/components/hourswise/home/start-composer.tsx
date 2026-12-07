@@ -17,7 +17,15 @@ import { cx } from "@/utils/cx";
 export const ACCEPTED_DOCUMENTS = ".pdf,.doc,.docx,.txt,.md";
 const MAX_FILES = 5;
 
-export const StartComposer = ({ aiAvailable = true, hrefFor = (h: string) => h }: { aiAvailable?: boolean; hrefFor?: (href: string) => string }) => {
+export const StartComposer = ({
+    aiAvailable = true,
+    aiOffNote,
+    hrefFor = (h: string) => h,
+}: {
+    aiAvailable?: boolean;
+    aiOffNote?: string;
+    hrefFor?: (href: string) => string;
+}) => {
     const router = useRouter();
     const fileInput = useRef<HTMLInputElement>(null);
     const [text, setText] = useState("");
@@ -117,7 +125,7 @@ export const StartComposer = ({ aiAvailable = true, hrefFor = (h: string) => h }
                             )}
                         >
                             <Stars02 className="size-3.5" />
-                            {aiAvailable ? "AI reads documents, you review" : "AI is off. Documents are saved and you set up manually"}
+                            {aiAvailable ? "AI reads documents, you review" : (aiOffNote ?? "AI is off. Documents are saved and you set up manually")}
                         </span>
                     </div>
                     <button

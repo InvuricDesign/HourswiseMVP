@@ -41,6 +41,8 @@ type Props = {
     critical: ReadonlySet<string>;
     violations: ReadonlySet<string>; // "pred:succ"
     workingDays: number[];
+    /** Company holidays (YYYY-MM-DD), shaded like days off. */
+    holidays?: string[];
     projectStart: string | null;
     projectEnd: string | null;
     zoom: Zoom;
@@ -57,12 +59,14 @@ type Row = { kind: "phase"; item: GanttItem; childCount: number } | { kind: "ite
 
 const TYPE_ICON = { task: CheckSquare, milestone: Flag05, deliverable: Package } as const;
 
-export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, workingDays, projectStart, projectEnd, zoom, selectedId, onSelect, onChangeDates, onQuickAdd, onAddPhase, adding, onAddingChange: setAdding }: Props) => {
+export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, workingDays, holidays = [], projectStart, projectEnd, zoom, selectedId, onSelect, onChangeDates, onQuickAdd, onAddPhase, adding, onAddingChange: setAdding }: Props) => {
     const dayWidth = DAY_WIDTH[zoom];
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
     const [preview, setPreview] = useState<{ id: string; startDate: string; endDate: string } | null>(null);
     const scroller = useRef<HTMLDivElement>(null);
     const working = useMemo(() => new Set(workingDays), [workingDays]);
+    const holidayDays = useMemo(() => new Set(holidays.map((h) => Math.round(Date.parse(`${h}T00:00:00Z`) / 86_400_000))), [holidays]);
+    const isOff = (d: number) => !working.has(weekdayOf(d)) || holidayDays.has(d);
     const [LEFT, setLeft] = useState(LEFT_WIDE);
     useEffect(() => {
         const mq = window.matchMedia("(max-width: 640px)");
@@ -188,12 +192,13 @@ export const Gantt = ({ items, dependencies, phaseSpans, critical, violations, w
         const out: { label: string; left: number; weekend: boolean; day: number }[] = [];
         for (let d = range.start; d <= range.end; d++) {
             const show = zoom === "week" || (zoom === "month" && weekdayOf(d) === 0);
-            if (show || !working.has(weekdayOf(d))) {
-                out.push({ label: show ? String(new Date(d * 86_400_000).getUTCDate()) : "", left: (d - range.start) * dayWidth, weekend: !working.has(weekdayOf(d)), day: d });
+            if (show || isOff(d)) {
+                out.push({ label: show ? String(new Date(d * 86_400_000).getUTCDate()) : "", left: (d - range.start) * dayWidth, weekend: isOff(d), day: d });
             }
         }
         return out;
-    }, [range, dayWidth, zoom, working]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [range, dayWidth, zoom, working, holidayDays]);
 
     const rowIndex = new Map<string, number>();
     rows.forEach((r, i) => (r.kind === "phase" || r.kind === "item") && rowIndex.set(r.item.id, i));

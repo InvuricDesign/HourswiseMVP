@@ -16,6 +16,10 @@ These M01 criteria are built and tested in code but can only pass for real once 
 - [ ] M01.04.S1: a reset email arrives within 1 minute.
 - [ ] M01.09.S2: Admins get the join request by email, and the requester gets the answer by email (needs the service role key for the scheduled job).
 - [ ] M01.06: no stray verification email is sent when an account is created from an invite (needs the service role key so the account is created already verified).
+- [ ] M02.07.S1: the export email with the 24 hour download link arrives (the same link already shows on screen).
+- [ ] M02.07.S2: every Admin receives the "workspace was deleted" email with its Restore link (needs the service role key for the scheduled job).
+- [ ] M02.02.S1: PMs of active projects get an email when working days change (in app note works today; the email waits for real email).
+- [ ] M02.07.S2: the purge job runs every day in production and removes workspaces deleted more than 30 days ago, with their files (needs the service role key and a production schedule; tested today by a database check).
 
 ### Microsoft and Google app registrations
 
@@ -33,6 +37,9 @@ These M01 criteria are built and tested in code but can only pass for real once 
 - [ ] M01.09 test 2: request to join, approve as Admin: the requester enters as Team Member with the welcome card (approving is M03.02).
 - [ ] M01.06: invite emails are sent from the invite screens (M03.01, M03.04); until then invites are created for testing only.
 - [ ] M01.03.S3 and Product Definition 6: Team Members do not see Clients, People and Reports in the sidebar (project roles reach the sidebar in M02 and M03).
+- [ ] M02.01.S1: Given a new logo, when saved, then the next invite email shows it (invite emails are built in M03; the sidebar, the invite page and the portal already show it).
+- [ ] M02.06.S1: Given "Admins and chosen people only", when a Team Member who was not chosen signs in, then they see no New project button (tested in code and the database; a real second account comes with M03 invites).
+- [ ] M02.07.S2: Given a deleted workspace, when a Team Member signs in, then they see "This workspace has been deleted" and still reach their other workspaces (tested in the database with one Admin; a real second account comes with M03).
 
 ## Waiting on Spec D
 

@@ -7,7 +7,7 @@ import { requireWorkspace } from "@/server/session";
 import { markNotificationsReadAction, signOutAction, switchWorkspaceAction } from "./actions";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-    const { user, company, memberships, services } = await requireWorkspace();
+    const { user, company, memberships, canCreateProjects, services } = await requireWorkspace();
     const [projects, cookieStore, inbox, unread] = await Promise.all([
         services.projects.list(company.id),
         cookies(),
@@ -18,12 +18,16 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     return (
         <AppShell
             user={{ fullName: user.fullName, email: user.email }}
-            company={{ name: company.name, role: company.role, logoUrl: company.logoUrl }}
+            company={{ name: company.name, role: company.role, logoUrl: company.logoUrl, canCreateProjects }}
             memberships={memberships.map((m) => ({
                 id: m.companyId,
                 name: m.companyName,
                 kind: m.kind,
-                detail: m.kind === "client" ? `Client portal${m.clientOrgName ? `, ${m.clientOrgName}` : ""}` : (ROLE_LABELS[m.role] ?? "Member"),
+                detail: m.deletedAt
+                    ? "Deleted"
+                    : m.kind === "client"
+                      ? `Client portal${m.clientOrgName ? `, ${m.clientOrgName}` : ""}`
+                      : (ROLE_LABELS[m.role] ?? "Member"),
                 unread: m.unread,
                 current: m.companyId === company.id,
             }))}

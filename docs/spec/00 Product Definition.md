@@ -954,6 +954,7 @@ This structure already exists in the code (server domain, ports, adapters, servi
 
 | Date | Change |
 | --- | --- |
+| 8 Dec 2026 | M02 answers: the workspace export link also shows on screen as a Download button, and Admins can restore a deleted workspace from the deleted screen as well as from the email (Spec A, M02.07). The Plan and usage tab is read only until M19 adds upgrades. |
 | 8 Dec 2026 | M01 answers: an expired and an already used email link show one message, "This link has expired or was already used", with Send a new link and Sign in (Spec A, M01.02). The terms and privacy links on Sign up are added later; until then the line shows without links. |
 | 7 Dec 2026 | Groundwork answers: Contact support and Request an upgrade go to support@hourswise.com; a failed AI run never uses the workspace's AI credits (its real cost is still recorded); Team Members stop seeing Clients, People and Reports when project roles reach the sidebar (Spec A, M02). |
 | 7 Dec 2026 | Build kickoff answers: Help moves to a ? menu in the top bar; Integrations leaves the sidebar and will sit under Settings for Admins once built; approved join requests default to Member; section 3 open questions resolved (Client Executives cannot invite in the MVP). |

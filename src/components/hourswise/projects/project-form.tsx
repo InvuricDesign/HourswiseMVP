@@ -9,6 +9,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { FormAlert, useFormAction } from "@/components/hourswise/forms";
 import { RestoreDraftBanner, useDraftAutosave } from "@/components/hourswise/projects/draft-autosave";
 import type { FormState } from "@/lib/form-state";
+import { timeZoneList } from "@/lib/time-zones";
 import { cx } from "@/utils/cx";
 
 /**
@@ -112,9 +113,9 @@ export const ProjectForm = ({
     const hint = (key: keyof ProjectFormValues, fallback?: ReactNode) => errors[key] ?? (aiFields?.has(key) ? AI_HINT : fallback);
 
     const timezones = useMemo(() => {
-        const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["UTC"];
+        const zones = timeZoneList(values.timezone || null);
         return [{ label: "Same as workspace", value: "" }, ...zones.map((z) => ({ label: z.replace(/_/g, " "), value: z }))];
-    }, []);
+    }, [values.timezone]);
 
     const payload = JSON.stringify({
         ...values,

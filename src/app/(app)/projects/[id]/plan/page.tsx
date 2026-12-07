@@ -14,6 +14,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
     const p = overview.project;
     return (
         <PlanScreen
+            isAdmin={company.role === "admin"}
             data={{
                 ...view,
                 baseline: view.baseline ? { version: view.baseline.version, approvedAt: view.baseline.approvedAt, approvedByName: view.baseline.approvedByName } : null,

@@ -12,24 +12,31 @@ import { EmptyState } from "@/components/hourswise/states";
  * and offers the one step that fills it.
  */
 
-type Linker = { hrefFor?: (href: string) => string };
+type Linker = { hrefFor?: (href: string) => string; canCreate?: boolean };
 const id = (h: string) => h;
 
-export const ProjectsEmpty = ({ hrefFor = id }: Linker) => (
+export const ProjectsEmpty = ({ hrefFor = id, canCreate = true }: Linker) => (
     <PageFrame
         title="Projects"
         description="Every project in your workspace, with its health and what needs attention."
         actions={
-            <Button size="sm" iconLeading={Plus} href={hrefFor("/projects/new")}>
-                New project
-            </Button>
+            canCreate ? (
+                <Button size="sm" iconLeading={Plus} href={hrefFor("/projects/new")}>
+                    New project
+                </Button>
+            ) : undefined
         }
     >
         <PreviewEmptyState
             icon={Folder}
             title="No projects yet"
-            description="Create a project to bring its documents, plan, team and daily updates into one place."
+            description={
+                canCreate
+                    ? "Create a project to bring its documents, plan, team and daily updates into one place."
+                    : "Projects you're added to will show here. In this workspace, only Admins and chosen people create projects."
+            }
             actions={
+                canCreate && (
                 <>
                     <Button size="md" color="secondary" href={hrefFor("/projects/new?mode=manual")}>
                         Set up manually
@@ -38,6 +45,7 @@ export const ProjectsEmpty = ({ hrefFor = id }: Linker) => (
                         New project
                     </Button>
                 </>
+                )
             }
             preview={<GhostTable rows={6} />}
         />

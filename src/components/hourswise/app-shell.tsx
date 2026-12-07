@@ -34,7 +34,7 @@ import { cx } from "@/utils/cx";
  */
 
 export type ShellUser = { fullName: string | null; email: string };
-export type ShellCompany = { name: string; role: "admin" | "member" | "leadership"; logoUrl?: string | null };
+export type ShellCompany = { name: string; role: "admin" | "member" | "leadership"; logoUrl?: string | null; canCreateProjects?: boolean };
 
 /** Every workspace and client portal the person belongs to (M01.03.S3). */
 export type ShellMembership = { id: string; name: string; kind: "internal" | "client"; detail: string; unread: number; current: boolean };
@@ -267,13 +267,15 @@ const Sidebar = ({
             <div className="mt-7 flex min-h-0 flex-col">
                 <div className="flex items-center justify-between px-2.5">
                     <span className="text-xs font-medium text-quaternary">Projects</span>
-                    <a
-                        href={hrefFor("/projects/new")}
-                        aria-label="New project"
-                        className="rounded p-0.5 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-tertiary"
-                    >
-                        <Plus className="size-4" />
-                    </a>
+                    {company.canCreateProjects !== false && (
+                        <a
+                            href={hrefFor("/projects/new")}
+                            aria-label="New project"
+                            className="rounded p-0.5 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-tertiary"
+                        >
+                            <Plus className="size-4" />
+                        </a>
+                    )}
                 </div>
                 {projects.length === 0 ? (
                     <p className="mt-2 px-2.5 text-xs leading-5 text-quaternary">Your projects will be listed here.</p>
@@ -320,14 +322,16 @@ const Sidebar = ({
                         <RailTip label={p.name} show />
                     </a>
                 ))}
-                <a
-                    href={hrefFor("/projects/new")}
-                    aria-label="New project"
-                    className="group relative rounded-lg p-1.5 text-fg-quaternary transition hover:bg-primary_hover"
-                >
-                    <Plus className="size-[18px]" />
-                    <RailTip label="New project" show />
-                </a>
+                {company.canCreateProjects !== false && (
+                    <a
+                        href={hrefFor("/projects/new")}
+                        aria-label="New project"
+                        className="group relative rounded-lg p-1.5 text-fg-quaternary transition hover:bg-primary_hover"
+                    >
+                        <Plus className="size-[18px]" />
+                        <RailTip label="New project" show />
+                    </a>
+                )}
             </div>
         )}
 

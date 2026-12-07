@@ -235,6 +235,7 @@ async function main() {
         notificationsNeedingEmail: async () => systemNotifications.splice(0),
         markNotificationEmailed: async () => undefined,
         purgeUnverifiedAccounts: async () => ++purged,
+        purgeDeletedWorkspaces: async () => 0,
     };
     const runner = new JobRunner(jobs, emailQueue, sender, "https://app.hourswise.test", () => now);
     await runner.runAll();

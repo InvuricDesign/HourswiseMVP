@@ -45,29 +45,40 @@ export class WorkCalendar {
     private readonly perWeek: number;
     /** prefix[k] = working days among the first k days of a Monday-based week. */
     private readonly prefix: number[];
+    /** Holidays that fall on working days, as sorted day numbers (binary search keeps index() O(log h)). */
+    private readonly holidays: number[];
+    private readonly holidaySet: ReadonlySet<number>;
 
-    constructor(workingWeekdays: number[] = [0, 1, 2, 3, 4]) {
+    /** Holidays are YYYY-MM-DD dates; working day calculations skip them (Product Definition 8.8, M02.02). */
+    constructor(workingWeekdays: number[] = [0, 1, 2, 3, 4], holidays: readonly string[] = []) {
         const set = new Set(workingWeekdays.length ? workingWeekdays : [0, 1, 2, 3, 4]);
         this.isWork = Array.from({ length: 7 }, (_, i) => set.has(i));
         this.perWeek = this.isWork.filter(Boolean).length;
         this.prefix = [0];
         for (let i = 0; i < 7; i++) this.prefix.push(this.prefix[i] + (this.isWork[i] ? 1 : 0));
+        this.holidays = [...new Set(holidays.map(toDay))].filter((d) => Number.isFinite(d) && this.isWork[weekdayOf(d)]).sort((a, b) => a - b);
+        this.holidaySet = new Set(this.holidays);
     }
 
     isWorkingDay(day: number) {
-        return this.isWork[weekdayOf(day)];
+        return this.isWork[weekdayOf(day)] && !this.holidaySet.has(day);
     }
 
     /** Working days strictly before `day` (counted from the Monday 1969-12-29). */
     index(day: number) {
         const fromMonday = day + 3;
         const weeks = Math.floor(fromMonday / 7);
-        return weeks * this.perWeek + this.prefix[fromMonday - weeks * 7];
+        return weeks * this.perWeek + this.prefix[fromMonday - weeks * 7] - this.holidaysBefore(day);
+    }
+
+    /** Working days from `start` to `end`, both included (the duration of a task). */
+    workingDaysBetween(start: number, end: number) {
+        return end < start ? 0 : this.index(end + 1) - this.index(start);
     }
 
     /** The first working day on or after `day`. */
     nextWorkingDay(day: number) {
-        for (let d = day; d < day + 7; d++) if (this.isWorkingDay(d)) return d;
+        for (let d = day; d < day + 400; d++) if (this.isWorkingDay(d)) return d;
         return day;
     }
 
@@ -79,6 +90,17 @@ export class WorkCalendar {
             if (this.isWorkingDay(d)) left--;
         }
         return d;
+    }
+
+    private holidaysBefore(day: number) {
+        let lo = 0;
+        let hi = this.holidays.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (this.holidays[mid] < day) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 }
 

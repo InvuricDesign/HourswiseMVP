@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import "server-only";
 import { WORKSPACE_COOKIE } from "@/lib/cookies";
+import { WorkspaceConfig, canCreateProjects } from "@/server/domain/company";
 import { services } from "@/server/container";
 
 /**
@@ -17,10 +18,20 @@ export const requireWorkspace = cache(async () => {
 
     const current = await svc.workspaces.current((await cookies()).get(WORKSPACE_COOKIE)?.value ?? null);
     if (current.kind === "none") redirect("/welcome");
+    if (current.kind === "deleted") redirect(`/workspace-deleted/${current.membership.companyId}`);
     if (current.kind === "client") redirect("/portal");
 
     const membership = current.memberships.find((m) => m.companyId === current.company.id);
-    return { user, company: current.company, membership, memberships: current.memberships, services: svc };
+    const config = WorkspaceConfig.fromStored(current.company.settings);
+    return {
+        user,
+        company: current.company,
+        membership,
+        memberships: current.memberships,
+        config,
+        canCreateProjects: canCreateProjects(current.company.role, user.id, config.projects),
+        services: svc,
+    };
 });
 
 /** A client user's portal (Spec D builds it out; M01.11 adds the first visit). */
@@ -32,6 +43,7 @@ export const requirePortal = cache(async () => {
 
     const current = await svc.workspaces.current((await cookies()).get(WORKSPACE_COOKIE)?.value ?? null);
     if (current.kind === "none") redirect("/welcome");
+    if (current.kind === "deleted") redirect(`/workspace-deleted/${current.membership.companyId}`);
     if (current.kind === "internal") redirect("/home");
     return { user, membership: current.membership, memberships: current.memberships, services: svc };
 });
