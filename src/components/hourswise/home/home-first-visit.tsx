@@ -47,7 +47,7 @@ export const HomeFirstVisit = ({
     const steps = [
         { title: "Create your workspace", description: `${progress.workspaceName} is ready.`, done: true, href: "/settings" },
         { title: "Start your first project", description: "Upload an SOW or set it up manually.", done: progress.hasProject, href: "/projects/new" },
-        { title: "Invite your team", description: "They answer check-ins from a link.", done: progress.hasTeammates, href: "/people" },
+        { title: "Invite your team", description: "They answer check-ins from a link.", done: progress.hasTeammates, href: "/people?invite=1" },
     ];
     const doneCount = steps.filter((s) => s.done).length;
 

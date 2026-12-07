@@ -498,7 +498,7 @@ This module decides who is in the workspace, who belongs to which client organis
 
 1. Invite people: Emails (several at once, separated by commas or new lines), Workspace role (Member by default, Admin, or Internal Leadership), Projects (optional) with a project role for each (PM or Team Member), Personal note (optional).
 2. Send invites. Each person gets the invite email (M01.06.S1).
-3. People shows each invite as Invited with Resend and Revoke.
+3. People shows each invite as Invited with Resend, Revoke and Copy invite link. Copy invite link makes a fresh 7 day link (the old one stops working) for the person to send themselves, for example on Slack or WhatsApp; it shows only to the person who sent the invite and to Admins (decided 8 Dec 2026, so the product can be tried with colleagues before email is set up).
 
 **Rules**
 

@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Holiday, HolidayRow, Membership } from "@/server/domain/company";
 import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
+import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, EmailState, Team, WorkspaceRole } from "@/server/domain/people";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
@@ -323,6 +324,76 @@ export type SystemNotificationEmail = {
     link: string | null;
     type: string;
 };
+
+/* ------------------------------- People and access (Spec A, M03) ------------------------------- */
+
+/** What the database answers for a change it refused: a reason code the service turns into words. */
+export type AccessOutcome<T = Record<string, unknown>> = { ok: true; data: T } | { ok: false; reason: string; data?: Record<string, unknown> };
+
+export type SendInvitationInput = {
+    companyId: string;
+    kind: "internal" | "client";
+    email: string;
+    role: WorkspaceRole | null;
+    clientOrgId: string | null;
+    clientRole: ClientRole | null;
+    approver: boolean;
+    projectRoles: Record<string, "pm" | "member" | "client">;
+    name: string | null;
+    note: string | null;
+    tokenHash: string;
+};
+
+export interface PeopleRepository {
+    directory(companyId: string): Promise<Directory | null>;
+    emailStates(companyId: string, emails: string[]): Promise<Map<string, { state: EmailState; detail: string | null }>>;
+    sendInvitation(input: SendInvitationInput): Promise<AccessOutcome<{ outcome: "invited" | "already_member"; id?: string; added_to_projects?: number }>>;
+    renewInvitation(id: string, tokenHash: string): Promise<AccessOutcome<{ email: string; kind: string }>>;
+    revokeInvitation(id: string): Promise<AccessOutcome<{ email: string }>>;
+    answerJoinRequest(
+        id: string,
+        approve: boolean,
+        role: WorkspaceRole,
+        projectRoles: Record<string, "pm" | "member">,
+        reason: string | null,
+    ): Promise<AccessOutcome<{ user_id: string }>>;
+    setRole(companyId: string, userId: string, role: WorkspaceRole): Promise<AccessOutcome<{ from: string; to: string }>>;
+    setActive(companyId: string, userId: string, active: boolean): Promise<AccessOutcome>;
+    footprint(companyId: string, userId: string): Promise<{ projectId: string; projectName: string; role: string; onlyPm: boolean }[]>;
+    remove(companyId: string, userId: string, newPms: Record<string, string>): Promise<AccessOutcome<{ new_pms: number }>>;
+    touch(companyId: string): Promise<void>;
+    isPm(companyId: string): Promise<boolean>;
+    team(projectId: string): Promise<Team | null>;
+    addToProject(projectId: string, userId: string, role: "pm" | "member" | "client"): Promise<AccessOutcome>;
+    setProjectRole(projectId: string, userId: string, role: "pm" | "member"): Promise<AccessOutcome<{ from: string }>>;
+    removeFromProject(projectId: string, userId: string): Promise<AccessOutcome<{ role: string }>>;
+    adminIds(companyId: string): Promise<string[]>;
+}
+
+export type ClientInput = {
+    name: string;
+    website: string | null;
+    domain: string | null;
+    internalNotes: string | null;
+    holidays: { day: string; name: string }[];
+};
+
+export interface ClientRepository {
+    list(companyId: string): Promise<ClientOrg[]>;
+    get(companyId: string, id: string): Promise<ClientOrg | null>;
+    create(companyId: string, userId: string, input: ClientInput): Promise<Result<{ id: string }>>;
+    update(id: string, patch: Partial<ClientInput> & { logoPath?: string | null }): Promise<Result<null>>;
+    people(id: string): Promise<{ canManage: boolean; people: ClientPerson[]; invites: ClientInvite[] } | null>;
+    setPerson(
+        membershipId: string,
+        role: ClientRole | null,
+        approver: boolean | null,
+    ): Promise<AccessOutcome<{ company_id: string; user_id: string; from_role: string; from_approver: boolean }>>;
+    removePerson(membershipId: string): Promise<AccessOutcome<{ user_id: string }>>;
+    setArchived(id: string, archived: boolean): Promise<AccessOutcome<{ projects?: { id: string; name: string }[] }>>;
+    portalProjects(companyId: string): Promise<{ id: string; name: string; status: string; startDate: string | null; endDate: string | null }[]>;
+    uploadLogo(companyId: string, clientId: string, file: File): Promise<Result<{ path: string; url: string }>>;
+}
 
 /** Privileged reads and clean ups used only by scheduled jobs. */
 export interface JobsRepository {

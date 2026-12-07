@@ -954,6 +954,7 @@ This structure already exists in the code (server domain, ports, adapters, servi
 
 | Date | Change |
 | --- | --- |
+| 8 Dec 2026 | M03 answer: invites also have Copy invite link, a fresh 7 day link the sender passes on themselves; it shows only to the sender and Admins (Spec A, M03.01). |
 | 8 Dec 2026 | M02 answers: the workspace export link also shows on screen as a Download button, and Admins can restore a deleted workspace from the deleted screen as well as from the email (Spec A, M02.07). The Plan and usage tab is read only until M19 adds upgrades. |
 | 8 Dec 2026 | M01 answers: an expired and an already used email link show one message, "This link has expired or was already used", with Send a new link and Sign in (Spec A, M01.02). The terms and privacy links on Sign up are added later; until then the line shows without links. |
 | 7 Dec 2026 | Groundwork answers: Contact support and Request an upgrade go to support@hourswise.com; a failed AI run never uses the workspace's AI credits (its real cost is still recorded); Team Members stop seeing Clients, People and Reports when project roles reach the sidebar (Spec A, M02). |

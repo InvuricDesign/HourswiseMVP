@@ -34,31 +34,42 @@ import { cx } from "@/utils/cx";
  */
 
 export type ShellUser = { fullName: string | null; email: string };
-export type ShellCompany = { name: string; role: "admin" | "member" | "leadership"; logoUrl?: string | null; canCreateProjects?: boolean };
+export type ShellCompany = {
+    name: string;
+    role: "admin" | "member" | "leadership";
+    logoUrl?: string | null;
+    canCreateProjects?: boolean;
+    /** A Team Member who is PM of at least one project sees the PM set (Product Definition 6). */
+    isPm?: boolean;
+};
 
 /** Every workspace and client portal the person belongs to (M01.03.S3). */
 export type ShellMembership = { id: string; name: string; kind: "internal" | "client"; detail: string; unread: number; current: boolean };
 export type ShellProject = { id: string; name: string };
 
-type NavItem = { label: string; href: string; icon: FC<{ className?: string }>; roles: ShellCompany["role"][] };
+/** "pm" is a Team Member who leads at least one project. */
+type Audience = ShellCompany["role"] | "pm";
+type NavItem = { label: string; href: string; icon: FC<{ className?: string }>; roles: Audience[] };
 
 /**
  * Sidebar per role (Product Definition 6). Help lives in the top bar (?), integrations will
  * live under Settings once built. Team Members are workspace "member"s who manage no project;
- * until project roles reach the sidebar (Spec A M02), every member sees the PM set.
+ * a member who is PM of a project also sees Clients, People and Reports (Spec A M03).
  */
 export const companyNav: NavItem[] = [
-    { label: "Home", href: "/home", icon: Home03, roles: ["admin", "member", "leadership"] },
-    { label: "My work", href: "/my-work", icon: CheckDone01, roles: ["admin", "member"] },
-    { label: "Projects", href: "/projects", icon: Folder, roles: ["admin", "member", "leadership"] },
-    { label: "Clients", href: "/clients", icon: Building07, roles: ["admin", "member", "leadership"] },
-    { label: "People", href: "/people", icon: Users01, roles: ["admin", "member", "leadership"] },
-    { label: "Reports", href: "/reports", icon: BarChartSquare02, roles: ["admin", "member", "leadership"] },
+    { label: "Home", href: "/home", icon: Home03, roles: ["admin", "member", "pm", "leadership"] },
+    { label: "My work", href: "/my-work", icon: CheckDone01, roles: ["admin", "member", "pm"] },
+    { label: "Projects", href: "/projects", icon: Folder, roles: ["admin", "member", "pm", "leadership"] },
+    { label: "Clients", href: "/clients", icon: Building07, roles: ["admin", "pm", "leadership"] },
+    { label: "People", href: "/people", icon: Users01, roles: ["admin", "pm", "leadership"] },
+    { label: "Reports", href: "/reports", icon: BarChartSquare02, roles: ["admin", "pm", "leadership"] },
 ];
 
 const footerNav: NavItem[] = [{ label: "Settings", href: "/settings", icon: Settings01, roles: ["admin"] }];
 
-export const navFor = (items: NavItem[], role: ShellCompany["role"]) => items.filter((i) => i.roles.includes(role));
+export const audienceOf = (company: Pick<ShellCompany, "role" | "isPm">): Audience => (company.role === "member" && company.isPm ? "pm" : company.role);
+
+export const navFor = (items: NavItem[], company: Pick<ShellCompany, "role" | "isPm">) => items.filter((i) => i.roles.includes(audienceOf(company)));
 
 export const initialsOf = (name: string | null, email: string) => {
     const source = name?.trim() || email;
@@ -257,7 +268,7 @@ const Sidebar = ({
         </button>
 
         <nav className="flex flex-col gap-0.5" aria-label="Main">
-            {navFor(companyNav, company.role).map((item) => (
+            {navFor(companyNav, company).map((item) => (
                 <NavLink key={item.href} item={item} active={item.href === current} collapsed={collapsed} href={hrefFor(item.href)} />
             ))}
         </nav>
@@ -337,7 +348,7 @@ const Sidebar = ({
 
         {/* Footer */}
         <div className="mt-auto flex flex-col gap-0.5">
-            {navFor(footerNav, company.role).map((item) => (
+            {navFor(footerNav, company).map((item) => (
                 <NavLink key={item.href} item={item} active={item.href === current} collapsed={collapsed} href={hrefFor(item.href)} />
             ))}
 
@@ -369,10 +380,25 @@ const Sidebar = ({
                 </span>
                 {!collapsed && (
                     <>
-                        <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-primary">{user.fullName || "Your account"}</p>
-                            <p className="truncate text-xs text-tertiary">{user.email}</p>
-                        </div>
+                        <Dropdown.Root>
+                            <AriaButton
+                                className="min-w-0 flex-1 rounded-md text-left outline-focus-ring transition hover:opacity-80 focus-visible:outline-2"
+                                aria-label="Account menu"
+                            >
+                                <p className="truncate text-sm font-semibold text-primary">{user.fullName || "Your account"}</p>
+                                <p className="truncate text-xs text-tertiary">{user.email}</p>
+                            </AriaButton>
+                            <Dropdown.Popover placement="top start" className="w-60">
+                                <Dropdown.Menu>
+                                    <Dropdown.Item
+                                        id="leave"
+                                        href={hrefFor ? hrefFor("/leave-workspace") : "/leave-workspace"}
+                                        label={`Leave ${company.name}`}
+                                        icon={LogOut01}
+                                    />
+                                </Dropdown.Menu>
+                            </Dropdown.Popover>
+                        </Dropdown.Root>
                         {onSignOut && (
                             <form action={onSignOut}>
                                 <button

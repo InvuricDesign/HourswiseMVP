@@ -11,6 +11,8 @@ export type ProjectRecord = {
     status: ProjectStatus;
     description: string | null;
     clientName: string | null;
+    /** The client organisation (Spec A, M03.03); set by the database from the client name until Spec B picks it directly. */
+    clientOrgId?: string | null;
     startDate: string | null;
     endDate: string | null;
     timezone: string | null;

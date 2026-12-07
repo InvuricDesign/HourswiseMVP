@@ -16,12 +16,13 @@ export const ProjectHeader = ({
 }: {
     projectId: string;
     projectName: string;
-    active: "overview" | "plan";
+    active: "overview" | "plan" | "team";
     actions?: ReactNode;
 }) => {
     const tabs = [
         { id: "overview", label: "Overview", href: `/projects/${projectId}` },
         { id: "plan", label: "Plan", href: `/projects/${projectId}/plan` },
+        { id: "team", label: "Team", href: `/projects/${projectId}/team` },
     ] as const;
 
     return (

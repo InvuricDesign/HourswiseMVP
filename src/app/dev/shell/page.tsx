@@ -1,8 +1,8 @@
-import { DevShell } from "./dev-shell";
 import type { SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { countryOptions } from "@/lib/countries";
 import { WorkspaceConfig } from "@/server/domain/company";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
+import { type DevSamples, DevShell } from "./dev-shell";
 
 /** Design review gallery (development only, blocked in production by the proxy). */
 export default async function DevShellPage({ searchParams }: { searchParams: Promise<{ section?: string; collapsed?: string; tab?: string }> }) {
@@ -24,9 +24,211 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
             { userId: "u2", name: "Priya Shah", role: "member" },
             { userId: "u3", name: "Rahul Mehta", role: "member" },
         ],
-        ai: { enabled: true, usedCredits: 12.5, limit: 100, topFeatures: [{ feature: "project_extraction", credits: 9, runs: 3 }, { feature: "plan_draft", credits: 3.5, runs: 2 }] },
-        plan: { planName: "Free", items: [{ key: "active_projects", limit: 3, used: 1 }, { key: "ai_credits_per_month", limit: 100, used: 12.5 }, { key: "internal_seats", limit: 5, used: 3 }, { key: "file_size_mb", limit: 25, used: 0 }] },
+        ai: {
+            enabled: true,
+            usedCredits: 12.5,
+            limit: 100,
+            topFeatures: [
+                { feature: "project_extraction", credits: 9, runs: 3 },
+                { feature: "plan_draft", credits: 3.5, runs: 2 },
+            ],
+        },
+        plan: {
+            planName: "Free",
+            items: [
+                { key: "active_projects", limit: 3, used: 1 },
+                { key: "ai_credits_per_month", limit: 100, used: 12.5 },
+                { key: "internal_seats", limit: 5, used: 3 },
+                { key: "file_size_mb", limit: 25, used: 0 },
+            ],
+        },
         options: { countries: countryOptions(), industries: [...INDUSTRIES], sizeBands: [...SIZE_BANDS] },
     };
-    return <DevShell section={section} collapsed={collapsed === "1"} settings={settings} settingsTab={tab} />;
+    const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
+    const P = { flick: "11111111-1111-4111-8111-111111111111", lew: "22222222-2222-4222-8222-222222222222", ops: "33333333-3333-4333-8333-333333333333" };
+    const samples: DevSamples = {
+        people: {
+            me: "u1",
+            isAdmin: true,
+            canInvite: true,
+            members: [
+                {
+                    userId: "u1",
+                    name: "Ankit Dev Dumra",
+                    email: "ankit@invuric.com",
+                    role: "admin",
+                    status: "active",
+                    lastActiveAt: day(0),
+                    projects: [
+                        { id: P.flick, name: "Flick Connect", role: "pm" },
+                        { id: P.ops, name: "Ops refresh", role: "pm" },
+                    ],
+                },
+                {
+                    userId: "u2",
+                    name: "Priya Shah",
+                    email: "priya@invuric.com",
+                    role: "member",
+                    status: "active",
+                    lastActiveAt: day(1),
+                    projects: [
+                        { id: P.lew, name: "Lew website", role: "pm" },
+                        { id: P.flick, name: "Flick Connect", role: "member" },
+                    ],
+                },
+                {
+                    userId: "u3",
+                    name: "Rahul Mehta",
+                    email: "rahul@invuric.com",
+                    role: "member",
+                    status: "active",
+                    lastActiveAt: day(3),
+                    projects: [{ id: P.flick, name: "Flick Connect", role: "member" }],
+                },
+                { userId: "u4", name: "Meera Iyer", email: "meera@invuric.com", role: "leadership", status: "active", lastActiveAt: day(6), projects: [] },
+                { userId: "u5", name: "Sam Roy", email: "sam@invuric.com", role: "member", status: "deactivated", lastActiveAt: day(40), projects: [] },
+            ],
+            invites: [
+                {
+                    id: "i1",
+                    email: "neha@invuric.com",
+                    name: null,
+                    role: "member",
+                    status: "sent",
+                    expiresAt: new Date(Date.now() + 5 * 86400000).toISOString(),
+                    invitedBy: "Ankit Dev Dumra",
+                    mine: true,
+                    projects: [{ id: P.lew, name: "Lew website", role: "member" }],
+                },
+                {
+                    id: "i2",
+                    email: "arjun@invuric.com",
+                    name: null,
+                    role: "member",
+                    status: "expired",
+                    expiresAt: day(2),
+                    invitedBy: "Priya Shah",
+                    mine: false,
+                    projects: [],
+                },
+            ],
+            requests: [
+                {
+                    id: "r1",
+                    userId: "u9",
+                    name: "Kiran Desai",
+                    email: "kiran@invuric.com",
+                    status: "pending",
+                    createdAt: day(1),
+                    decidedAt: null,
+                    decidedBy: null,
+                },
+            ],
+            projects: [
+                { id: P.flick, name: "Flick Connect" },
+                { id: P.lew, name: "Lew website" },
+                { id: P.ops, name: "Ops refresh" },
+            ],
+            preview: true,
+        },
+        clients: [
+            { id: "c1", name: "Flick Anticimex", logoUrl: null, website: "https://flick.io", archived: false, activeProjects: 1, projects: 2, people: 3 },
+            { id: "c2", name: "Lew Foods", logoUrl: null, website: "https://lew.co", archived: false, activeProjects: 1, projects: 1, people: 0 },
+            { id: "c3", name: "Old Partner", logoUrl: null, website: null, archived: true, activeProjects: 0, projects: 1, people: 1 },
+        ],
+        client: {
+            client: {
+                id: "c1",
+                name: "Flick Anticimex",
+                website: "https://flick.io",
+                domain: "flick.io",
+                logoUrl: null,
+                internalNotes: "Decision maker is Paul. Prefers Tuesday calls.",
+                holidays: [
+                    { day: "2027-01-01", name: "New Year's Day" },
+                    { day: "2027-06-24", name: "Midsummer" },
+                ],
+                archived: false,
+                projects: [
+                    { id: P.flick, name: "Flick Connect", status: "active" },
+                    { id: "p9", name: "Flick pilot", status: "closed" },
+                ],
+            },
+            people: [
+                { membershipId: "m1", userId: "c-u1", name: "Paul Lindqvist", email: "paul@flick.io", role: "executive", approver: true, projects: [] },
+                {
+                    membershipId: "m2",
+                    userId: "c-u2",
+                    name: "Charito Reyes",
+                    email: "charito@flick.io",
+                    role: "project_member",
+                    approver: false,
+                    projects: [{ id: P.flick, name: "Flick Connect" }],
+                },
+            ],
+            invites: [
+                {
+                    id: "ci1",
+                    email: "jonas@flick.io",
+                    name: "Jonas Berg",
+                    role: "project_member",
+                    approver: false,
+                    status: "sent",
+                    canManage: true,
+                    projects: [{ id: P.flick, name: "Flick Connect" }],
+                },
+            ],
+            canManagePeople: true,
+            canEdit: true,
+            myProjects: [{ id: P.flick, name: "Flick Connect" }],
+            preview: true,
+        },
+        team: {
+            me: "u1",
+            project: { id: P.flick, name: "Flick Connect", kind: "client" },
+            client: { id: "c1", name: "Flick Anticimex", domain: "flick.io", archived: false },
+            canManage: true,
+            isAdmin: true,
+            members: [
+                {
+                    userId: "u1",
+                    name: "Ankit Dev Dumra",
+                    email: "ankit@invuric.com",
+                    role: "pm",
+                    clientRole: null,
+                    approver: false,
+                    membershipId: null,
+                    active: true,
+                },
+                {
+                    userId: "u3",
+                    name: "Rahul Mehta",
+                    email: "rahul@invuric.com",
+                    role: "member",
+                    clientRole: null,
+                    approver: false,
+                    membershipId: null,
+                    active: true,
+                },
+                {
+                    userId: "c-u2",
+                    name: "Charito Reyes",
+                    email: "charito@flick.io",
+                    role: "client",
+                    clientRole: "project_member",
+                    approver: false,
+                    membershipId: "m2",
+                    active: true,
+                },
+            ],
+            candidates: [
+                { userId: "u2", name: "Priya Shah", email: "priya@invuric.com", kind: "internal", role: "member" },
+                { userId: "u4", name: "Meera Iyer", email: "meera@invuric.com", kind: "internal", role: "leadership" },
+                { userId: "c-u1", name: "Paul Lindqvist", email: "paul@flick.io", kind: "client", role: "executive", approver: true },
+            ],
+            suggestions: [{ name: "Jonas Berg", email: "jonas@flick.io", role: "IT lead" }],
+            preview: true,
+        },
+    };
+    return <DevShell section={section} collapsed={collapsed === "1"} settings={settings} settingsTab={tab} samples={samples} />;
 }

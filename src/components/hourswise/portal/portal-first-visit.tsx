@@ -5,8 +5,8 @@ import { CheckCircle, Eye, LogOut01, MessageChatSquare } from "@untitledui/icons
 import { finishPortalWelcomeAction } from "@/app/(portal)/portal/actions";
 import { Button } from "@/components/base/buttons/button";
 import { HourswiseLogo } from "@/components/hourswise/logo";
-import { possessive } from "@/lib/countries";
 import { GhostProjectCard } from "@/components/hourswise/previews";
+import { possessive } from "@/lib/countries";
 
 /**
  * The client portal's first visit (Spec A, M01.11) and a holding page for the portal home,
@@ -67,15 +67,28 @@ export const PortalWelcome = ({ vendor }: { vendor: Vendor }) => {
     );
 };
 
+const PORTAL_STATUS: Record<string, string> = {
+    setup: "Getting started",
+    planning: "Planning",
+    active: "In progress",
+    on_hold: "On hold",
+    closed: "Completed",
+};
+const shortDate = (iso: string | null) =>
+    iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "?";
+
 export const PortalHomePlaceholder = ({
     vendor,
     user,
     otherWorkspaces,
     onSwitch,
     onSignOut,
+    projects = [],
 }: {
     vendor: Vendor;
     user: { name: string; role: string; org: string | null };
+    /** Only this person's projects: every project of their organisation for a Client Executive (Spec A M03.04). */
+    projects?: { id: string; name: string; status: string; startDate: string | null; endDate: string | null }[];
     otherWorkspaces: { id: string; name: string }[];
     onSwitch: (companyId: string) => Promise<void>;
     onSignOut: () => Promise<void>;
@@ -109,18 +122,38 @@ export const PortalHomePlaceholder = ({
             </div>
         </header>
         <main className="flex flex-1 justify-center px-2 pb-2 lg:px-2">
-            <div className="flex w-full flex-col items-center gap-8 rounded-xl border border-secondary bg-primary px-6 py-16 shadow-xs">
-                <div className="grid w-full max-w-3xl grid-cols-1 gap-4 opacity-60 sm:grid-cols-2" aria-hidden>
-                    <GhostProjectCard />
-                    <GhostProjectCard />
+            {projects.length > 0 ? (
+                <div className="flex w-full flex-col gap-6 rounded-xl border border-secondary bg-primary px-6 py-10 shadow-xs lg:px-10">
+                    <div className="flex flex-col gap-1">
+                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Your projects</h1>
+                        <p className="text-md text-tertiary">Status, timeline and anything {vendor.name} needs from you will show here.</p>
+                    </div>
+                    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {projects.map((p) => (
+                            <li key={p.id} className="flex hw-rise flex-col gap-2 rounded-xl border border-secondary p-5">
+                                <span className="font-display text-md font-semibold text-primary">{p.name}</span>
+                                <span className="text-sm text-tertiary">
+                                    {PORTAL_STATUS[p.status] ?? "In progress"}
+                                    {p.startDate || p.endDate ? `, ${shortDate(p.startDate)} to ${shortDate(p.endDate)}` : ""}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
-                <div className="flex max-w-md flex-col items-center gap-2 text-center">
-                    <h1 className="font-display text-xl font-semibold text-primary">Your projects will show here</h1>
-                    <p className="text-md text-tertiary">
-                        {vendor.name} will share project status and anything they need from you. You'll get an email when something needs you.
-                    </p>
+            ) : (
+                <div className="flex w-full flex-col items-center gap-8 rounded-xl border border-secondary bg-primary px-6 py-16 shadow-xs">
+                    <div className="grid w-full max-w-3xl grid-cols-1 gap-4 opacity-60 sm:grid-cols-2" aria-hidden>
+                        <GhostProjectCard />
+                        <GhostProjectCard />
+                    </div>
+                    <div className="flex max-w-md flex-col items-center gap-2 text-center">
+                        <h1 className="font-display text-xl font-semibold text-primary">Your projects will show here</h1>
+                        <p className="text-md text-tertiary">
+                            {vendor.name} will share project status and anything they need from you. You'll get an email when something needs you.
+                        </p>
+                    </div>
                 </div>
-            </div>
+            )}
         </main>
         <footer className="py-4">
             <PoweredBy />
