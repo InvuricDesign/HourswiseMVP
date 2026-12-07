@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { SettingsScreen } from "@/components/hourswise/settings/settings-screen";
 import { countryOptions } from "@/lib/countries";
@@ -9,6 +10,13 @@ import { requireWorkspace } from "@/server/session";
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
     const { company, services } = await requireWorkspace();
     if (company.role !== "admin") redirect("/home");
+    // Getting started: "Review workspace settings" ticks itself once the Admin opens Settings (M04.02).
+    after(() =>
+        services.home.settingsReviewed(company.id).then(
+            () => undefined,
+            () => undefined,
+        ),
+    );
     const [{ tab }, o] = await Promise.all([searchParams, services.admin.overview(company)]);
 
     return (

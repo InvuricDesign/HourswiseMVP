@@ -5,7 +5,7 @@ import { AppShell, PageFrame } from "@/components/hourswise/app-shell";
 import { ClientPage, type ClientPageProps } from "@/components/hourswise/clients/client-page";
 import { type ClientRow, ClientsScreen } from "@/components/hourswise/clients/clients-screen";
 import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEmpty, ReportsEmpty } from "@/components/hourswise/empty-screens";
-import { HomeFirstVisit } from "@/components/hourswise/home/home-first-visit";
+import { HomeScreen, type HomeScreenProps } from "@/components/hourswise/home/home-screen";
 import { LeaveWorkspace } from "@/components/hourswise/people/leave-workspace";
 import { PeopleScreen, type PeopleScreenProps } from "@/components/hourswise/people/people-screen";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
@@ -13,7 +13,13 @@ import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/project
 import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
 
-export type DevSamples = { people: PeopleScreenProps; clients: ClientRow[]; client: ClientPageProps; team: TeamScreenProps };
+export type DevSamples = {
+    home: Record<"pm" | "admin" | "member" | "leadership" | "empty", HomeScreenProps>;
+    people: PeopleScreenProps;
+    clients: ClientRow[];
+    client: ClientPageProps;
+    team: TeamScreenProps;
+};
 
 const SECTIONS = [
     "home",
@@ -51,13 +57,11 @@ export function DevShell({
     samples: DevSamples;
 }) {
     const screens: Record<string, React.ReactNode> = {
-        home: (
-            <HomeFirstVisit
-                firstName="Ankit"
-                progress={{ workspaceName: "Invuric Technologies", hasProject: false, hasTeammates: false, hasIntegration: false }}
-                hrefFor={hrefFor}
-            />
-        ),
+        home: <HomeScreen {...samples.home.pm} hrefFor={hrefFor} />,
+        "home-admin": <HomeScreen {...samples.home.admin} hrefFor={hrefFor} />,
+        "home-member": <HomeScreen {...samples.home.member} hrefFor={hrefFor} />,
+        "home-leadership": <HomeScreen {...samples.home.leadership} hrefFor={hrefFor} />,
+        "home-empty": <HomeScreen {...samples.home.empty} hrefFor={hrefFor} />,
         projects: <ProjectsEmpty hrefFor={hrefFor} />,
         "my-work": <MyWorkEmpty hrefFor={hrefFor} />,
         clients: <ClientsScreen clients={samples.clients} canAdd />,

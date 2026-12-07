@@ -888,6 +888,7 @@ Each item shows: what happened, the project, how long it has been waiting, and o
 ### M04 open questions
 
 - None beyond the health definition, which is settled in Spec B.
+- **For Ankit (raised 8 Dec 2026 while building):** M04.01 lists AI for understanding what is typed in the start box, but the rule agreed on 4 Dec says typed text never uses AI (only uploaded documents do). Built for now without AI: the box recognises create, open, summarise, blocked, due and plan requests, project names, unknown projects and requests beyond Hourswise, instantly and at no cost, and searches otherwise. Question: add AI understanding on top for sentences the rules miss (uses AI credits), or keep it rule based?
 
 ### M01.05 Microsoft and Google sign in
 

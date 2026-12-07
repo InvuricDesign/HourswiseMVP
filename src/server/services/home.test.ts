@@ -1,0 +1,356 @@
+/**
+ * Spec A, M04 Home: ordering, snoozing, the checklist, portfolio order and the start box, checked
+ * without a network. The database reads are checked in supabase/checks/20261208170000_home.sql.
+ */
+import type { CompanyRecord } from "../domain/company";
+import {
+    ATTENTION_SHOWN,
+    type AttentionItem,
+    type HomeProject,
+    arrangeAttention,
+    checklistFor,
+    greetingLine,
+    healthOf,
+    sortWorstFirst,
+    startChips,
+    startOfNextDay,
+    understandStart,
+} from "../domain/home";
+import { ok } from "../result";
+import { HomeService } from "./home-service";
+
+let failed = 0;
+const assert = (c: boolean, m: string) => {
+    if (!c) {
+        failed++;
+        console.error("FAIL", m);
+        process.exitCode = 1;
+    } else console.log("ok", m);
+};
+
+const item = (key: string, type: AttentionItem["type"], since: string, level = 1): AttentionItem => ({
+    key,
+    type,
+    title: key,
+    detail: null,
+    projectId: key.includes("p2") ? "p2" : "p1",
+    projectName: null,
+    since,
+    action: { label: "Open", href: "/" },
+    level,
+});
+
+/* ------------------------------- Needs your attention ------------------------------- */
+
+const now = new Date("2026-12-08T10:00:00Z");
+const listed = arrangeAttention(
+    [item("stale:p1", "stale_tasks", "2026-12-01"), item("esc:p1", "escalation", "2026-12-07"), item("setup:p2", "setup", "2026-11-01")],
+    [],
+    now,
+);
+assert(listed[0].type === "escalation" && listed[1].type === "stale_tasks", "an escalation is listed before a stale task (M04.03 acceptance)");
+const sameType = arrangeAttention([item("setup:p1", "setup", "2026-12-05"), item("setup:p2", "setup", "2026-11-20")], [], now);
+assert(sameType[0].key === "setup:p2", "within a type, the longest waiting comes first");
+
+const snoozed = arrangeAttention(
+    [item("setup:p1", "setup", "2026-12-01")],
+    [{ key: "setup:p1", snoozedUntil: "2026-12-09T00:00:00Z", dismissedAt: null, level: 1 }],
+    now,
+);
+assert(snoozed.length === 0, "a snoozed item is gone today");
+const back = arrangeAttention(
+    [item("setup:p1", "setup", "2026-12-01")],
+    [{ key: "setup:p1", snoozedUntil: "2026-12-09T00:00:00Z", dismissedAt: null, level: 1 }],
+    new Date("2026-12-09T00:00:01Z"),
+);
+assert(back.length === 1, "it returns tomorrow if still unresolved (M04.03 test 2)");
+const worse = arrangeAttention(
+    [item("limit:x", "plan_limit", "2026-12-01", 2)],
+    [{ key: "limit:x", snoozedUntil: null, dismissedAt: "2026-12-07T00:00:00Z", level: 1 }],
+    now,
+);
+assert(worse.length === 1, "an item comes back when it gets worse");
+const dismissed = arrangeAttention(
+    [item("stale:p1", "stale_tasks", "2026-12-01")],
+    [{ key: "stale:p1", snoozedUntil: null, dismissedAt: "2026-12-07T00:00:00Z", level: 1 }],
+    now,
+);
+assert(dismissed.length === 0, "a dismissed suggestion stays gone");
+const resolved = arrangeAttention([], [{ key: "setup:p1", snoozedUntil: null, dismissedAt: null, level: 1 }], now);
+assert(resolved.length === 0, "an item resolved elsewhere is simply not listed");
+assert(ATTENTION_SHOWN === 7, "at most 7 show on Home");
+
+assert(
+    startOfNextDay("Asia/Kolkata", new Date("2026-12-08T20:30:00Z")).toISOString() === "2026-12-09T18:30:00.000Z",
+    "tomorrow starts at local midnight in the PM's time zone",
+);
+assert(
+    startOfNextDay("America/New_York", new Date("2027-03-13T15:00:00Z")).toISOString() === "2027-03-14T05:00:00.000Z",
+    "a clock change overnight is handled",
+);
+
+assert(greetingLine([]) === "Nothing needs you right now.", "greeting with nothing to do");
+assert(
+    greetingLine([{ projectId: "a" }, { projectId: "a" }, { projectId: "b" }]) === "3 things need you today across 2 projects.",
+    "greeting counts things and projects (M04.01)",
+);
+
+/* --------------------------------- Getting started --------------------------------- */
+
+const facts = { hasProject: true, planApproved: false, teamInvited: false, clientInvited: false, checkInsOn: false, settingsReviewed: false };
+assert(
+    checklistFor("member", facts, null) === null && checklistFor("leadership", facts, null) === null,
+    "Team Members and Internal Leadership never see the checklist",
+);
+const pmList = checklistFor("pm", facts, "p1")!;
+assert(
+    pmList.length === 5 && pmList[0].title === "Create your first project" && pmList[0].done,
+    "five items in order; Create your first project ticked once a project exists",
+);
+assert(
+    checklistFor("admin", facts, "p1")!.length === 6 && checklistFor("admin", facts, "p1")![5].title === "Review workspace settings",
+    "Admins get a sixth item",
+);
+assert(checklistFor("pm", { ...facts, hasProject: false }, null)![1].href === "/projects/new", "without a project, the plan item leads to creating one");
+
+/* ------------------------------------ Portfolio ------------------------------------ */
+
+const project = (over: Partial<HomeProject>): HomeProject => ({
+    id: "p",
+    name: "P",
+    kind: "client",
+    status: "active",
+    clientName: null,
+    clientOrgId: null,
+    startDate: null,
+    endDate: null,
+    updatedAt: "2026-12-01T00:00:00Z",
+    myRole: "pm",
+    pmNames: [],
+    memberCount: 1,
+    contactCount: 0,
+    documentCount: 0,
+    hasScope: false,
+    hasBaseline: false,
+    nextMilestone: null,
+    ...over,
+});
+assert(healthOf(project({ hasBaseline: false }), "on_track") === "no_data", "no baseline: Not enough data, never On track (M04.05)");
+assert(healthOf(project({ hasBaseline: true }), "off_track") === "off_track", "with a baseline, the computed health shows");
+const order = sortWorstFirst([
+    { id: "a", health: "on_track" as const, updatedAt: "2026-12-05" },
+    { id: "b", health: "off_track" as const, updatedAt: "2026-12-01" },
+    { id: "c", health: "on_track" as const, updatedAt: "2026-12-06" },
+    { id: "d", health: "on_track" as const, updatedAt: "2026-12-04" },
+]);
+assert(order[0].id === "b", "one Off track and three On track: Off track first (M04.05 acceptance)");
+
+/* ----------------------------------- Start box ----------------------------------- */
+
+const ctx = {
+    projects: [
+        { id: "1", name: "Flick Connect" },
+        { id: "2", name: "Flick Sales CRM" },
+        { id: "3", name: "Lew website" },
+    ],
+    clients: [{ id: "c", name: "Flick" }],
+    canCreate: true,
+};
+const create = understandStart("create a project for Flick website redesign", ctx);
+assert(
+    create.kind === "create" && create.name === "Flick website redesign" && create.clientName === "Flick",
+    "create a project for Flick website redesign: opens creation with name and client (M04.01 acceptance)",
+);
+const moon = understandStart("new project for Moonglow catalogue", ctx);
+assert(
+    moon.kind === "create" && moon.name === "Moonglow catalogue" && moon.clientName === null,
+    "new project for Moonglow catalogue: creation prefilled (M04.01 test 1)",
+);
+assert(
+    understandStart("create a project for Flick", { ...ctx, canCreate: false }).kind === "no_create",
+    "Internal Leadership has no create actions; the box says so",
+);
+const blocked = understandStart("what's blocked on Flick Connect", ctx);
+assert(
+    blocked.kind === "question" && blocked.topic === "blocked" && blocked.project.id === "1",
+    "what's blocked on Flick Connect: a question about that project",
+);
+assert(
+    understandStart("what's blocked on Zeta Rollout", ctx).kind === "unknown_project",
+    "a project the person can't see: I can't see a project called that (M04.01 test 2)",
+);
+const unsure = understandStart("summarise flick", ctx);
+assert(unsure.kind === "choose" && unsure.projects.length === 2, "unsure: offers Flick Connect or Flick Sales CRM");
+assert(understandStart("book me a flight to Goa", ctx).kind === "beyond", "a request beyond Hourswise gets the plain redirect");
+assert(understandStart("Lew website", ctx).kind === "open", "a project name opens the project");
+assert(understandStart("lew", ctx).kind === "search", "a short word searches");
+assert(understandStart("Draft a plan for Lew website", ctx).kind === "question", "draft a plan for a project opens its plan");
+
+assert(
+    startChips({ canCreate: true, canInvite: true, projects: [] })
+        .map((c) => c.label)
+        .join() === "Create a project,Invite your team",
+    "empty workspace: only Create a project and Invite your team",
+);
+const chips = startChips({ canCreate: true, canInvite: true, projects: [{ id: "1", name: "Flick Connect", isPm: true, hasBaseline: false }] }).map(
+    (c) => c.label,
+);
+assert(
+    chips.includes("Draft a plan for Flick Connect") && chips.includes("What's blocked on Flick Connect?") && chips.includes("Summarise Flick Connect"),
+    "chips from the person's state",
+);
+assert(
+    !startChips({ canCreate: false, canInvite: false, projects: [{ id: "1", name: "Flick Connect" }] }).some(
+        (c) => c.label.startsWith("Create") || c.label.startsWith("Draft"),
+    ),
+    "no create chips without create rights",
+);
+
+/* -------------------------------------- Service -------------------------------------- */
+
+const admin: CompanyRecord = {
+    id: "c1",
+    name: "Invuric",
+    logoUrl: null,
+    country: "IN",
+    website: null,
+    industry: null,
+    sizeBand: null,
+    timezone: "Asia/Kolkata",
+    settings: {},
+    aiEnabled: true,
+    role: "admin",
+};
+const calls: { state: unknown[]; snoozes: unknown[] } = { state: [], snoozes: [] };
+let checklistState = { hidden: false, doneSeen: false };
+let allDone = false;
+const homeRepo = {
+    projects: async () => [
+        project({ id: "p1", name: "Flick Connect", myRole: "pm", updatedAt: "2026-12-01T00:00:00Z" }),
+        project({
+            id: "p2",
+            name: "Done one",
+            myRole: "pm",
+            startDate: "2026-12-01",
+            endDate: "2027-01-01",
+            hasScope: true,
+            memberCount: 3,
+            contactCount: 2,
+            status: "active",
+        }),
+        project({ id: "p3", name: "Not mine", myRole: null }),
+    ],
+    snoozes: async () => [],
+    checklist: async () => ({
+        hasProject: true,
+        planApproved: allDone,
+        teamInvited: allDone,
+        clientInvited: allDone,
+        settingsReviewed: allDone,
+        ...checklistState,
+    }),
+    setState: async (_c: string, patch: unknown) => (calls.state.push(patch), ok(null)),
+    snooze: async (...a: unknown[]) => (calls.snoozes.push(a), ok(null)),
+    myTimezone: async () => null,
+};
+const peopleRepo = {
+    directory: async () => ({
+        members: [],
+        invites: [],
+        requests: [
+            {
+                id: "r1",
+                userId: "u9",
+                name: "Kiran",
+                email: "k@x.test",
+                status: "pending",
+                createdAt: "2026-12-07T00:00:00Z",
+                decidedAt: null,
+                decidedBy: null,
+            },
+        ],
+    }),
+};
+const clientRepo = {
+    list: async () => [
+        { id: "c", name: "Flick", archivedAt: null },
+        { id: "old", name: "Old", archivedAt: "2026-01-01" },
+    ],
+};
+const limits = {
+    summary: async () => ({
+        planName: "Free",
+        aiEnabled: true,
+        items: [
+            { key: "active_projects", limit: 2, used: 2 },
+            { key: "internal_seats", limit: null, used: 3 },
+            { key: "ai_credits_per_month", limit: 100, used: 10 },
+        ],
+    }),
+};
+const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo as never, limits as never);
+
+(async () => {
+    const v = await svc.view(admin, { isPm: false, canCreate: true, now });
+    assert(v.role === "admin", "Admins get the Admin layout");
+    assert(
+        v.attention.some((i) => i.key === "setup:p1") && !v.attention.some((i) => i.key === "setup:p2"),
+        "setup items listed only for projects with something left",
+    );
+    assert(!v.attention.some((i) => i.key === "setup:p3"), "projects the person doesn't lead add no setup item");
+    assert(
+        v.attention.some((i) => i.type === "join_request") && v.attention.some((i) => i.key === "limit:active_projects" && i.level === 2),
+        "Admins see join requests and a reached plan limit",
+    );
+    assert(!v.attention.some((i) => i.key === "limit:ai_credits_per_month"), "a limit far from reached adds nothing");
+    assert(
+        v.attention.findIndex((i) => i.type === "setup") < v.attention.findIndex((i) => i.type === "join_request"),
+        "setup (type 8) before join requests (type 9) before plan limit (type 10)",
+    );
+    assert(v.checklist?.items.length === 6 && !v.checklist.justCompleted, "Admin sees six checklist items");
+    assert(v.clients.length === 1, "archived clients aren't offered in the start box");
+    assert(
+        v.portfolio.every((c) => c.health === "no_data"),
+        "every project shows Not enough data until health arrives with Spec B",
+    );
+
+    const pmView = await svc.view({ ...admin, role: "member" }, { isPm: true, canCreate: true, now });
+    assert(pmView.role === "pm" && !pmView.attention.some((i) => i.type === "join_request" || i.type === "plan_limit"), "a PM sees no Admin only items");
+    const member = await svc.view({ ...admin, role: "member" }, { isPm: false, canCreate: true, now });
+    assert(member.role === "member" && member.checklist === null, "a Team Member has no checklist");
+
+    checklistState = { hidden: true, doneSeen: false };
+    assert((await svc.view(admin, { isPm: false, canCreate: true, now })).checklist === null, "Hide checklist hides it");
+    const shownAgain = await svc.view(admin, { isPm: false, canCreate: true, now, showChecklist: true });
+    assert(
+        shownAgain.checklist !== null && calls.state.some((s) => (s as { checklistHidden?: boolean }).checklistHidden === false),
+        "the Help menu brings it back",
+    );
+
+    allDone = true;
+    checklistState = { hidden: false, doneSeen: false };
+    homeRepo.checklist = async () => ({
+        hasProject: true,
+        planApproved: true,
+        teamInvited: true,
+        clientInvited: true,
+        settingsReviewed: true,
+        ...checklistState,
+    });
+    // Check-ins arrive with Spec C, so the list can't be complete yet; force it to see the once only message.
+    const done = await new HomeService({ ...homeRepo } as never, peopleRepo as never, clientRepo as never, limits as never).view(admin, {
+        isPm: false,
+        canCreate: true,
+        now,
+    });
+    assert(done.checklist !== null && !done.checklist.justCompleted, "until daily check-ins exist, the checklist stays open on that item");
+
+    const snooze = await svc.snooze(admin, "setup:p1", 3, false, new Date("2026-12-08T20:30:00Z"));
+    assert(snooze.ok && snooze.data.until === "2026-12-09T18:30:00.000Z", "snooze until tomorrow in the workspace's time zone when the person has none");
+    const noDismiss = await svc.snooze(admin, "setup:p1", 1, true);
+    assert(!noDismiss.ok, "only suggestions can be dismissed");
+    const badKey = await svc.snooze(admin, "drop table", 1, false);
+    assert(!badKey.ok, "item keys are checked");
+
+    console.log(failed ? `\n${failed} home checks failed` : "\nall home checks passed");
+})();

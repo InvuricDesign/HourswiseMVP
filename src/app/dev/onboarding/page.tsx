@@ -1,6 +1,6 @@
 import { AuthLayout } from "@/components/hourswise/auth/auth-layout";
 import { InviteScreen } from "@/components/hourswise/auth/invite-screen";
-import { HomeFirstVisit } from "@/components/hourswise/home/home-first-visit";
+import { HomeScreen } from "@/components/hourswise/home/home-screen";
 import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { JoinRequestStatus } from "@/components/hourswise/onboarding/join-request-status";
 import { WelcomeFlow } from "@/components/hourswise/onboarding/welcome-flow";
@@ -122,8 +122,27 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
             );
         case "home-welcome":
             return (
-                <HomeFirstVisit
+                <HomeScreen
+                    preview
                     firstName="Priya"
+                    role="member"
+                    greeting="Nothing needs you right now."
+                    attention={[]}
+                    attentionShown={7}
+                    checklist={null}
+                    portfolio={[]}
+                    aiAvailable
+                    canCreate={false}
+                    start={{
+                        canCreate: false,
+                        projects: [
+                            { id: "1", name: "Flick Connect" },
+                            { id: "2", name: "Lew website" },
+                        ],
+                        clients: [],
+                        chips: [],
+                        summaries: {},
+                    }}
                     banner={
                         <WelcomeCard
                             workspaceName="Invuric Technologies"
@@ -134,7 +153,6 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                             ]}
                         />
                     }
-                    progress={{ workspaceName: "Invuric Technologies", hasProject: true, hasTeammates: true, hasIntegration: false }}
                 />
             );
         case "portal-welcome":
@@ -161,8 +179,17 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                 <WorkspaceDeleted
                     preview
                     email="ankit@invuric.com"
-                    workspace={{ id: "w", name: "Invuric Technologies", isAdmin: screen !== "deleted-member", restoreBy, canRestore: screen !== "deleted-late" }}
-                    others={[{ id: "x", name: "Sins of Design" }, { id: "y", name: "Flick Anticimex (client portal)" }]}
+                    workspace={{
+                        id: "w",
+                        name: "Invuric Technologies",
+                        isAdmin: screen !== "deleted-member",
+                        restoreBy,
+                        canRestore: screen !== "deleted-late",
+                    }}
+                    others={[
+                        { id: "x", name: "Sins of Design" },
+                        { id: "y", name: "Flick Anticimex (client portal)" },
+                    ]}
                 />
             );
         }

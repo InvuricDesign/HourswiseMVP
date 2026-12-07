@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Holiday, HolidayRow, Membership } from "@/server/domain/company";
+import type { ChecklistFacts, HomeProject, Snooze } from "@/server/domain/home";
 import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
 import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, EmailState, Team, WorkspaceRole } from "@/server/domain/people";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
@@ -393,6 +394,19 @@ export interface ClientRepository {
     setArchived(id: string, archived: boolean): Promise<AccessOutcome<{ projects?: { id: string; name: string }[] }>>;
     portalProjects(companyId: string): Promise<{ id: string; name: string; status: string; startDate: string | null; endDate: string | null }[]>;
     uploadLogo(companyId: string, clientId: string, file: File): Promise<Result<{ path: string; url: string }>>;
+}
+
+/* ------------------------------------- Home (Spec A, M04) ------------------------------------- */
+
+export type HomeStatePatch = { checklistHidden?: boolean; checklistDoneSeen?: boolean; settingsReviewed?: boolean };
+
+export interface HomeRepository {
+    projects(companyId: string): Promise<HomeProject[]>;
+    checklist(companyId: string): Promise<(Omit<ChecklistFacts, "checkInsOn"> & { hidden: boolean; doneSeen: boolean }) | null>;
+    snoozes(companyId: string): Promise<Snooze[]>;
+    snooze(companyId: string, key: string, until: Date | null, dismissed: boolean, level: number): Promise<Result<null>>;
+    setState(companyId: string, patch: HomeStatePatch): Promise<Result<null>>;
+    myTimezone(): Promise<string | null>;
 }
 
 /** Privileged reads and clean ups used only by scheduled jobs. */

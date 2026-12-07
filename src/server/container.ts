@@ -10,6 +10,7 @@ import { SupabaseChangeHistoryRepository } from "@/server/adapters/supabase/chan
 import { getServiceSupabase, getSupabase } from "@/server/adapters/supabase/client";
 import { SupabaseCompanyRepository } from "@/server/adapters/supabase/company-repository";
 import { SupabaseDocumentStorage } from "@/server/adapters/supabase/document-storage";
+import { SupabaseHomeRepository } from "@/server/adapters/supabase/home-repository";
 import { SupabaseInvitationRepository, SupabaseJoinRequestRepository } from "@/server/adapters/supabase/invitation-repository";
 import { SupabaseEmailQueue, SupabaseJobsRepository } from "@/server/adapters/supabase/jobs-repository";
 import { SupabaseLimitsRepository } from "@/server/adapters/supabase/limits-repository";
@@ -27,6 +28,7 @@ import { AuthService } from "@/server/services/auth-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
 import { ClientService } from "@/server/services/client-service";
 import { DocumentReader } from "@/server/services/document-reader";
+import { HomeService } from "@/server/services/home-service";
 import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
@@ -61,6 +63,7 @@ export const services = cache(async () => {
     const notifications = new NotificationService(new SupabaseNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl);
     const history = new ChangeHistoryService(new SupabaseChangeHistoryRepository(db));
     const clientRepo = new SupabaseClientRepository(db);
+    const peopleRepo = new SupabasePeopleRepository(db);
 
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
@@ -76,8 +79,9 @@ export const services = cache(async () => {
         workspaces: new WorkspaceService(companies, new SupabaseJoinRequestRepository(db), ai, new HttpWebsiteReader(), limiter),
         admin: new WorkspaceAdminService(companies, new SupabaseLogoStorage(db), new SupabaseWorkspaceExportStore(db), history, limits, notifications),
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
-        people: new PeopleService(new SupabasePeopleRepository(db), clientRepo, limits, notifications, history, serverEnv.siteUrl),
+        people: new PeopleService(peopleRepo, clientRepo, limits, notifications, history, serverEnv.siteUrl),
         clients: new ClientService(clientRepo, history),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits),
         projects: new ProjectService(projectRepo, companies, storage, ai, reader, history),
         plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),
     };

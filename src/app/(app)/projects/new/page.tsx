@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
 import { Lock01 } from "@untitledui/icons";
+import type { Metadata } from "next";
 import { Button } from "@/components/base/buttons/button";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { ManualProjectForm, NewProjectStart } from "@/components/hourswise/projects/new-project";
@@ -8,10 +8,10 @@ import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "New project" };
 
-type Search = { mode?: string; kind?: string; name?: string; brief?: string; resume?: string };
+type Search = { mode?: string; kind?: string; name?: string; client?: string; brief?: string; resume?: string };
 
 export default async function NewProjectPage({ searchParams }: { searchParams: Promise<Search> }) {
-    const { mode, kind, name, brief, resume } = await searchParams;
+    const { mode, kind, name, client, brief, resume } = await searchParams;
     const { company, canCreateProjects, services } = await requireWorkspace();
 
     // M02.06: a direct link explains who can create projects.
@@ -46,6 +46,8 @@ export default async function NewProjectPage({ searchParams }: { searchParams: P
                     initial={{
                         name: (name ?? "").slice(0, 160),
                         kind: kind === "internal" ? "internal" : "client",
+                        // From the Home start box (M04.01): "create a project for Flick website redesign".
+                        clientName: (client ?? "").slice(0, 160),
                         description: brief && brief !== name ? brief.slice(0, 2000) : "",
                     }}
                 />

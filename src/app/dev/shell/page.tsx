@@ -1,6 +1,8 @@
+import type { HomeScreenProps } from "@/components/hourswise/home/home-screen";
 import type { SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { countryOptions } from "@/lib/countries";
 import { WorkspaceConfig } from "@/server/domain/company";
+import { checklistFor, greetingLine, startChips } from "@/server/domain/home";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
 import { type DevSamples, DevShell } from "./dev-shell";
 
@@ -47,6 +49,7 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
     const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
     const P = { flick: "11111111-1111-4111-8111-111111111111", lew: "22222222-2222-4222-8222-222222222222", ops: "33333333-3333-4333-8333-333333333333" };
     const samples: DevSamples = {
+        home: {} as DevSamples["home"],
         people: {
             me: "u1",
             isAdmin: true,
@@ -228,6 +231,172 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
             ],
             suggestions: [{ name: "Jonas Berg", email: "jonas@flick.io", role: "IT lead" }],
             preview: true,
+        },
+    };
+    const projects = [
+        { id: P.flick, name: "Flick Connect" },
+        { id: P.lew, name: "Lew website" },
+        { id: P.ops, name: "Ops refresh" },
+    ];
+    const attention: HomeScreenProps["attention"] = [
+        {
+            key: `setup:${P.flick}`,
+            type: "setup",
+            title: "3 setup items left",
+            detail: "Add client contacts, Set start and end dates, Create the project plan",
+            projectId: P.flick,
+            projectName: "Flick Connect",
+            since: day(4),
+            action: { label: "Complete", href: `/projects/${P.flick}` },
+            level: 3,
+        },
+        {
+            key: `setup:${P.ops}`,
+            type: "setup",
+            title: "Create the project plan",
+            detail: "Draft phases, milestones and tasks, then approve it as the baseline.",
+            projectId: P.ops,
+            projectName: "Ops refresh",
+            since: day(1),
+            action: { label: "Complete", href: `/projects/${P.ops}` },
+            level: 1,
+        },
+        {
+            key: "join:r1",
+            type: "join_request",
+            title: "Kiran Desai asked to join",
+            detail: "kiran@invuric.com",
+            projectId: null,
+            projectName: null,
+            since: day(1),
+            action: { label: "Review", href: "/people" },
+            level: 1,
+        },
+        {
+            key: "limit:active_projects",
+            type: "plan_limit",
+            title: "Close to your Free plan's projects limit",
+            detail: "2 of 2 used.",
+            projectId: null,
+            projectName: null,
+            since: day(0),
+            action: { label: "View usage", href: "/settings?tab=plan" },
+            level: 2,
+        },
+    ];
+    const portfolio: HomeScreenProps["portfolio"] = [
+        {
+            id: P.flick,
+            name: "Flick Connect",
+            clientName: "Flick Anticimex",
+            health: "no_data",
+            pmNames: ["Ankit Dev Dumra"],
+            nextMilestone: { title: "Design sign off", date: "2027-01-15" },
+            redItems: 0,
+            updatedAt: day(0),
+            mine: true,
+            status: "active",
+        },
+        {
+            id: P.lew,
+            name: "Lew website",
+            clientName: "Lew Foods",
+            health: "no_data",
+            pmNames: ["Priya Shah"],
+            nextMilestone: null,
+            redItems: 0,
+            updatedAt: day(2),
+            mine: false,
+            status: "planning",
+        },
+        {
+            id: P.ops,
+            name: "Ops refresh",
+            clientName: null,
+            health: "no_data",
+            pmNames: ["Ankit Dev Dumra"],
+            nextMilestone: null,
+            redItems: 0,
+            updatedAt: day(5),
+            mine: true,
+            status: "setup",
+        },
+    ];
+    const start = (canCreate: boolean): HomeScreenProps["start"] => ({
+        canCreate,
+        projects,
+        clients: [
+            { id: "c1", name: "Flick Anticimex" },
+            { id: "c2", name: "Lew Foods" },
+        ],
+        chips: startChips({ canCreate, canInvite: canCreate, projects: projects.map((p, i) => ({ ...p, isPm: i !== 1, hasBaseline: false })) }),
+        summaries: {
+            [P.flick]: {
+                status: "active",
+                dates: "2026-12-01 to 2027-03-31",
+                nextMilestone: { title: "Design sign off", date: "2027-01-15" },
+                setupLeft: 3,
+                teamSize: 3,
+                pmNames: ["Ankit Dev Dumra"],
+            },
+            [P.lew]: { status: "planning", dates: null, nextMilestone: null, setupLeft: 2, teamSize: 2, pmNames: ["Priya Shah"] },
+            [P.ops]: { status: "setup", dates: null, nextMilestone: null, setupLeft: 4, teamSize: 1, pmNames: ["Ankit Dev Dumra"] },
+        },
+    });
+    const facts = { hasProject: true, planApproved: false, teamInvited: true, clientInvited: false, checkInsOn: false, settingsReviewed: true };
+    const base = { firstName: "Ankit", attentionShown: 7, aiAvailable: true, canCreate: true, preview: true };
+    samples.home = {
+        pm: {
+            ...base,
+            role: "pm",
+            greeting: greetingLine(attention.slice(0, 2)),
+            attention: attention.slice(0, 2),
+            checklist: { items: checklistFor("pm", facts, P.flick)!, justCompleted: false },
+            portfolio,
+            start: start(true),
+        },
+        admin: {
+            ...base,
+            role: "admin",
+            greeting: greetingLine(attention),
+            attention,
+            checklist: { items: checklistFor("admin", facts, P.flick)!, justCompleted: false },
+            portfolio,
+            start: start(true),
+        },
+        member: {
+            ...base,
+            firstName: "Rahul",
+            role: "member",
+            greeting: greetingLine([]),
+            attention: [],
+            checklist: null,
+            portfolio: [],
+            canCreate: false,
+            start: start(false),
+        },
+        leadership: {
+            ...base,
+            firstName: "Meera",
+            role: "leadership",
+            greeting: greetingLine([]),
+            attention: [],
+            checklist: null,
+            portfolio,
+            canCreate: false,
+            start: start(false),
+        },
+        empty: {
+            ...base,
+            role: "admin",
+            greeting: greetingLine([]),
+            attention: [],
+            checklist: {
+                items: checklistFor("admin", { ...facts, hasProject: false, teamInvited: false, settingsReviewed: false }, null)!,
+                justCompleted: false,
+            },
+            portfolio: [],
+            start: { ...start(true), projects: [], chips: startChips({ canCreate: true, canInvite: true, projects: [] }) },
         },
     };
     return <DevShell section={section} collapsed={collapsed === "1"} settings={settings} settingsTab={tab} samples={samples} />;

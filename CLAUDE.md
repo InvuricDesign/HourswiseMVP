@@ -35,6 +35,7 @@ src/
     (app)/             signed in area, wrapped in AppShell: home, my-work, projects, clients, people, reports, settings (Admin only, Spec A M02)
     workspace-deleted/ /workspace-deleted/[id]: locked workspace screen, Restore for Admins within 30 days (M02.07.S2)
                        M03 pages inside (app): people, clients, clients/[id], projects/[id]/team, leave-workspace
+                       M04: (app)/home is HomeScreen by role (admin, pm, member, leadership); getting started, needs your attention, portfolio
     api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
     auth/              email link and sign in callback, /auth/oauth/[provider] starts Microsoft or Google
     dev/               design review gallery, development only (/dev/shell, /dev/onboarding)
@@ -46,12 +47,12 @@ src/
   server/              ALL backend access lives here (object oriented)
     ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, PlanRepository, DocumentStorage, AIProvider,
                        AIRunRepository, LimitsRepository, NotificationRepository, EmailSender, ChangeHistoryRepository, JobsRepository,
-                       LogoStorage, WorkspaceExportStore, PeopleRepository, ClientRepository
+                       LogoStorage, WorkspaceExportStore, PeopleRepository, ClientRepository, HomeRepository
     domain/            entities and value objects with their rules (Project, WorkspaceSettings, WorkspaceConfig, PlanGraph, WorkCalendar
                        with holidays, limits and credits). WorkspaceConfig is every workspace default in companies.settings; missing or
                        invalid values fall back to the spec defaults; projects inherit them unless they override
     services/          business logic, depend only on ports. Feature services: Auth, Workspace, WorkspaceAdmin (Settings), People (invites, roles, teams),
-                       Client, Project, Plan, DocumentReader.
+                       Client, Home, Project, Plan, DocumentReader.
                        Shared services (Product Definition 11), one of each: AIService (every AI call), LimitsService
                        (every limit check), NotificationService (bell and email), ChangeHistoryService, JobRunner
     adapters/supabase/ Supabase implementations of the ports
@@ -70,7 +71,10 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
 - Pages and server actions get services from `services()` (or `requireWorkspace()`), never a database client.
 - Services depend on the interfaces in `ports.ts`, never on adapters. To move off Supabase, write new adapters and swap them in `container.ts`.
 - Services and repositories return `Result<T>` (`src/server/result.ts`) with a user safe message, never throw to the UI.
-- Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does.
+- Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does. The Home start box understands typed
+  requests with rules in `domain/home.ts` (`understandStart`), no AI, until Ankit answers the M04 open question.
+- Needs your attention (M04.03): each item has a stable key and a level; `arrangeAttention` orders by type and hides snoozed or
+  dismissed items unless the level rose. New item types from later modules are added in `HomeService.view` and nowhere else.
 - Every limited action asks `LimitsService.check(companyId, key)`. Plans and limits are data (`plans` table, `companies.limit_overrides`); no limit numbers in code.
 - Notifications go through `NotificationService.notify`: in app (bell) and email, grouped per person and project within 15 minutes, delivery status recorded. Changes to project records go through `ChangeHistoryService`.
 - Only the server writes the email queue (service role key). People's own database access can never queue or change an email, and notification links are paths inside Hourswise.
@@ -132,6 +136,6 @@ npm run build   # type check and production build
 npm test        # domain and shared service checks (no network)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent).
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`.
 
-Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs` and `m03-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).
+Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs` and `m04-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).
