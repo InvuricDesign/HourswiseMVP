@@ -29,4 +29,19 @@ export const serverEnv = {
     get anthropicModel() {
         return process.env.ANTHROPIC_MODEL || null;
     },
+    /** Server only. Lets scheduled jobs send queued email. Optional in development. */
+    get supabaseServiceRoleKey() {
+        return process.env.SUPABASE_SERVICE_ROLE_KEY || null;
+    },
+    /** Resend API key. When missing, email is recorded as "logged" instead of sent. */
+    get resendApiKey() {
+        return process.env.RESEND_API_KEY || null;
+    },
+    get emailFromAddress() {
+        return process.env.EMAIL_FROM_ADDRESS || "notify@notify.hourswise.com";
+    },
+    /** Shared secret the scheduler sends to /api/jobs/run. */
+    get jobsSecret() {
+        return process.env.JOBS_SECRET || null;
+    },
 };

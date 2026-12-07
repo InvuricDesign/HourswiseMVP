@@ -11,14 +11,17 @@
  * Needs ANTHROPIC_API_KEY in the environment for AI runs. Every AI run costs credits:
  * run a subset when checking one change.
  */
-import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { AnthropicAIProvider } from "@/server/adapters/anthropic/ai-provider";
 import type { PlanDependency, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
-import type { AIProvider, DocumentStorage, NewPlanItem, PlanDraft, PlanRepository, ProjectRepository, StoredFile } from "@/server/ports";
+import type { AIRunRecord, DocumentStorage, NewPlanItem, PlanDraft, PlanRepository, ProjectRepository, StoredFile } from "@/server/ports";
 import { ok } from "@/server/result";
+import { AIService } from "@/server/services/ai-service";
+import { ChangeHistoryService } from "@/server/services/change-history-service";
 import { DocumentReader } from "@/server/services/document-reader";
+import { LimitsService } from "@/server/services/limits-service";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
 
@@ -48,7 +51,10 @@ class LocalStorage implements DocumentStorage {
     }
     async download(path: string) {
         const buf = readFileSync(path);
-        return ok({ bytes: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, mimeType: MIME[extname(path)] ?? "application/octet-stream" });
+        return ok({
+            bytes: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
+            mimeType: MIME[extname(path)] ?? "application/octet-stream",
+        });
     }
     async list() {
         return [];
@@ -139,7 +145,19 @@ async function main() {
         console.log("No ANTHROPIC_API_KEY. Use --offline, or run with the key set.");
         process.exit(1);
     }
-    const ai: AIProvider = new AnthropicAIProvider(OFFLINE ? null : key, process.env.ANTHROPIC_MODEL ?? null);
+    // The real AI service, with runs and limits kept in memory, so the check exercises the same path as the app.
+    const runs: AIRunRecord[] = [];
+    const limits = new LimitsService({
+        planFor: async () => ({ planKey: "free", planName: "Free", limits: { ai_credits_per_month: null }, aiEnabled: true, workspaceName: "AI check" }),
+        usage: async () => ({ ai_credits_per_month: runs.reduce((n, r) => n + r.credits, 0) }),
+    });
+    const ai = new AIService(
+        new AnthropicAIProvider(OFFLINE ? null : key, process.env.ANTHROPIC_MODEL ?? null),
+        { record: async (r) => void runs.push(r) },
+        limits,
+    );
+    const history = new ChangeHistoryService({ record: async () => undefined, forRecord: async () => [] });
+    const user = { id: "u1", email: "test@example.com", emailVerified: true, fullName: "Test" } as never;
     const reader = new DocumentReader(new LocalStorage());
     mkdirSync(OUT, { recursive: true });
 
@@ -183,8 +201,8 @@ async function main() {
             };
 
             if (STEPS.includes("extract")) {
-                const projectService = new ProjectService({} as never, {} as never, new LocalStorage(), ai, reader);
-                const { value: ex, secs } = await timed(() => projectService.extractFromDocuments([stored], null));
+                const projectService = new ProjectService({} as never, {} as never, new LocalStorage(), ai, reader, history);
+                const { value: ex, secs } = await timed(() => projectService.extractFromDocuments(user, "c1", name, [stored], null));
                 row.extract = ex.ok ? "ok" : `FAILED (${ex.reason})`;
                 row.extractSecs = secs;
                 console.log(`   extract: ${row.extract} in ${secs}s`);
@@ -212,8 +230,7 @@ async function main() {
 
             if (STEPS.includes("plan")) {
                 const plans = new MemoryPlans();
-                const planService = new PlanService(plans, projectsFor(doc ? [stored] : []), reader, ai);
-                const user = { id: "u1", email: "test@example.com", emailVerified: true, fullName: "Test" } as never;
+                const planService = new PlanService(plans, projectsFor(doc ? [stored] : []), reader, ai, history);
                 const { value: res, secs } = await timed(() => planService.generateWithAI(user, project, "c1", null, null));
                 row.plan = res.ok ? "ok" : `FAILED (${res.error.code})`;
                 row.planSecs = secs;
@@ -225,13 +242,27 @@ async function main() {
                     row.phases = phases.length;
                     row.dependencies = plans.deps.length;
                     const work = plans.items.filter((i) => i.type !== "phase" && i.endDate);
-                    row.span = work.length ? `${work.map((i) => i.startDate!).sort()[0]}..${work.map((i) => i.endDate!).sort().at(-1)}` : null;
-                    console.log(`   ${phases.length} phases, ${res.data.items} items (${res.data.suggested} suggested), ${plans.deps.length} links, ${row.span}`);
+                    row.span = work.length
+                        ? `${work.map((i) => i.startDate!).sort()[0]}..${work
+                              .map((i) => i.endDate!)
+                              .sort()
+                              .at(-1)}`
+                        : null;
+                    console.log(
+                        `   ${phases.length} phases, ${res.data.items} items (${res.data.suggested} suggested), ${plans.deps.length} links, ${row.span}`,
+                    );
                     res.data.assumptions.forEach((a) => console.log(`   assumes: ${a}`));
                     writeFileSync(
                         join(OUT, `${name}.plan.txt`),
                         phases
-                            .map((p) => [`# ${p.title}`, ...plans.items.filter((i) => i.parentId === p.id).map((i) => `  ${i.type.padEnd(11)} ${i.sourceRequirement ? "DOC " : "SUGG"} ${i.startDate}..${i.endDate}  ${i.title}`)].join("\n"))
+                            .map((p) =>
+                                [
+                                    `# ${p.title}`,
+                                    ...plans.items
+                                        .filter((i) => i.parentId === p.id)
+                                        .map((i) => `  ${i.type.padEnd(11)} ${i.sourceRequirement ? "DOC " : "SUGG"} ${i.startDate}..${i.endDate}  ${i.title}`),
+                                ].join("\n"),
+                            )
                             .join("\n") + `\n\nAssumptions:\n${res.data.assumptions.map((a) => `- ${a}`).join("\n")}\n`,
                     );
                 } else {
@@ -242,7 +273,11 @@ async function main() {
         summary.push(row);
     }
     writeFileSync(join(OUT, "summary.json"), JSON.stringify(summary, null, 2));
-    console.log(`\nResults in ${OUT}`);
+    const credits = runs.reduce((n, r) => n + r.credits, 0);
+    const tokens = runs.reduce((n, r) => n + r.inputTokens + r.outputTokens, 0);
+    console.log(`\n${runs.length} AI runs recorded, ${tokens} tokens, ${credits.toFixed(2)} credits.`);
+    writeFileSync(join(OUT, "runs.json"), JSON.stringify(runs, null, 2));
+    console.log(`Results in ${OUT}`);
 }
 
 main().catch((e) => {

@@ -36,7 +36,7 @@ export async function checkCompanyAction(_prev: FormState, form: FormData): Prom
         }
     }
 
-    const suggestion = await services.workspaces.suggestSettings(parsed.data);
+    const suggestion = await services.workspaces.suggestSettings(user, parsed.data);
     return { status: "success", values: { ...values, suggestion: JSON.stringify(suggestion) } };
 }
 

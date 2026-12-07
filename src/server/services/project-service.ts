@@ -2,8 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { Project, type ProjectDraft, type ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
-import type { AIProvider, AIResult, CompanyRepository, DocumentStorage, ProjectRepository, StoredFile } from "@/server/ports";
+import type { AIResult, CompanyRepository, DocumentStorage, ProjectRepository, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
+import type { AIService } from "@/server/services/ai-service";
+import type { ChangeHistoryService } from "@/server/services/change-history-service";
 import type { DocumentReader } from "@/server/services/document-reader";
 
 export const MAX_DOCUMENTS_PER_UPLOAD = 5;
@@ -52,12 +54,14 @@ export class ProjectService {
         private readonly projects: ProjectRepository,
         private readonly companies: CompanyRepository,
         private readonly storage: DocumentStorage,
-        private readonly ai: AIProvider,
+        private readonly ai: AIService,
         private readonly reader: DocumentReader,
+        private readonly history: ChangeHistoryService,
     ) {}
 
-    get aiAvailable() {
-        return this.ai.isConfigured;
+    /** Whether AI actions show as on for this workspace (configured, switched on, credits left). */
+    async aiAvailable(companyId: string) {
+        return (await this.ai.status(companyId)).available;
     }
 
     list(companyId: string) {
@@ -95,14 +99,15 @@ export class ProjectService {
     }
 
     /** AI reads the documents and drafts project details for the PM to review. */
-    async extractFromDocuments(files: StoredFile[], brief: string | null): Promise<AIResult<Extraction>> {
-        if (!this.ai.isConfigured) return { ok: false, reason: "not_configured", message: "AI isn't switched on yet, so set the project up manually." };
+    async extractFromDocuments(user: AuthUser, companyId: string, draftId: string, files: StoredFile[], brief: string | null): Promise<AIResult<Extraction>> {
+        const status = await this.ai.status(companyId);
+        if (!status.available) return { ok: false, reason: status.reason, message: status.message };
 
         const documents = await this.reader.read(files);
         if (documents.length === 0)
             return { ok: false, reason: "invalid_output", message: "We couldn't read those documents, so set the project up manually." };
 
-        return this.ai.askJSON({
+        return this.ai.askJSON({ companyId, userId: user.id, feature: "project_extraction", inputRef: draftId }, {
             system: [
                 "You extract project setup details from project documents (SOW, PRD, proposals) for Hourswise, a tool for project managers.",
                 "Only use what the documents say. Use null or an empty list when something isn't stated. Never invent names, dates, budgets or contacts.",
@@ -152,10 +157,10 @@ export class ProjectService {
         return ok({ id, warnings });
     }
 
-    async updateDetails(projectId: string, draft: ProjectDraft): Promise<Result<null>> {
+    async updateDetails(user: AuthUser, projectId: string, draft: ProjectDraft): Promise<Result<null>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
-        const updated = await this.projects.update(projectId, {
+        const patch = {
             name: draft.name,
             kind: draft.kind,
             clientName: draft.kind === "client" ? draft.clientName : null,
@@ -166,8 +171,10 @@ export class ProjectService {
             scopeSummary: draft.scopeSummary,
             deliverables: draft.deliverables,
             budget: draft.budget,
-        });
+        };
+        const updated = await this.projects.update(projectId, patch);
         if (!updated.ok) return updated;
+        await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, project as unknown as Record<string, unknown>, patch);
         if (draft.kind === "client" && draft.contacts.length) return this.projects.addContacts(projectId, project.companyId, draft.contacts);
         return ok(null);
     }

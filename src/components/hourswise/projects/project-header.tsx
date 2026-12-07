@@ -1,13 +1,24 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { TopBarTools } from "@/components/hourswise/top-bar-tools";
 import { cx } from "@/utils/cx";
 
 /**
  * Top bar and tabs shared by every page inside a project.
  * New project areas (check-ins, risks, reports) add a tab here.
  */
-export const ProjectHeader = ({ projectId, projectName, active, actions }: { projectId: string; projectName: string; active: "overview" | "plan"; actions?: ReactNode }) => {
+export const ProjectHeader = ({
+    projectId,
+    projectName,
+    active,
+    actions,
+}: {
+    projectId: string;
+    projectName: string;
+    active: "overview" | "plan";
+    actions?: ReactNode;
+}) => {
     const tabs = [
         { id: "overview", label: "Overview", href: `/projects/${projectId}` },
         { id: "plan", label: "Plan", href: `/projects/${projectId}/plan` },
@@ -23,7 +34,10 @@ export const ProjectHeader = ({ projectId, projectName, active, actions }: { pro
                     <span className="text-quaternary">/</span>
                     <span className="truncate font-medium text-secondary">{projectName}</span>
                 </nav>
-                {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+                <div className="flex shrink-0 items-center gap-2">
+                    {actions}
+                    <TopBarTools />
+                </div>
             </header>
             <nav className="-mb-px flex gap-6 px-4 lg:px-8" aria-label="Project sections">
                 {tabs.map((t) => (
@@ -33,7 +47,9 @@ export const ProjectHeader = ({ projectId, projectName, active, actions }: { pro
                         aria-current={t.id === active ? "page" : undefined}
                         className={cx(
                             "border-b-2 pb-3 text-sm font-semibold transition",
-                            t.id === active ? "border-brand-solid text-brand-secondary" : "border-transparent text-quaternary hover:border-secondary hover:text-tertiary",
+                            t.id === active
+                                ? "border-brand-solid text-brand-secondary"
+                                : "border-transparent text-quaternary hover:border-secondary hover:text-tertiary",
                         )}
                     >
                         {t.label}

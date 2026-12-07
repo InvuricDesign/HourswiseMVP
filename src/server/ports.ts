@@ -79,8 +79,11 @@ export interface DocumentStorage {
     list(companyId: string, folder: string): Promise<StoredFile[]>;
 }
 
-export type AIUnavailableReason = "not_configured" | "timeout" | "rate_limited" | "invalid_output" | "cut_off" | "error";
-export type AIResult<T> = { ok: true; data: T; model: string } | { ok: false; reason: AIUnavailableReason; message: string };
+export type AIUnavailableReason =
+    "not_configured" | "disabled" | "out_of_credits" | "timeout" | "rate_limited" | "invalid_output" | "cut_off" | "busy" | "error";
+export type AIUsage = { inputTokens: number; outputTokens: number };
+export type AIResult<T> =
+    { ok: true; data: T; model: string; usage?: AIUsage } | { ok: false; reason: AIUnavailableReason; message: string; usage?: AIUsage; model?: string };
 
 /** A document handed to the AI: PDFs go as files, other formats as extracted text. */
 export type AIDocument = { name: string } & ({ kind: "pdf"; base64: string } | { kind: "text"; text: string });
@@ -91,4 +94,124 @@ export interface AIProvider {
     readonly isConfigured: boolean;
     askText(request: AIRequest): Promise<AIResult<string>>;
     askJSON<T>(request: AIRequest & { schema: z.ZodType<T> }): Promise<AIResult<T>>;
+}
+
+/* ----------------------------- Shared services ----------------------------- */
+
+/** One recorded AI call (Product Definition 7, "AI run"). */
+export type AIRunRecord = {
+    companyId: string | null;
+    userId: string | null;
+    feature: string;
+    inputRef: string | null;
+    model: string | null;
+    inputTokens: number;
+    outputTokens: number;
+    credits: number;
+    complimentary: boolean;
+    durationMs: number;
+    outcome: "success" | "partial" | "failed";
+    reason: string | null;
+};
+
+export interface AIRunRepository {
+    record(run: AIRunRecord): Promise<void>;
+}
+
+/** A workspace's plan and the facts the limits and AI services need about it. */
+export type WorkspacePlan = {
+    planKey: string;
+    planName: string;
+    /** Limit key to value; null or missing means no limit. Overrides already applied. */
+    limits: Record<string, number | null>;
+    aiEnabled: boolean;
+    workspaceName: string;
+};
+
+export interface LimitsRepository {
+    planFor(companyId: string): Promise<WorkspacePlan | null>;
+    /** Current usage per limit key (active projects, AI credits this month, seats). */
+    usage(companyId: string): Promise<Record<string, number>>;
+}
+
+export type NotificationInput = {
+    userId: string;
+    type: string;
+    title: string;
+    body?: string | null;
+    link?: string | null;
+    projectId?: string | null;
+    inApp?: boolean;
+};
+
+export type NotificationRecord = {
+    id: string;
+    userId: string;
+    projectId: string | null;
+    type: string;
+    title: string;
+    body: string | null;
+    link: string | null;
+    inApp: boolean;
+    readAt: string | null;
+    createdAt: string;
+};
+
+export type EmailToQueue = {
+    toEmail: string;
+    toUserId?: string | null;
+    notificationId?: string | null;
+    fromName: string;
+    replyTo?: string | null;
+    subject: string;
+    /** Subject used when several emails are grouped into one. */
+    groupSubject?: string | null;
+    html: string;
+    textBody: string;
+    /** Emails with the same key within 15 minutes become one email. */
+    groupKey?: string | null;
+};
+
+export type QueuedEmail = EmailToQueue & { id: string; sendAfter: string; status: string };
+
+export interface NotificationRepository {
+    /** Creates in app notifications; recipients outside the workspace are skipped. */
+    create(companyId: string, items: NotificationInput[]): Promise<NotificationRecord[]>;
+    recipientEmails(companyId: string, userIds: string[]): Promise<{ userId: string; email: string; fullName: string | null }[]>;
+    queueEmail(companyId: string | null, email: EmailToQueue): Promise<Result<QueuedEmail>>;
+    markEmail(id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null): Promise<void>;
+    inbox(companyId: string, limit: number): Promise<NotificationRecord[]>;
+    unreadCount(companyId: string): Promise<number>;
+    markRead(companyId: string, ids: string[] | "all"): Promise<void>;
+}
+
+export type OutgoingEmail = { to: string; fromName: string; replyTo: string | null; subject: string; html: string; text: string };
+
+export interface EmailSender {
+    /** "provider" sends real email; "log" only records it (development without an email account). */
+    readonly kind: "provider" | "log";
+    send(email: OutgoingEmail): Promise<Result<{ providerId: string | null }>>;
+}
+
+export type ChangeEntry = {
+    companyId: string;
+    projectId: string | null;
+    recordType: string;
+    recordId: string;
+    field: string;
+    oldValue: unknown;
+    newValue: unknown;
+    viaAi: boolean;
+    changedBy: string;
+};
+
+export interface ChangeHistoryRepository {
+    record(entries: ChangeEntry[]): Promise<void>;
+    forRecord(recordType: string, recordId: string): Promise<(ChangeEntry & { id: string; createdAt: string })[]>;
+}
+
+/** Privileged access used only by scheduled jobs (never by a person's request). */
+export interface JobsRepository {
+    dueEmails(limit: number): Promise<QueuedEmail[]>;
+    markEmail(id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null): Promise<void>;
 }

@@ -30,7 +30,8 @@ src/
   app/                 routes (Next.js App Router)
     (auth)/            signed out pages: sign up, log in, verify email, forgot and reset password (W01 TF01)
     (onboarding)/      workspace setup /welcome (W01 TF02)
-    (app)/             signed in area, wrapped in AppShell; projects/ is W02 TF01, projects/[id]/plan is W02 TF02
+    (app)/             signed in area, wrapped in AppShell: home, my-work, projects, clients, people, reports, settings (Admin only)
+    api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
     auth/              email link callback, Microsoft sign in start
     dev/               design review gallery, development only
   components/
@@ -38,11 +39,15 @@ src/
     hourswise/         Hourswise components: shell, logo, states, forms, auth, onboarding, projects
   lib/                 code shared by browser and server (validation rules, form state)
   server/              ALL backend access lives here (object oriented)
-    ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, PlanRepository, DocumentStorage, AIProvider
-    domain/            entities and value objects with their rules (Project, WorkspaceSettings, PlanGraph, WorkCalendar); `npm test` runs plan.test.ts
-    services/          AuthService, WorkspaceService, ProjectService, PlanService, DocumentReader: business logic, depend only on ports
+    ports.ts           interfaces: AuthGateway, CompanyRepository, ProjectRepository, PlanRepository, DocumentStorage, AIProvider,
+                       AIRunRepository, LimitsRepository, NotificationRepository, EmailSender, ChangeHistoryRepository, JobsRepository
+    domain/            entities and value objects with their rules (Project, WorkspaceSettings, PlanGraph, WorkCalendar, limits and credits)
+    services/          business logic, depend only on ports. Feature services: Auth, Workspace, Project, Plan, DocumentReader.
+                       Shared services (Product Definition 11), one of each: AIService (every AI call), LimitsService
+                       (every limit check), NotificationService (bell and email), ChangeHistoryService, JobRunner
     adapters/supabase/ Supabase implementations of the ports
     adapters/anthropic/ Claude implementation of AIProvider
+    adapters/email/    Resend sender (RESEND_API_KEY) and a log sender for development (emails recorded as "logged")
     container.ts       composition root: the one place implementations are chosen (per request)
     session.ts         requireWorkspace / requireVerifiedUser helpers for pages and actions
   proxy.ts             session refresh and route guard
@@ -54,7 +59,9 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
 - Pages and server actions get services from `services()` (or `requireWorkspace()`), never a database client.
 - Services depend on the interfaces in `ports.ts`, never on adapters. To move off Supabase, write new adapters and swap them in `container.ts`.
 - Services and repositories return `Result<T>` (`src/server/result.ts`) with a user safe message, never throw to the UI.
-- AI goes through `AIProvider` (`askText` / `askJSON`), which never throws and returns `{ ok: false, reason, message }` when AI is unavailable. Only uploaded documents trigger AI in project creation; typed text never does.
+- Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does.
+- Every limited action asks `LimitsService.check(companyId, key)`. Plans and limits are data (`plans` table, `companies.limit_overrides`); no limit numbers in code.
+- Notifications go through `NotificationService.notify`: in app (bell) and email, grouped per person and project within 15 minutes, delivery status recorded. Changes to project records go through `ChangeHistoryService`.
 - The Anthropic key is server only. Never prefix secrets with `NEXT_PUBLIC_`.
 - OOP lives in the server layer. React components stay functional. Use the data structure that fits (Set/Map for lookups, single joined queries, parallel independent reads); algorithms matter for planning (dependency graphs), change impact and capacity.
 
@@ -73,8 +80,9 @@ Untitled UI React (React 19, Tailwind CSS v4, React Aria) is the skeleton. The l
 
 **Layout (AppShell)**
 - Soft grey canvas (`bg-secondary`). The sidebar sits directly on it; every page is one white sheet (`bg-primary`, `rounded-xl`, `border-secondary`, `shadow-xs`) floating on the canvas. This canvas and sheet separation is the core of the look.
+- Sidebar per role (Product Definition 6): Home, My work, Projects, Clients, People, Reports, Settings (Admin). Help is the "?" menu in the top bar next to the bell; integrations will live under Settings once built.
 - Sidebar: 256px, collapses to a 68px icon rail with tooltips; remembered in the `hw_sidebar` cookie. Active item is a white pill with a hairline ring and a purple icon.
-- Pages use `PageFrame`: a slim 56px top bar (page name left, actions right), then the page heading (`font-display`, 28px, semibold, tight tracking) and content, max width 6xl.
+- Pages use `PageFrame`: a slim 56px top bar (page name left, actions, bell and Help menu right), then the page heading (`font-display`, 28px, semibold, tight tracking) and content, max width 6xl.
 
 **Components and surfaces**
 - Cards: white, `border-secondary`, `rounded-xl`, padding 20px, no heavy shadows. Depth comes from the canvas and sheet, not from stacking shadows.
@@ -104,6 +112,7 @@ Plain, short, specific. Say what happened and what to do next. No dashes in user
 npm install
 npm run dev     # http://localhost:3000
 npm run build   # type check and production build
+npm test        # domain and shared service checks (no network)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|projects|team|reports|integrations|settings|help|states`, add `&collapsed=1` for the collapsed sidebar.
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar.

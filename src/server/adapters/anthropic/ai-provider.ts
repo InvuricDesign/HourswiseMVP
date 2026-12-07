@@ -14,7 +14,10 @@ const DEFAULT_MODEL = "claude-sonnet-5-5";
 const DEFAULT_TIMEOUT_MS = 90_000;
 
 const MESSAGES: Record<AIUnavailableReason, string> = {
-    not_configured: "AI isn't switched on for this workspace yet. You can continue manually.",
+    not_configured: "AI isn't set up yet. You can continue manually.",
+    disabled: "AI is switched off for this workspace. You can continue manually.",
+    out_of_credits: "Your workspace has used this month's AI credits. You can continue manually.",
+    busy: "AI is already working on this. Wait for it to finish.",
     timeout: "AI took too long to respond. You can retry or continue manually.",
     rate_limited: "AI is busy right now. Try again in a minute, or continue manually.",
     invalid_output: "AI returned something we couldn't use. You can retry or continue manually.",
@@ -52,13 +55,14 @@ export class AnthropicAIProvider implements AIProvider {
                     { timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS, maxRetries: 1 },
                 )
                 .finalMessage();
-            if (response.stop_reason === "max_tokens") return unavailable("cut_off");
+            const usage = { inputTokens: response.usage?.input_tokens ?? 0, outputTokens: response.usage?.output_tokens ?? 0 };
+            if (response.stop_reason === "max_tokens") return { ...unavailable("cut_off"), usage, model: this.model };
             const text = response.content
                 .filter((b) => b.type === "text")
                 .map((b) => (b as { text: string }).text)
                 .join("\n")
                 .trim();
-            return text ? { ok: true, data: text, model: this.model } : unavailable("invalid_output");
+            return text ? { ok: true, data: text, model: this.model, usage } : { ...unavailable("invalid_output"), usage, model: this.model };
         } catch (err) {
             return unavailable(classify(err));
         }
@@ -72,9 +76,11 @@ export class AnthropicAIProvider implements AIProvider {
             const start = cleaned.indexOf("{");
             const end = cleaned.lastIndexOf("}");
             const parsed = request.schema.safeParse(JSON.parse(cleaned.slice(start, end + 1)));
-            return parsed.success ? { ok: true, data: parsed.data, model: result.model } : unavailable("invalid_output");
+            return parsed.success
+                ? { ok: true, data: parsed.data, model: result.model, usage: result.usage }
+                : { ...unavailable("invalid_output"), usage: result.usage, model: result.model };
         } catch {
-            return unavailable("invalid_output");
+            return { ...unavailable("invalid_output"), usage: result.usage, model: result.model };
         }
     }
 }

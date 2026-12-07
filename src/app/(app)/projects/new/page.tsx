@@ -9,7 +9,7 @@ type Search = { mode?: string; kind?: string; name?: string; brief?: string; res
 
 export default async function NewProjectPage({ searchParams }: { searchParams: Promise<Search> }) {
     const { mode, kind, name, brief, resume } = await searchParams;
-    const { services } = await requireWorkspace();
+    const { company, services } = await requireWorkspace();
 
     if (mode === "manual") {
         return (
@@ -28,7 +28,7 @@ export default async function NewProjectPage({ searchParams }: { searchParams: P
 
     return (
         <PageFrame title="New project" description="Start from your documents, or set it up by hand.">
-            <NewProjectStart aiAvailable={services.projects.aiAvailable} />
+            <NewProjectStart aiAvailable={await services.projects.aiAvailable(company.id)} />
         </PageFrame>
     );
 }

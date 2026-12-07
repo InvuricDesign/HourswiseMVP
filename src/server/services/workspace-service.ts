@@ -11,7 +11,8 @@ import {
 } from "@/server/domain/company";
 import type { AuthUser } from "@/server/domain/user";
 import { workDomainOf } from "@/server/domain/user";
-import type { AIProvider, CompanyRepository } from "@/server/ports";
+import type { CompanyRepository } from "@/server/ports";
+import type { AIService } from "@/server/services/ai-service";
 import { type Result, fail, ok } from "@/server/result";
 
 export const SIZE_BANDS = ["1 to 10", "11 to 50", "51 to 200", "201 to 1,000", "More than 1,000"] as const;
@@ -61,7 +62,7 @@ export type SettingsSuggestion = { settings: WorkspaceSettingsData; source: "ai"
 export class WorkspaceService {
     constructor(
         private readonly companies: CompanyRepository,
-        private readonly ai: AIProvider,
+        private readonly ai: AIService,
     ) {}
 
     listMine(): Promise<CompanyRecord[]> {
@@ -80,10 +81,11 @@ export class WorkspaceService {
     }
 
     /** Step 2: AI suggests working rhythm settings; standard settings when AI is unavailable. */
-    async suggestSettings(input: CompanyDetails): Promise<SettingsSuggestion> {
+    async suggestSettings(user: AuthUser, input: CompanyDetails): Promise<SettingsSuggestion> {
         const standard = this.standardSettingsFor(input.timezone);
 
-        const ai = await this.ai.askJSON({
+        // Onboarding AI is complimentary: recorded, never counted against credits.
+        const ai = await this.ai.askJSON({ companyId: null, userId: user.id, feature: "workspace_settings", complimentary: true }, {
             system: "You help project managers set up Hourswise, a project management assistant. You suggest sensible defaults for a company's working rhythm.",
             prompt: [
                 `Company: ${input.name}`,

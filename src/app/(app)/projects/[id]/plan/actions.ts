@@ -24,17 +24,19 @@ export async function addPlanItemAction(projectId: string, input: unknown): Prom
 }
 
 export async function updatePlanItemAction(projectId: string, itemId: string, patch: unknown): Promise<PlanActionResult> {
-    const { company, services } = await requireWorkspace();
+    const { user, company, services } = await requireWorkspace();
     const parsed = planItemInputSchema.partial().safeParse(patch);
     if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the details." };
     const clean = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => k in (patch as object)));
-    const result = await services.plans.updateItem(projectId, itemId, clean, company.settings);
-    return result.ok ? done(projectId, shiftedMessage(result.data.shifted)) : { ok: false, message: result.error.message, fieldErrors: result.error.fieldErrors };
+    const result = await services.plans.updateItem(user, projectId, company.id, itemId, clean, company.settings);
+    return result.ok
+        ? done(projectId, shiftedMessage(result.data.shifted))
+        : { ok: false, message: result.error.message, fieldErrors: result.error.fieldErrors };
 }
 
 export async function deletePlanItemAction(projectId: string, itemId: string): Promise<PlanActionResult> {
-    const { services } = await requireWorkspace();
-    const result = await services.plans.deleteItem(itemId);
+    const { user, company, services } = await requireWorkspace();
+    const result = await services.plans.deleteItem(user, projectId, company.id, itemId);
     return result.ok ? done(projectId) : { ok: false, message: result.error.message };
 }
 
@@ -100,5 +102,7 @@ export async function clearPlanAction(projectId: string): Promise<PlanActionResu
 export async function approvePlanAction(projectId: string): Promise<PlanActionResult> {
     const { user, company, services } = await requireWorkspace();
     const result = await services.plans.approve(user, projectId, company.id, company.settings);
-    return result.ok ? done(projectId, `Plan approved as baseline version ${result.data.version}. Progress will be compared against it.`) : { ok: false, message: result.error.message };
+    return result.ok
+        ? done(projectId, `Plan approved as baseline version ${result.data.version}. Progress will be compared against it.`)
+        : { ok: false, message: result.error.message };
 }

@@ -17,6 +17,9 @@ export async function proxy(request: NextRequest) {
         return process.env.NODE_ENV === "development" ? NextResponse.next() : NextResponse.rewrite(new URL("/not-found", request.url));
     }
 
+    // Scheduled jobs carry their own secret; no session involved.
+    if (pathname.startsWith("/api/jobs/")) return NextResponse.next();
+
     const { response, isSignedIn } = await refreshSession(request);
 
     if (!isSignedIn && !matches(pathname, PUBLIC_PATHS)) {

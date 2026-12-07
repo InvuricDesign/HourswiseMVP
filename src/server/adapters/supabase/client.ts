@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import "server-only";
 import { serverEnv } from "@/server/env";
@@ -25,4 +26,14 @@ export async function getSupabase() {
             },
         },
     });
+}
+
+/**
+ * Privileged client for scheduled jobs only (sending queued email). It bypasses row level
+ * security, so it is never used for a person's request. Null when the key isn't set.
+ */
+export function getServiceSupabase() {
+    const key = serverEnv.supabaseServiceRoleKey;
+    if (!key) return null;
+    return createClient(serverEnv.supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
