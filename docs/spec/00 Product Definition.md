@@ -236,10 +236,10 @@ Full = create, edit, delete. Own = their own items only. View = read only. Clien
 
 ### Open questions
 
-- Should Internal Leadership also receive escalations when an internal project turns red, or only see them on Home?
-- Can client users report defects or raise issues in the portal, or only view them?
-- Can a Client Executive invite people from their own organisation, or only the PM?
-- Can any internal user create a project, or only users the Admin allows?
+- Internal Leadership receives escalations: yes, when the PM escalates internally (Spec D, M13.03).
+- Client users can report defects: yes, from demos and UAT; the PM accepts or declines (Spec D, M16.01).
+- Client Executives cannot invite people in the MVP; only the PM or an Admin invites client users.
+- Who can create projects: set by the Admin (Spec A, M02.06).
 
 ## 4. MVP scope
 
@@ -536,7 +536,7 @@ Hourswise has two shells: the **workspace app** for internal users and the **cli
 
 ### Workspace app navigation
 
-Shown = in the sidebar for that role. Every role also has search, notifications, the AI start box and their profile in the top bar.
+Shown = in the sidebar for that role. Every role also has search, notifications, the AI start box, a Help menu (?) and their profile in the top bar. The Help menu holds: Show getting started checklist, Keyboard shortcuts, Request an upgrade, Contact support.
 
 | Sidebar item | Contains | Admin | PM | TM | IL |
 | --- | --- | --- | --- | --- | --- |
@@ -546,7 +546,7 @@ Shown = in the sidebar for that role. Every role also has search, notifications,
 | Clients | Client organisations, their people, their projects | Shown | Shown | Hidden | Shown |
 | People | Internal people, roles, availability | Shown | Shown (view) | Hidden | Shown (view) |
 | Reports | Reports across projects | Shown | Shown | Hidden | Shown |
-| Settings | Workspace, governance defaults, AI, plan and usage | Shown | Hidden | Hidden | Hidden |
+| Settings | Workspace, governance defaults, AI, plan and usage, integrations (once built) | Shown | Hidden | Hidden | Hidden |
 
 ### Home by role
 
@@ -954,5 +954,6 @@ This structure already exists in the code (server domain, ports, adapters, servi
 
 | Date | Change |
 | --- | --- |
-| 7 Dec 2026 | Functional Specs A to D signed off; Spec E signed off as a first version. Closed projects no longer count toward the active project limit (archived still do). Spec A and B decisions: who can upload documents is a setting (workspace default, per project override); invite links last 7 days; Google sign in in scope after Microsoft. |
+| 7 Dec 2026 | Build kickoff answers: Help moves to a ? menu in the top bar; Integrations leaves the sidebar and will sit under Settings for Admins once built; approved join requests default to Member; section 3 open questions resolved (Client Executives cannot invite in the MVP). |
+| 7 Dec 2026 | Functional Specs A to D signed off; Spec E signed off as a first version. Closed projects no longer count toward the active project limit (archived still do). Who can upload documents is a setting (workspace default, per project override); invite links last 7 days; Google sign in in scope after Microsoft. |
 | 7 Dec 2026 | First version, signed off by Ankit. Replaces the Statement of Work of 20 Nov 2026 as the product definition. Adds modules, roles and access, client portal, governance and escalation, plans and limits, and the Quality and Testing module. |

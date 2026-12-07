@@ -12,6 +12,7 @@ Signed off by Ankit on 7 December 2026. These files are the source of truth for 
 | 03 Spec C Execution.md | M08 to M12 | Signed off |
 | 04 Spec D Clients Reporting Closure Plans.md | M13 to M17, M19 | Signed off |
 | 05 Spec E Integrations.md | M18 | First version; each integration is detailed further before it is built |
+| deferred-acceptance.md | Acceptance criteria verified when a later module ships | Living list |
 
 ## How to read them
 
