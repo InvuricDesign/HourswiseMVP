@@ -11,6 +11,8 @@ export type EmailContent = {
     actionUrl: string;
     /** Completes "You're receiving this because ...". */
     reason: string;
+    /** A second, quieter link (for example Reset password next to Sign in). */
+    secondary?: { label: string; url: string };
 };
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -22,9 +24,18 @@ export function renderEmailSection(c: EmailContent): { html: string; text: strin
         `<h1 style="margin:0 0 8px;color:#101828;font-size:18px;line-height:26px;font-weight:600">${escape(c.title)}</h1>`,
         body,
         `<a href="${escape(c.actionUrl)}" style="display:inline-block;background:#7F56D9;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:10px 16px;border-radius:8px">${escape(c.actionLabel ?? "Open in Hourswise")}</a>`,
+        c.secondary
+            ? `<a href="${escape(c.secondary.url)}" style="display:inline-block;margin-left:12px;color:#6941C6;text-decoration:none;font-weight:600;font-size:14px;padding:10px 4px">${escape(c.secondary.label)}</a>`
+            : "",
         `<p style="margin:16px 0 0;color:#667085;font-size:13px;line-height:18px">You're receiving this because ${escape(c.reason)}.</p>`,
     ].join("");
-    const text = [c.title, c.body ?? "", `${c.actionLabel ?? "Open in Hourswise"}: ${c.actionUrl}`, `You're receiving this because ${c.reason}.`]
+    const text = [
+        c.title,
+        c.body ?? "",
+        `${c.actionLabel ?? "Open in Hourswise"}: ${c.actionUrl}`,
+        c.secondary ? `${c.secondary.label}: ${c.secondary.url}` : "",
+        `You're receiving this because ${c.reason}.`,
+    ]
         .filter(Boolean)
         .join("\n\n");
     return { html, text };

@@ -20,30 +20,31 @@ export class SupabaseAuthGateway implements AuthGateway {
         };
     }
 
-    async signUp(input: { fullName: string; email: string; password: string; redirectTo: string }): Promise<Result<{ needsVerification: boolean }>> {
+    async signUp(input: { fullName: string; email: string; password: string; redirectTo: string }) {
         const { data, error } = await this.db.auth.signUp({
             email: input.email,
             password: input.password,
             options: { data: { full_name: input.fullName }, emailRedirectTo: input.redirectTo },
         });
         if (error) {
+            // Never reveal an existing account on screen (M01.01): treat it as success, the caller emails the owner.
             if (error.code === "user_already_exists" || /already registered/i.test(error.message))
-                return fail("email_in_use", "An account with this email already exists.");
+                return ok({ needsVerification: true, existingVerified: true });
             if (error.code === "weak_password") return fail("weak_password", error.message, { password: error.message });
-            if (error.code === "over_email_send_rate_limit") return fail("rate_limited", "Too many emails sent. Please wait a few minutes and try again.");
-            return fail("signup_failed", GENERIC_ERROR);
+            if (error.code === "over_email_send_rate_limit") return fail("rate_limited", "Too many attempts. Try again in a few minutes.");
+            return fail("signup_failed", "We couldn't create your account. Nothing you typed was lost. Try again.");
         }
-        // Supabase hides existing accounts by returning a user with no identities.
-        if (data.user && data.user.identities && data.user.identities.length === 0) return fail("email_in_use", "An account with this email already exists.");
-        return ok({ needsVerification: !data.session });
+        // Supabase hides an existing verified account by returning a user with no identities.
+        const existingVerified = Boolean(data.user && data.user.identities && data.user.identities.length === 0);
+        return ok({ needsVerification: !data.session, existingVerified });
     }
 
     async signIn(input: { email: string; password: string }): Promise<Result<null>> {
         const { error } = await this.db.auth.signInWithPassword(input);
         if (!error) return ok(null);
-        if (error.code === "email_not_confirmed") return fail("email_not_confirmed", "Please verify your email before logging in.");
-        if (error.code === "invalid_credentials") return fail("invalid_credentials", "The email or password is incorrect.");
-        if (error.code === "over_request_rate_limit") return fail("rate_limited", "Too many attempts. Wait a minute and try again.");
+        if (error.code === "email_not_confirmed") return fail("email_not_confirmed", "Verify your email to sign in.");
+        if (error.code === "invalid_credentials") return fail("invalid_credentials", "Incorrect email or password.");
+        if (error.code === "over_request_rate_limit") return fail("rate_limited", "Too many attempts. Try again in a few minutes.");
         return fail("signin_failed", GENERIC_ERROR);
     }
 
@@ -79,10 +80,14 @@ export class SupabaseAuthGateway implements AuthGateway {
         await this.db.auth.signOut();
     }
 
+    async signOutOthers(): Promise<void> {
+        await this.db.auth.signOut({ scope: "others" });
+    }
+
     async startOAuth(provider: OAuthProvider, redirectTo: string): Promise<Result<{ url: string }>> {
         const { data, error } = await this.db.auth.signInWithOAuth({
-            provider: provider === "microsoft" ? "azure" : provider,
-            options: { scopes: "email", redirectTo },
+            provider: provider === "microsoft" ? "azure" : "google",
+            options: { scopes: provider === "microsoft" ? "email" : undefined, redirectTo },
         });
         if (error || !data.url) return fail("oauth_failed", GENERIC_ERROR);
         return ok({ url: data.url });

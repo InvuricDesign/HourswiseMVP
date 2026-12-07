@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useActionState, useState } from "react";
-import { AlertCircle, CheckCircle, Eye, EyeOff, InfoCircle } from "@untitledui/icons";
+import { AlertCircle, CheckCircle, InfoCircle } from "@untitledui/icons";
 import { unstable_rethrow } from "next/navigation";
 import { Input } from "@/components/base/input/input";
 import { type FormState, IDLE } from "@/lib/form-state";
@@ -87,6 +87,8 @@ export const Field = ({
     isRequired = true,
     defaultValue,
     autoFocus,
+    validate,
+    isReadOnly,
 }: {
     name: string;
     label: string;
@@ -98,8 +100,14 @@ export const Field = ({
     isRequired?: boolean;
     defaultValue?: string;
     autoFocus?: boolean;
+    /** Checks the value when the person leaves the field; returns the message to show, or null. */
+    validate?: (value: string) => string | null;
+    isReadOnly?: boolean;
 }) => {
-    const error = state.fieldErrors?.[name];
+    const [local, setLocal] = useState<{ error: string | null; forState: FormState | null }>({ error: null, forState: null });
+    // A new server answer replaces any message from leaving the field.
+    const localError = local.forState === state ? local.error : null;
+    const error = localError ?? state.fieldErrors?.[name];
     return (
         <Input
             // Remount when the server echoes values so the field shows them.
@@ -117,6 +125,9 @@ export const Field = ({
             hint={error ?? hint}
             validationBehavior="aria"
             autoFocus={autoFocus}
+            isReadOnly={isReadOnly}
+            onBlur={validate ? (e) => setLocal({ error: validate((e.target as HTMLInputElement).value), forState: state }) : undefined}
+            onChange={validate && localError ? () => setLocal({ error: null, forState: state }) : undefined}
         />
     );
 };
@@ -129,6 +140,7 @@ export const PasswordField = ({
     autoComplete = "current-password",
     rules,
     placeholder,
+    validate,
 }: {
     name?: string;
     label?: string;
@@ -136,10 +148,13 @@ export const PasswordField = ({
     autoComplete?: string;
     rules?: readonly { id: string; label: string; test: (p: string) => boolean }[];
     placeholder?: string;
+    /** Checks the password when the person leaves the field. */
+    validate?: (value: string) => string | null;
 }) => {
-    const [visible, setVisible] = useState(false);
     const [value, setValue] = useState("");
-    const error = state.fieldErrors?.[name];
+    const [blurred, setBlurred] = useState<{ error: string | null; forState: FormState | null }>({ error: null, forState: null });
+    const localError = blurred.forState === state ? blurred.error : null;
+    const error = localError ?? state.fieldErrors?.[name];
 
     return (
         <div className="flex flex-col gap-2.5">
@@ -147,27 +162,22 @@ export const PasswordField = ({
                 <Input
                     name={name}
                     label={label}
-                    type={visible ? "text" : "password"}
+                    type="password"
                     size="md"
                     autoComplete={autoComplete}
                     placeholder={placeholder}
                     isRequired
                     hideRequiredIndicator
                     value={value}
-                    onChange={setValue}
+                    onChange={(v) => {
+                        setValue(v);
+                        if (localError && validate && !validate(v)) setBlurred({ error: null, forState: state });
+                    }}
+                    onBlur={validate ? () => setBlurred({ error: value ? validate(value) : null, forState: state }) : undefined}
                     isInvalid={Boolean(error)}
                     hint={error}
                     validationBehavior="aria"
-                    inputClassName="pr-10"
                 />
-                <button
-                    type="button"
-                    onClick={() => setVisible((v) => !v)}
-                    aria-label={visible ? "Hide password" : "Show password"}
-                    className="absolute top-[34px] right-2.5 rounded p-1 text-fg-quaternary outline-focus-ring transition hover:text-fg-tertiary focus-visible:outline-2"
-                >
-                    {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
             </div>
             {rules && (
                 <ul className="flex flex-col gap-1.5" aria-label="Password requirements">

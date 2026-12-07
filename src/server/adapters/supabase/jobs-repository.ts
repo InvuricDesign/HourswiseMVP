@@ -1,13 +1,45 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
-import type { JobsRepository, QueuedEmail } from "@/server/ports";
+import type { EmailQueue, EmailStatus, EmailToQueue, JobsRepository, QueuedEmail, SystemNotificationEmail } from "@/server/ports";
+import { type Result, fail, ok } from "@/server/result";
 import { toQueuedEmail } from "./notification-repository";
 
-/** Uses the privileged client: only ever called by scheduled jobs. */
-export class SupabaseJobsRepository implements JobsRepository {
+/** The email queue in the database. Uses the privileged client: only the server ever writes here. */
+export class SupabaseEmailQueue implements EmailQueue {
+    readonly durable = true;
+
     constructor(private readonly db: SupabaseClient) {}
 
-    async dueEmails(limit: number): Promise<QueuedEmail[]> {
+    async queue(companyId: string | null, email: EmailToQueue & { createdBy: string | null }): Promise<Result<QueuedEmail>> {
+        const { data, error } = await this.db.rpc("queue_email", {
+            target_company: companyId,
+            message: {
+                to_email: email.toEmail,
+                to_user_id: email.toUserId ?? null,
+                notification_id: email.notificationId ?? null,
+                from_name: email.fromName,
+                reply_to: email.replyTo ?? null,
+                subject: email.subject,
+                group_subject: email.groupSubject ?? null,
+                html: email.html,
+                text_body: email.textBody,
+                group_key: email.groupKey ?? null,
+                created_by: email.createdBy,
+            },
+        });
+        if (error || !data) return fail("email_queue_failed", "We couldn't send the email. Try again.");
+        return ok(toQueuedEmail(data as Parameters<typeof toQueuedEmail>[0]));
+    }
+
+    async mark(id: string, status: EmailStatus, providerId: string | null, error: string | null) {
+        await this.db
+            .from("email_messages")
+            .update({ status, provider_id: providerId, error, sent_at: status === "sent" || status === "logged" ? new Date().toISOString() : null })
+            .eq("id", id)
+            .eq("status", "pending");
+    }
+
+    async due(limit: number): Promise<QueuedEmail[]> {
         const { data, error } = await this.db
             .from("email_messages")
             .select("*")
@@ -18,12 +50,44 @@ export class SupabaseJobsRepository implements JobsRepository {
         if (error || !data) return [];
         return (data as Parameters<typeof toQueuedEmail>[0][]).map(toQueuedEmail);
     }
+}
 
-    async markEmail(id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null) {
-        await this.db
-            .from("email_messages")
-            .update({ status, provider_id: providerId, error, sent_at: status === "sent" || status === "logged" ? new Date().toISOString() : null })
-            .eq("id", id)
-            .eq("status", "pending");
+export class SupabaseJobsRepository implements JobsRepository {
+    constructor(private readonly db: SupabaseClient) {}
+
+    async notificationsNeedingEmail(limit: number): Promise<SystemNotificationEmail[]> {
+        const { data, error } = await this.db.rpc("notifications_needing_email", { p_limit: limit });
+        if (error || !data) return [];
+        type Row = {
+            id: string;
+            company_id: string;
+            company_name: string;
+            user_id: string;
+            email: string;
+            title: string;
+            body: string | null;
+            link: string | null;
+            type: string;
+        };
+        return (data as Row[]).map((r) => ({
+            id: r.id,
+            companyId: r.company_id,
+            companyName: r.company_name,
+            userId: r.user_id,
+            email: r.email,
+            title: r.title,
+            body: r.body,
+            link: r.link,
+            type: r.type,
+        }));
+    }
+
+    async markNotificationEmailed(id: string) {
+        await this.db.rpc("mark_notification_emailed", { p_id: id });
+    }
+
+    async purgeUnverifiedAccounts(): Promise<number> {
+        const { data, error } = await this.db.rpc("purge_unverified_accounts");
+        return error ? 0 : Number(data) || 0;
     }
 }

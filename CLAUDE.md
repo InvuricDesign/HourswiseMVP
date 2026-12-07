@@ -28,12 +28,14 @@ This MVP is tested with 5 to 6 users, then handed to engineering. The frontend i
 ```
 src/
   app/                 routes (Next.js App Router)
-    (auth)/            signed out pages: sign up, log in, verify email, forgot and reset password (W01 TF01)
-    (onboarding)/      workspace setup /welcome (W01 TF02)
+    (auth)/            signed out pages: sign up, log in, verify email, forgot and reset password, invite/[token] (Spec A M01.01 to M01.06)
+    (onboarding)/      /welcome: owner welcome, company setup in two steps, join request status (M01.07 to M01.09)
+    (portal)/          /portal: client portal first visit (M01.11); the portal itself is Spec D
+    start/             routes a person after sign in or verification: Welcome, last workspace Home, or portal
     (app)/             signed in area, wrapped in AppShell: home, my-work, projects, clients, people, reports, settings (Admin only)
     api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
-    auth/              email link callback, Microsoft sign in start
-    dev/               design review gallery, development only
+    auth/              email link and sign in callback, /auth/oauth/[provider] starts Microsoft or Google
+    dev/               design review gallery, development only (/dev/shell, /dev/onboarding)
   components/
     base/ application/ foundations/ shared-assets/   Untitled UI React
     hourswise/         Hourswise components: shell, logo, states, forms, auth, onboarding, projects
@@ -47,6 +49,8 @@ src/
                        (every limit check), NotificationService (bell and email), ChangeHistoryService, JobRunner
     adapters/supabase/ Supabase implementations of the ports
     adapters/anthropic/ Claude implementation of AIProvider
+    adapters/web/      reads public websites for Fill from website (private and local addresses refused)
+    adapters/memory/   email queue fallback when there is no service role key (sends at once, keeps nothing)
     adapters/email/    Resend sender (RESEND_API_KEY) and a log sender for development (emails recorded as "logged")
     container.ts       composition root: the one place implementations are chosen (per request)
     session.ts         requireWorkspace / requireVerifiedUser helpers for pages and actions
@@ -62,6 +66,8 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
 - Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does.
 - Every limited action asks `LimitsService.check(companyId, key)`. Plans and limits are data (`plans` table, `companies.limit_overrides`); no limit numbers in code.
 - Notifications go through `NotificationService.notify`: in app (bell) and email, grouped per person and project within 15 minutes, delivery status recorded. Changes to project records go through `ChangeHistoryService`.
+- Only the server writes the email queue (service role key). People's own database access can never queue or change an email, and notification links are paths inside Hourswise.
+- The current workspace comes from the `hw_ws` cookie, then the profile's last used workspace (`requireWorkspace()`); client only users go to `/portal`.
 - The Anthropic key is server only. Never prefix secrets with `NEXT_PUBLIC_`.
 - OOP lives in the server layer. React components stay functional. Use the data structure that fits (Set/Map for lookups, single joined queries, parallel independent reads); algorithms matter for planning (dependency graphs), change impact and capacity.
 
@@ -115,4 +121,4 @@ npm run build   # type check and production build
 npm test        # domain and shared service checks (no network)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar.
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home`.

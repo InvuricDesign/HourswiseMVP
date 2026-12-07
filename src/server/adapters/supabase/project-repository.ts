@@ -116,7 +116,11 @@ export class SupabaseProjectRepository implements ProjectRepository {
     }
 
     async listDocumentFiles(projectId: string): Promise<StoredFile[]> {
-        const { data } = await this.db.from("project_documents").select("file_name, storage_path, mime_type, size_bytes").eq("project_id", projectId).order("created_at");
+        const { data } = await this.db
+            .from("project_documents")
+            .select("file_name, storage_path, mime_type, size_bytes")
+            .eq("project_id", projectId)
+            .order("created_at");
         return (data ?? []).map((d) => ({ path: d.storage_path, fileName: d.file_name, mimeType: d.mime_type ?? "", sizeBytes: d.size_bytes ?? 0 }));
     }
 

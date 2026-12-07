@@ -17,7 +17,9 @@ import {
     Users01,
 } from "@untitledui/icons";
 import { usePathname } from "next/navigation";
+import { Button as AriaButton } from "react-aria-components";
 import { MobileNavigationHeader } from "@/components/application/app-navigation/base-components/mobile-header";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { HourswiseLogo, HourswiseMark } from "@/components/hourswise/logo";
 import { type ShellNotification, ShellProvider } from "@/components/hourswise/shell-context";
 import { SIDEBAR_COOKIE } from "@/components/hourswise/sidebar-cookie";
@@ -32,7 +34,10 @@ import { cx } from "@/utils/cx";
  */
 
 export type ShellUser = { fullName: string | null; email: string };
-export type ShellCompany = { name: string; role: "admin" | "member" | "leadership" };
+export type ShellCompany = { name: string; role: "admin" | "member" | "leadership"; logoUrl?: string | null };
+
+/** Every workspace and client portal the person belongs to (M01.03.S3). */
+export type ShellMembership = { id: string; name: string; kind: "internal" | "client"; detail: string; unread: number; current: boolean };
 export type ShellProject = { id: string; name: string };
 
 type NavItem = { label: string; href: string; icon: FC<{ className?: string }>; roles: ShellCompany["role"][] };
@@ -79,6 +84,9 @@ type AppShellProps = {
     unreadNotifications?: number;
     onMarkNotificationsRead?: (ids: string[] | "all") => Promise<void>;
     supportEmail?: string | null;
+    /** Workspaces and client portals for the switcher; hidden with one membership. */
+    memberships?: ShellMembership[];
+    onSwitchWorkspace?: (companyId: string) => Promise<void>;
 };
 
 /** Tooltip that appears to the right of a collapsed sidebar item. */
@@ -106,6 +114,89 @@ const NavLink = ({ item, active, collapsed, href }: { item: NavItem; active: boo
     </a>
 );
 
+const WorkspaceMark = ({ company }: { company: ShellCompany }) =>
+    company.logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={company.logoUrl} alt="" className="size-7 shrink-0 rounded-md bg-primary object-contain ring-1 ring-secondary" />
+    ) : (
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-solid font-display text-xs font-semibold text-white">
+            {company.name.slice(0, 1).toUpperCase()}
+        </span>
+    );
+
+const WorkspaceSwitcher = ({
+    company,
+    memberships = [],
+    onSwitch,
+    collapsed,
+}: {
+    company: ShellCompany;
+    memberships?: ShellMembership[];
+    onSwitch?: (companyId: string) => Promise<void>;
+    collapsed: boolean;
+}) => {
+    const othersUnread = memberships.some((m) => !m.current && m.unread > 0);
+    const base = cx(
+        "group relative mb-3 flex w-full items-center gap-2.5 rounded-lg py-1.5 text-left outline-focus-ring transition focus-visible:outline-2",
+        collapsed ? "justify-center px-0" : "px-2",
+    );
+    const label = (
+        <>
+            <WorkspaceMark company={company} />
+            {!collapsed && <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">{company.name}</span>}
+        </>
+    );
+
+    // One membership: no switcher (M01.03.S3).
+    if (memberships.length < 2 || !onSwitch) {
+        return (
+            <div className={base} aria-label={collapsed ? company.name : undefined}>
+                {label}
+                <RailTip label={company.name} show={collapsed} />
+            </div>
+        );
+    }
+
+    return (
+        <Dropdown.Root>
+            <AriaButton className={cx(base, "hover:bg-primary_hover pressed:bg-primary_hover")} aria-label={`${company.name}, switch workspace`}>
+                {label}
+                {!collapsed && <ChevronSelectorVertical className="size-4 text-fg-quaternary" />}
+                {othersUnread && (
+                    <span className="absolute top-1 left-6 size-2 rounded-full bg-brand-solid ring-2 ring-secondary" aria-label="Unread in another workspace" />
+                )}
+                <RailTip label={company.name} show={collapsed} />
+            </AriaButton>
+            <Dropdown.Popover placement={collapsed ? "right top" : "bottom start"} className="w-72">
+                <Dropdown.Menu
+                    onAction={(key) => {
+                        const id = String(key);
+                        if (id === "create") return;
+                        const target = memberships.find((m) => m.id === id);
+                        if (target && !target.current) void onSwitch(target.id);
+                    }}
+                    selectionMode="single"
+                    selectedKeys={memberships.filter((m) => m.current).map((m) => m.id)}
+                >
+                    <Dropdown.Section>
+                        <Dropdown.SectionHeader className="px-4 pt-2 pb-1 text-xs font-semibold text-quaternary">Your workspaces</Dropdown.SectionHeader>
+                        {memberships.map((m) => (
+                            <Dropdown.Item key={m.id} id={m.id} textValue={m.name} addon={m.unread > 0 && !m.current ? `${m.unread} new` : undefined}>
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="truncate text-sm font-semibold text-secondary">{m.name}</span>
+                                    <span className="truncate text-xs text-tertiary">{m.detail}</span>
+                                </span>
+                            </Dropdown.Item>
+                        ))}
+                    </Dropdown.Section>
+                    <Dropdown.Separator />
+                    <Dropdown.Item id="create" href="/welcome?new=1" label="Create a workspace" icon={Plus} />
+                </Dropdown.Menu>
+            </Dropdown.Popover>
+        </Dropdown.Root>
+    );
+};
+
 const Sidebar = ({
     user,
     company,
@@ -117,9 +208,13 @@ const Sidebar = ({
     onSignOut,
     hrefFor,
     isMobile = false,
+    memberships,
+    onSwitchWorkspace,
 }: {
     user: ShellUser;
     company: ShellCompany;
+    memberships?: ShellMembership[];
+    onSwitchWorkspace?: (companyId: string) => Promise<void>;
     projects: ShellProject[];
     currentPath: string;
     current: string;
@@ -140,25 +235,8 @@ const Sidebar = ({
             {collapsed ? <HourswiseMark className="h-[20px]" /> : <HourswiseLogo className="h-[22px]" />}
         </div>
 
-        {/* Workspace */}
-        <button
-            className={cx(
-                "group relative mb-3 flex items-center gap-2.5 rounded-lg py-1.5 text-left outline-focus-ring transition hover:bg-primary_hover focus-visible:outline-2",
-                collapsed ? "justify-center px-0" : "px-2",
-            )}
-            aria-label={collapsed ? company.name : undefined}
-        >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-solid font-display text-xs font-semibold text-white">
-                {company.name.slice(0, 1).toUpperCase()}
-            </span>
-            {!collapsed && (
-                <>
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">{company.name}</span>
-                    <ChevronSelectorVertical className="size-4 text-fg-quaternary" />
-                </>
-            )}
-            <RailTip label={company.name} show={collapsed} />
-        </button>
+        {/* Workspace, and the switcher when the person has more than one (M01.03.S3) */}
+        <WorkspaceSwitcher company={company} memberships={memberships} onSwitch={onSwitchWorkspace} collapsed={collapsed} />
 
         {/* Search */}
         <button
@@ -322,6 +400,8 @@ export const AppShell = ({
     unreadNotifications = 0,
     onMarkNotificationsRead,
     supportEmail = null,
+    memberships = [],
+    onSwitchWorkspace,
 }: AppShellProps) => {
     const pathname = usePathname();
     const current = activeUrl ?? "/" + (pathname.split("/")[1] ?? "");
@@ -335,7 +415,7 @@ export const AppShell = ({
         });
     }, []);
 
-    const shared = { user, company, projects, currentPath: pathname, current, onSignOut, hrefFor };
+    const shared = { user, company, projects, currentPath: pathname, current, onSignOut, hrefFor, memberships, onSwitchWorkspace };
 
     return (
         <ShellProvider

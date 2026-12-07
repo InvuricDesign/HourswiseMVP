@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch } from "@/server/domain/company";
+import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Membership } from "@/server/domain/company";
+import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
@@ -13,25 +14,67 @@ import type { Result } from "@/server/result";
  * adapters for these interfaces and changing one line each in src/server/container.ts.
  */
 
-export type OAuthProvider = "microsoft";
+export type OAuthProvider = "microsoft" | "google";
 
 export interface AuthGateway {
     currentUser(): Promise<AuthUser | null>;
-    signUp(input: { fullName: string; email: string; password: string; redirectTo: string }): Promise<Result<{ needsVerification: boolean }>>;
+    /** existingVerified: the email already had a verified account; nothing was created or sent. */
+    signUp(input: {
+        fullName: string;
+        email: string;
+        password: string;
+        redirectTo: string;
+    }): Promise<Result<{ needsVerification: boolean; existingVerified: boolean }>>;
     signIn(input: { email: string; password: string }): Promise<Result<null>>;
     resendVerification(email: string, redirectTo: string): Promise<Result<null>>;
     requestPasswordReset(email: string, redirectTo: string): Promise<Result<null>>;
     updatePassword(password: string): Promise<Result<null>>;
     exchangeEmailLinkCode(code: string): Promise<Result<null>>;
     signOut(): Promise<void>;
+    /** Ends every other session of the signed in user (after a password reset). */
+    signOutOthers(): Promise<void>;
     startOAuth(provider: OAuthProvider, redirectTo: string): Promise<Result<{ url: string }>>;
 }
 
+export type SetupDraft = { step: 1 | 2; details: Record<string, string>; settings?: unknown; savedAt: string };
+
 export interface CompanyRepository {
     listForCurrentUser(): Promise<CompanyRecord[]>;
-    findPossibleDuplicates(name: string, emailDomain: string | null): Promise<Result<DuplicateMatch[]>>;
+    memberships(): Promise<Membership[]>;
+    lastWorkspaceId(): Promise<string | null>;
+    rememberWorkspace(companyId: string): Promise<void>;
+    markWelcomed(companyId: string): Promise<void>;
+    findPossibleDuplicates(name: string, websiteDomain: string | null, emailDomain: string | null): Promise<Result<DuplicateMatch[]>>;
     create(input: CreateCompanyRecord): Promise<Result<{ id: string }>>;
     countMembers(companyId: string): Promise<number>;
+    loadSetupDraft(): Promise<SetupDraft | null>;
+    saveSetupDraft(draft: SetupDraft | null): Promise<void>;
+}
+
+/** Counters for abuse limits. Keys are already hashed by the caller. */
+export interface RateLimiter {
+    /** consume false only checks. */
+    hit(key: string, max: number, windowSeconds: number, consume?: boolean): Promise<{ allowed: boolean; retryAfter: number }>;
+    clear(key: string): Promise<void>;
+}
+
+export interface InvitationRepository {
+    preview(token: string): Promise<Invitation>;
+    /** An account created from an invite link needs no verification email: the link proves the address. */
+    confirmInvitedEmail(token: string): Promise<boolean>;
+    accept(token: string): Promise<InvitationOutcome>;
+    respond(token: string, action: "decline" | "ask_again"): Promise<{ ok: boolean; reason?: string }>;
+}
+
+export interface JoinRequestRepository {
+    request(companyId: string): Promise<Result<{ id: string; already: boolean }>>;
+    cancel(id: string): Promise<boolean>;
+    mine(): Promise<JoinRequest[]>;
+}
+
+/** Reads a public website as plain text (M01.08.S2). Refuses private and local addresses. */
+export interface WebsiteReader {
+    read(url: string): Promise<Result<{ url: string; title: string | null; text: string; logoUrl: string | null }>>;
 }
 
 export interface ProjectRepository {
@@ -178,8 +221,6 @@ export interface NotificationRepository {
     /** Creates in app notifications; recipients outside the workspace are skipped. */
     create(companyId: string, items: NotificationInput[]): Promise<NotificationRecord[]>;
     recipientEmails(companyId: string, userIds: string[]): Promise<{ userId: string; email: string; fullName: string | null }[]>;
-    queueEmail(companyId: string | null, email: EmailToQueue): Promise<Result<QueuedEmail>>;
-    markEmail(id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null): Promise<void>;
     inbox(companyId: string, limit: number): Promise<NotificationRecord[]>;
     unreadCount(companyId: string): Promise<number>;
     markRead(companyId: string, ids: string[] | "all"): Promise<void>;
@@ -211,7 +252,36 @@ export interface ChangeHistoryRepository {
 }
 
 /** Privileged access used only by scheduled jobs (never by a person's request). */
+export type EmailStatus = "sent" | "logged" | "bounced" | "failed";
+
+/**
+ * The outgoing email queue. Only the server writes to it (never a person's own database access),
+ * so nobody can make Hourswise send an email they wrote. "durable" queues keep delivery status and
+ * group bursts; the fallback used without the service role key sends at once and keeps nothing.
+ */
+export interface EmailQueue {
+    readonly durable: boolean;
+    queue(companyId: string | null, email: EmailToQueue & { createdBy: string | null }): Promise<Result<QueuedEmail>>;
+    mark(id: string, status: EmailStatus, providerId: string | null, error: string | null): Promise<void>;
+    due(limit: number): Promise<QueuedEmail[]>;
+}
+
+/** A notification created by the system (a join request, an invite answer) that also wants an email. */
+export type SystemNotificationEmail = {
+    id: string;
+    companyId: string;
+    companyName: string;
+    userId: string;
+    email: string;
+    title: string;
+    body: string | null;
+    link: string | null;
+    type: string;
+};
+
+/** Privileged reads and clean ups used only by scheduled jobs. */
 export interface JobsRepository {
-    dueEmails(limit: number): Promise<QueuedEmail[]>;
-    markEmail(id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null): Promise<void>;
+    notificationsNeedingEmail(limit: number): Promise<SystemNotificationEmail[]>;
+    markNotificationEmailed(id: string): Promise<void>;
+    purgeUnverifiedAccounts(): Promise<number>;
 }
