@@ -1,36 +1,39 @@
-import { HomeFirstVisit } from "@/components/hourswise/home/home-first-visit";
+import { HomeScreen } from "@/components/hourswise/home/home-screen";
 import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { aiOffMessage } from "@/lib/ai-messages";
 import { ROLE_LABELS } from "@/server/domain/invitation";
 import { requireWorkspace } from "@/server/session";
 
-export default async function HomePage() {
-    const { user, company, membership, canCreateProjects, services } = await requireWorkspace();
-    const [projects, members, ai] = await Promise.all([
-        services.projects.list(company.id),
-        services.workspaces.countMembers(company.id),
+/** Home (Spec A, M04): what needs me today, laid out by role. */
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ checklist?: string }> }) {
+    const { user, company, membership, canCreateProjects, isPm, services } = await requireWorkspace();
+    const { checklist } = await searchParams;
+    // The Help menu's "Show getting started checklist" brings a hidden checklist back.
+    const [shown, ai] = await Promise.all([
+        services.home.view(company, { isPm, canCreate: canCreateProjects, showChecklist: checklist === "show" }),
         services.projects.aiStatus(company.id),
     ]);
 
     // M01.07: invited people see a one time welcome card naming the workspace and their role.
     const banner =
         membership && !membership.welcomed ? (
-            <WelcomeCard
-                workspaceName={company.name}
-                role={ROLE_LABELS[company.role] ?? "Team Member"}
-                projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-            />
+            <WelcomeCard workspaceName={company.name} role={ROLE_LABELS[company.role] ?? "Team Member"} projects={shown.projects} />
         ) : null;
 
-    // The full Home (M04) arrives with the next modules. Until then every workspace sees the first visit view.
     return (
-        <HomeFirstVisit
+        <HomeScreen
             firstName={user.fullName?.split(" ")[0] ?? null}
+            role={shown.role}
+            greeting={shown.greeting}
+            attention={shown.attention}
+            attentionShown={shown.attentionShown}
+            checklist={shown.checklist}
+            portfolio={shown.portfolio}
+            start={{ canCreate: canCreateProjects, projects: shown.projects, clients: shown.clients, chips: shown.chips, summaries: shown.summaries }}
             aiAvailable={ai.available}
             aiOffNote={ai.available ? undefined : aiOffMessage(ai.reason, company.role === "admin")}
-            canCreateProjects={canCreateProjects}
+            canCreate={canCreateProjects}
             banner={banner}
-            progress={{ workspaceName: company.name, hasProject: projects.length > 0, hasTeammates: members > 1, hasIntegration: false }}
         />
     );
 }

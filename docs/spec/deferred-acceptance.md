@@ -71,6 +71,9 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 
 ### M05.07 Project assistant
 
+Home's start box (M04.01) already answers from what Hourswise knows (status, dates, PM, next milestone, setup left) and says when no blockers are recorded; the assistant's full answers replace those cards.
+
+
 - [ ] M04.01.S1: Given "what's blocked on Flick Connect", when submitted, then a short answer lists blockers with links, using only data the person can see. (Also needs M10.)
 - [ ] M04.01.S1 test 2: a question about a project you are not on answers "I can't see a project called that." (The frame already refuses unknown projects for actions.)
 
@@ -84,6 +87,8 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 - [ ] M03.07.S1 test 1: remove a Team Member with open tasks, reassign to another member: tasks move, history shows the change.
 - [ ] M04.03.S1: Unassigned tasks or actions appear as attention item type 7.
 - [ ] M04.04.S1: My work lists tasks assigned to the person (owners are free text until M07.06).
+- [ ] M04.03 Internal Leadership version: missed milestones (milestones have no done status until tasks have owners and statuses).
+- [ ] M04.04 PM version: My work's fourth group, Requests I'm chasing (needs client actions, Spec D).
 - [ ] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs).
 
 ## Waiting on Spec C
@@ -92,6 +97,7 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 
 - [ ] M02.03.S1: Given new check-in defaults, when a PM creates a project, then its check-ins start with those settings.
 - [ ] M04.02.S1: checklist item "Turn on daily check-ins" ticks itself.
+- [ ] M04.02 acceptance: Given all items done, when Home loads, then "You're all set" shows once and the card is gone afterwards (built and unit tested; can't complete for real until the check-ins item can tick).
 - [ ] M04.03.S1: check-ins missed today (type 5) and stale tasks (type 6) appear, ordered and grouped per project.
 - [ ] M04.03.S1 Team Member version: check-in due today.
 - [ ] M04.04.S1: Given a task set to Done inline, when saved, then the project's progress updates and the PM's feed shows it.

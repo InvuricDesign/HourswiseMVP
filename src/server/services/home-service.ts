@@ -1,0 +1,260 @@
+import { currentZoneName } from "@/lib/time-zones";
+import type { CompanyRecord } from "@/server/domain/company";
+import {
+    ATTENTION_SHOWN,
+    type AttentionItem,
+    type ChecklistItem,
+    DISMISSIBLE,
+    type Health,
+    type HomeProject,
+    arrangeAttention,
+    checklistFor,
+    greetingLine,
+    healthOf,
+    sortWorstFirst,
+    startChips,
+    startOfNextDay,
+} from "@/server/domain/home";
+import { LIMIT_LABELS, type LimitKey } from "@/server/domain/limits";
+import { Project } from "@/server/domain/project";
+import type { ClientRepository, HomeRepository, PeopleRepository } from "@/server/ports";
+import { type Result, fail, ok } from "@/server/result";
+import type { LimitsService } from "./limits-service";
+
+export type HomeRole = "admin" | "pm" | "member" | "leadership";
+
+export type PortfolioCard = {
+    id: string;
+    name: string;
+    clientName: string | null;
+    health: Health;
+    pmNames: string[];
+    nextMilestone: { title: string; date: string } | null;
+    redItems: number;
+    updatedAt: string;
+    mine: boolean;
+    status: string;
+};
+
+export type HomeView = {
+    role: HomeRole;
+    greeting: string;
+    attention: AttentionItem[];
+    attentionShown: number;
+    checklist: { items: ChecklistItem[]; justCompleted: boolean } | null;
+    portfolio: PortfolioCard[];
+    chips: { label: string; text: string }[];
+    projects: { id: string; name: string }[];
+    clients: { id: string; name: string }[];
+    summaries: Record<string, ProjectSummary>;
+};
+
+/** What the start box can say about a project without the Project Assistant (Spec B, M05.07). */
+export type ProjectSummary = {
+    status: string;
+    dates: string | null;
+    nextMilestone: { title: string; date: string } | null;
+    setupLeft: number;
+    teamSize: number;
+    pmNames: string[];
+};
+
+const PLAN_NEAR = 0.8;
+
+/** A Project entity from the Home read, so setup items follow the same rules as the project overview. */
+const asEntity = (p: HomeProject) =>
+    new Project(
+        {
+            id: p.id,
+            companyId: "",
+            name: p.name,
+            kind: p.kind,
+            status: p.status as never,
+            description: null,
+            clientName: p.clientName,
+            startDate: p.startDate,
+            endDate: p.endDate,
+            timezone: null,
+            scopeSummary: p.hasScope ? "set" : null,
+            deliverables: [],
+            budget: null,
+            source: "manual",
+            createdAt: p.updatedAt,
+            updatedAt: p.updatedAt,
+        },
+        { contactCount: p.contactCount, documentCount: p.documentCount, memberCount: p.memberCount, hasPlan: p.status !== "setup" && p.status !== "planning" },
+    );
+
+/**
+ * Home (Spec A, M04): what needs this person today. Items whose data arrives with later modules
+ * (escalations, blockers, check-ins, tasks) join the same list when those modules ship; the order and
+ * snooze rules are already in place.
+ */
+export class HomeService {
+    constructor(
+        private readonly home: HomeRepository,
+        private readonly people: PeopleRepository,
+        private readonly clients: ClientRepository,
+        private readonly limits: LimitsService,
+    ) {}
+
+    async view(company: CompanyRecord, opts: { isPm: boolean; canCreate: boolean; showChecklist?: boolean; now?: Date }): Promise<HomeView> {
+        const now = opts.now ?? new Date();
+        const role: HomeRole = company.role === "member" ? (opts.isPm ? "pm" : "member") : company.role;
+        const isAdmin = role === "admin";
+        const [projects, snoozes, facts, directory, usage, clients] = await Promise.all([
+            this.home.projects(company.id),
+            this.home.snoozes(company.id),
+            role === "admin" || role === "pm" ? this.home.checklist(company.id) : Promise.resolve(null),
+            isAdmin ? this.people.directory(company.id) : Promise.resolve(null),
+            isAdmin ? this.limits.summary(company.id) : Promise.resolve(null),
+            this.clients.list(company.id),
+        ]);
+
+        const items: AttentionItem[] = [];
+        // Type 8: outstanding setup items, on projects this person leads.
+        for (const p of projects.filter((x) => x.myRole === "pm" && x.status !== "closed")) {
+            const left = asEntity(p)
+                .outstandingSetupItems()
+                .filter((i) => !i.optional);
+            if (left.length === 0) continue;
+            items.push({
+                key: `setup:${p.id}`,
+                type: "setup",
+                title: left.length === 1 ? left[0].title : `${left.length} setup items left`,
+                detail: left.length === 1 ? left[0].description : left.map((i) => i.title).join(", "),
+                projectId: p.id,
+                projectName: p.name,
+                since: p.updatedAt,
+                action: { label: "Complete", href: `/projects/${p.id}` },
+                level: left.length,
+            });
+        }
+        // Type 9: join requests, Admins only.
+        for (const r of directory?.requests.filter((x) => x.status === "pending") ?? []) {
+            items.push({
+                key: `join:${r.id}`,
+                type: "join_request",
+                title: `${r.name ?? r.email} asked to join`,
+                detail: r.name ? r.email : null,
+                projectId: null,
+                projectName: null,
+                since: r.createdAt,
+                action: { label: "Review", href: "/people" },
+                level: 1,
+            });
+        }
+        // Type 10: plan limit near or reached, Admins only.
+        for (const u of usage?.items ?? []) {
+            if (u.limit === null || u.limit <= 0 || u.key === "file_size_mb" || u.used < u.limit * PLAN_NEAR) continue;
+            const labels = LIMIT_LABELS[u.key as LimitKey];
+            const reached = u.used >= u.limit;
+            items.push({
+                key: `limit:${u.key}`,
+                type: "plan_limit",
+                title: reached
+                    ? `Your ${usage!.planName} plan's ${labels?.many ?? u.key} limit is reached`
+                    : `Close to your ${usage!.planName} plan's ${labels?.many ?? u.key} limit`,
+                detail: `${Number(u.used.toFixed(2))} of ${u.limit} used.`,
+                projectId: null,
+                projectName: null,
+                since: now.toISOString(),
+                action: { label: "View usage", href: "/settings?tab=plan" },
+                level: reached ? 2 : 1,
+            });
+        }
+        const attention = arrangeAttention(items, snoozes, now);
+
+        // Getting started (M04.02): per person; hidden, done and seen, or shown again from the Help menu.
+        let checklist: HomeView["checklist"] = null;
+        if (facts) {
+            const firstPm = projects.find((p) => p.myRole === "pm" || isAdmin);
+            const list = checklistFor(role, { ...facts, checkInsOn: false }, firstPm?.id ?? null);
+            if (list) {
+                const allDone = list.every((i) => i.done);
+                if (opts.showChecklist) {
+                    if (facts.hidden) await this.home.setState(company.id, { checklistHidden: false });
+                    checklist = { items: list, justCompleted: false };
+                } else if (allDone && !facts.doneSeen) {
+                    // "You're all set" shows once, then the card is gone.
+                    await this.home.setState(company.id, { checklistDoneSeen: true });
+                    checklist = { items: list, justCompleted: true };
+                } else if (!facts.hidden && !allDone) {
+                    checklist = { items: list, justCompleted: false };
+                }
+            }
+        }
+
+        const portfolio = sortWorstFirst(
+            projects
+                .filter((p) => p.status !== "closed")
+                .map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    clientName: p.clientName,
+                    health: healthOf(p),
+                    pmNames: p.pmNames,
+                    nextMilestone: p.nextMilestone,
+                    redItems: 0,
+                    updatedAt: p.updatedAt,
+                    mine: p.myRole === "pm" || p.myRole === "member",
+                    status: p.status,
+                })),
+        );
+
+        const summaries = Object.fromEntries(
+            projects.map((p) => [
+                p.id,
+                {
+                    status: p.status,
+                    dates: p.startDate || p.endDate ? `${p.startDate ?? "?"} to ${p.endDate ?? "?"}` : null,
+                    nextMilestone: p.nextMilestone,
+                    setupLeft: asEntity(p)
+                        .outstandingSetupItems()
+                        .filter((i) => !i.optional).length,
+                    teamSize: p.memberCount,
+                    pmNames: p.pmNames,
+                },
+            ]),
+        );
+
+        return {
+            role,
+            greeting: greetingLine(attention),
+            attention,
+            attentionShown: ATTENTION_SHOWN,
+            checklist,
+            portfolio,
+            chips: startChips({
+                canCreate: opts.canCreate,
+                canInvite: isAdmin || role === "pm",
+                projects: projects
+                    .filter((p) => p.status !== "closed")
+                    .map((p) => ({ id: p.id, name: p.name, hasBaseline: p.hasBaseline, isPm: p.myRole === "pm" })),
+            }),
+            projects: projects.map((p) => ({ id: p.id, name: p.name })),
+            clients: clients.filter((c) => !c.archivedAt).map((c) => ({ id: c.id, name: c.name })),
+            summaries,
+        };
+    }
+
+    /** Snooze until tomorrow starts in the person's time zone, or dismiss a suggestion (M04.03). */
+    async snooze(company: CompanyRecord, key: string, level: number, dismiss: boolean, now = new Date()): Promise<Result<{ until: string | null }>> {
+        if (!/^[a-z_]+:[A-Za-z0-9_-]{1,80}$/.test(key)) return fail("invalid", "We couldn't find that item. Refresh and try again.");
+        const type = key.split(":")[0];
+        if (dismiss && !DISMISSIBLE.has(type as never)) return fail("not_dismissible", "This item can be snoozed until tomorrow, not dismissed.");
+        const zone = currentZoneName((await this.home.myTimezone()) ?? company.timezone ?? "UTC");
+        const until = dismiss ? null : startOfNextDay(zone, now);
+        const saved = await this.home.snooze(company.id, key, until, dismiss, Math.max(1, Math.floor(level) || 1));
+        return saved.ok ? ok({ until: until?.toISOString() ?? null }) : saved;
+    }
+
+    hideChecklist(companyId: string) {
+        return this.home.setState(companyId, { checklistHidden: true });
+    }
+
+    /** Admins open Settings: Review workspace settings ticks itself. */
+    settingsReviewed(companyId: string) {
+        return this.home.setState(companyId, { settingsReviewed: true });
+    }
+}
