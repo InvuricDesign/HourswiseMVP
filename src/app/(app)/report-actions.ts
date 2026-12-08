@@ -30,14 +30,14 @@ export async function createReportAction(projectId: string, input: unknown): Pro
 }
 
 export async function editReportTextAction(id: string, key: string, text: string | null): Promise<Done> {
-    const k = z.enum([...SECTION_KEYS, "summary", "intro"]).safeParse(key);
+    const k = z.enum([...SECTION_KEYS, "insights", "summary", "intro"]).safeParse(key);
     if (!uuid.safeParse(id).success || !k.success || (text !== null && typeof text !== "string")) return bad;
     const { user, company, services } = await requireWorkspace();
     return answer(await services.reports.editText({ user, company }, id, k.data, text?.slice(0, 4000) ?? null), "Saved.");
 }
 
 export async function keepAiTextAction(id: string, key: string): Promise<Done> {
-    const k = z.enum([...SECTION_KEYS, "summary"]).safeParse(key);
+    const k = z.enum([...SECTION_KEYS, "insights", "summary"]).safeParse(key);
     if (!uuid.safeParse(id).success || !k.success) return bad;
     const { user, company, services } = await requireWorkspace();
     return answer(await services.reports.keepAi({ user, company }, id, k.data), "Kept as reviewed.");
@@ -124,4 +124,17 @@ export async function copyTemplateAction(projectId: string, templateId: string, 
     const { user, company, services } = await requireWorkspace();
     const r = await services.reports.copyForProject({ user, company }, templateId, projectId, parsed.data);
     return answer(r, "Saved as this project's template.", r.ok ? r.data.id : undefined);
+}
+
+/** Add to report (M15.05): the PM puts one insight into a chosen draft report; it is never added on its own. */
+export async function addInsightToReportAction(reportId: string, key: string): Promise<Done> {
+    const k = z.enum(["recurring_delays", "estimate_accuracy", "scope_growth", "client_responsiveness", "update_health"]).safeParse(key);
+    if (!uuid.safeParse(reportId).success || !k.success) return bad;
+    const { user, company, services } = await requireWorkspace();
+    const report = await services.reports.view({ user, company }, reportId);
+    if (!report) return { ok: false, message: "We couldn't find that report." };
+    const lines = await services.patterns.forReport({ user, company }, report.report.projectId, k.data, report.report.audience);
+    if (!lines.ok) return { ok: false, message: lines.error.message };
+    const r = await services.reports.addInsight({ user, company }, reportId, { key: k.data, title: lines.data.insight.title, lines: lines.data.lines });
+    return answer(r, `Added to ${report.report.title}.`);
 }

@@ -9,9 +9,11 @@ import { FormAlert } from "@/components/hourswise/forms";
 import { Pill, Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostReportCard, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { InsightsPanel } from "@/components/hourswise/reports/insights-panel";
 import { longDay } from "@/components/hourswise/reports/report-body";
 import { type ReportTemplate, type TemplateSection, sectionTitle } from "@/server/domain/reports";
 import type { ReportRecord } from "@/server/ports";
+import type { ProjectInsights } from "@/server/services/pattern-service";
 
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
@@ -33,12 +35,17 @@ export const ReportsScreen = ({
     archived,
     data,
     preview = false,
+    tab = "reports",
+    insights = null,
 }: {
     projectId: string;
     projectName: string;
     archived: boolean;
     data: ReportsData;
     preview?: boolean;
+    tab?: "reports" | "insights";
+    /** M15.05, for PMs, Admins and Leadership; null hides the Insights tab. */
+    insights?: ProjectInsights | null;
 }) => {
     const [creating, setCreating] = useState(false);
     const can = data.canManage && !archived;
@@ -60,11 +67,41 @@ export const ReportsScreen = ({
                 }
             />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
-                <div className="hw-rise">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Reports</h1>
-                    <p className="text-md text-tertiary">Built from live project data, checked by you, then shared.</p>
+                <div className="flex hw-rise flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Reports</h1>
+                        <p className="text-md text-tertiary">Built from live project data, checked by you, then shared.</p>
+                    </div>
+                    {insights && (
+                        <nav className="flex gap-1 rounded-lg bg-secondary p-1 ring-1 ring-secondary ring-inset" aria-label="Reports tabs">
+                            {(["reports", "insights"] as const).map((t) => (
+                                <a
+                                    key={t}
+                                    href={
+                                        preview
+                                            ? `/dev/shell?section=${t === "reports" ? "project-reports" : "project-insights"}`
+                                            : `/projects/${projectId}/reports?tab=${t}`
+                                    }
+                                    aria-current={t === tab ? "page" : undefined}
+                                    className={
+                                        t === tab
+                                            ? "rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-secondary"
+                                            : "rounded-md px-3 py-1.5 text-sm font-semibold text-quaternary transition hover:text-secondary"
+                                    }
+                                >
+                                    {t === "reports" ? "Reports" : "Insights"}
+                                </a>
+                            ))}
+                        </nav>
+                    )}
                 </div>
-                {data.reports.length === 0 ? (
+                {tab === "insights" && insights ? (
+                    <InsightsPanel
+                        result={insights}
+                        preview={preview}
+                        drafts={can ? data.reports.filter((r) => r.status === "draft").map((r) => ({ id: r.id, title: r.title, audience: r.audience })) : []}
+                    />
+                ) : data.reports.length === 0 ? (
                     <PreviewEmptyState
                         icon={FileHeart02}
                         title="No reports yet"

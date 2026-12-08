@@ -216,9 +216,9 @@ Built in Spec D Part 3 (8 Dec 2026). Still open:
 
 ### M15 Reporting and intelligence
 
-Part 1 (reports) built 8 Dec 2026. Still open:
+Reports and insights built 8 Dec 2026. Still open:
 
-- [ ] M15.05 Insights: part 2.
+- [ ] M15.05: insight wording checked in the live AI check (plan step 4), and insights reviewed on a real project with 4 weeks of history.
 - [ ] M15.04: PDF emails to external contacts and report emails go once the Supabase service role key and Resend key are set; check a real one.
 - [ ] M15.02: the workspace logo in reports (the setting is stored; the PDF and screens show the workspace name).
 - [ ] M15.01: report narrative checked on the mock SOWs in the live AI check (plan step 4).

@@ -59,6 +59,7 @@ import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
+import { PatternService } from "@/server/services/pattern-service";
 import { PeopleService } from "@/server/services/people-service";
 import { PlanService } from "@/server/services/plan-service";
 import { PortalService } from "@/server/services/portal-service";
@@ -227,7 +228,21 @@ export const services = cache(async () => {
             return r.ok ? { ok: true as const, data: { id: r.data.id, number: r.data.number } } : r;
         },
     });
-    const reports = new ReportService(new SupabaseReportRepository(db), ai, notifications, emailSender(), history, {
+    const reportRepo = new SupabaseReportRepository(db);
+    const patterns = new PatternService(reportRepo, ai, {
+        canManage: (id) => planRepo.canApprove(id),
+        staleItems: async (ctx, projectId) => {
+            const [project, plan, activity] = await Promise.all([
+                projectRepo.findById(projectId),
+                planRepo.load(projectId),
+                checkIns.activity([projectId]).catch(() => new Map()),
+            ]);
+            return project
+                ? staleFor(inPlan(plan).items, activity, project.healthSettings, ctx.company.settings, todayIn(ctx.company.timezone ?? null)).length
+                : 0;
+        },
+    });
+    const reports = new ReportService(reportRepo, ai, notifications, emailSender(), history, {
         project: async (id) => {
             const p = await projectRepo.findById(id);
             return p ? { id: p.id, name: p.name, archivedAt: p.archivedAt } : null;
@@ -303,6 +318,7 @@ export const services = cache(async () => {
         portal: new PortalService(portalRepo, storage),
         quality,
         reports,
+        patterns,
         portalQuality: new PortalQualityService(new SupabasePortalQualityRepository(db), storage),
         governance,
         digests: new DigestSubscriptions(

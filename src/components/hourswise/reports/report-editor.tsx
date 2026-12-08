@@ -101,7 +101,8 @@ export const ReportEditor = ({ projectId, view, preview = false }: { projectId: 
                     {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
                     {r.status === "shared" && (
                         <FormAlert tone="info">
-                            Shared {asOf(r.sharedAt!)} with {r.recipients.map((x) => x.name).join(", ")}. It is frozen: make a new version to change it.
+                            <span suppressHydrationWarning>Shared {asOf(r.sharedAt!)}</span> with {r.recipients.map((x) => x.name).join(", ")}. It is frozen:
+                            make a new version to change it.
                         </FormAlert>
                     )}
                     {editable ? (
@@ -123,7 +124,9 @@ export const ReportEditor = ({ projectId, view, preview = false }: { projectId: 
                                 >
                                     Refresh data
                                 </Button>
-                                <span className="text-xs text-quaternary">Generated {asOf(r.generatedAt)}</span>
+                                <span className="text-xs text-quaternary" suppressHydrationWarning>
+                                    Generated {asOf(r.generatedAt)}
+                                </span>
                             </div>
                             <TextBlock
                                 label="Summary"
@@ -169,7 +172,7 @@ export const ReportEditor = ({ projectId, view, preview = false }: { projectId: 
                         <section className="flex hw-rise flex-col gap-3 rounded-xl border border-secondary bg-primary p-5" aria-label="Verify">
                             <h2 className="font-display text-md font-semibold text-primary">Verify</h2>
                             {r.verifiedAt ? (
-                                <p className="flex items-center gap-1.5 text-sm font-semibold text-success-primary">
+                                <p className="flex items-center gap-1.5 text-sm font-semibold text-success-primary" suppressHydrationWarning>
                                     <CheckCircle className="size-4" /> Verified {asOf(r.verifiedAt)}
                                 </p>
                             ) : view.problems.length === 0 ? (
@@ -304,7 +307,9 @@ const EditableSection = ({ s, busy, onSave, onKeep }: { s: ReportSection; busy: 
         <TextBlock label="Paragraph" value={s.narrative} ai={s.narrativeAi} busy={busy} onSave={onSave} onKeep={onKeep} />
         {s.chart && <ProgressBars planned={s.chart.planned} actual={s.chart.actual} />}
         <SectionLines lines={s.lines} />
-        <span className="text-xs text-quaternary">From project data, as of {asOf(s.asOf)}</span>
+        <span className="text-xs text-quaternary" suppressHydrationWarning>
+            From project data, as of {asOf(s.asOf)}
+        </span>
     </section>
 );
 

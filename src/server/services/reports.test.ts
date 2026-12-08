@@ -313,6 +313,14 @@ class MemoryReports implements Partial<ReportRepository> {
     const unverified = await service.share(ctx, internalReport.ok ? internalReport.data.id : "", { memberIds: ["u-arjun"], clientIds: [], externalIds: [] });
     assert(unverified.ok, "an internal report can be shared unverified");
 
+    const draftId = repo.rows[1].id;
+    await service.addInsight(ctx, draftId, { key: "scope_growth", title: "Scope growth", lines: [{ text: "Scope growth: 2 changes applied." }] });
+    await service.addInsight(ctx, draftId, { key: "scope_growth", title: "Scope growth", lines: [{ text: "Scope growth: 3 changes applied." }] });
+    let ins = repo.rows[1].sections.find((x) => x.key === "insights");
+    assert(ins?.lines.length === 1 && ins.lines[0].text.includes("3 changes"), "M15.05: Add to report puts the insight in; adding it again updates it");
+    await service.refresh(ctx, draftId);
+    ins = repo.rows[1].sections.find((x) => x.key === "insights");
+    assert(!!ins, "Refresh keeps the insights the PM added");
     aiOut = { sections: [] };
     repo.template = { ...repo.template, id: "tpl3" };
     const third = await service.create(ctx, "p1", { templateId: "tpl3", ...period });

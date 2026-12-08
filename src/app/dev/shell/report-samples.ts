@@ -1,9 +1,14 @@
+import { type PatternFacts, patterns } from "@/server/domain/patterns";
+import { WorkCalendar } from "@/server/domain/plan";
 import { type ReportFacts, type ReportTemplate, buildSections, normaliseSections, openProblems, shareBlock, verifyProblems } from "@/server/domain/reports";
 import type { PortalReport, ReportRecord } from "@/server/ports";
+import type { ProjectInsights } from "@/server/services/pattern-service";
 import type { ReportView } from "@/server/services/report-service";
 
 /** Sample data for Reports (Spec D M15) in the design gallery. Nothing is sent. */
-const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
+// A fixed base (midnight UTC today) so the server and the browser render the same sample times.
+const BASE = Math.floor(Date.now() / 86400000) * 86400000;
+const ago = (days: number) => new Date(BASE - days * 86400000).toISOString();
 const today = new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => ago(n).slice(0, 10);
 const period = { start: daysAgo(6), end: today };
@@ -231,4 +236,81 @@ export const portalReportsSample = (): PortalReport[] => [
         summary: "A good week: the website is done and design is signed off.",
         sections: client,
     },
+];
+
+/* ------------------------------ Insights (M15.05) ------------------------------ */
+
+const insightFacts = (): PatternFacts => {
+    const items: PatternFacts["items"] = [
+        { id: "ph-d", parentId: null, type: "phase", title: "Design", status: "done" },
+        { id: "ph-b", parentId: null, type: "phase", title: "Build", status: "in_progress" },
+    ];
+    const baseline: PatternFacts["baseline"] = {};
+    const doneOn: Record<string, string> = {};
+    const startedOn: Record<string, string> = {};
+    const names = [
+        "Home page layout",
+        "Pricing page",
+        "Checkout flow",
+        "Account screens",
+        "Onboarding",
+        "Icons",
+        "Email templates",
+        "Empty states",
+        "Error pages",
+        "Style guide",
+    ];
+    names.forEach((title, i) => {
+        items.push({ id: `d${i}`, parentId: "ph-d", type: "task", title, status: "done" });
+        baseline[`d${i}`] = { startDate: daysAgo(40), endDate: daysAgo(36) };
+        startedOn[`d${i}`] = daysAgo(40);
+        doneOn[`d${i}`] = i < 6 ? daysAgo(30 - i) : daysAgo(36);
+    });
+    for (let i = 0; i < 14; i++) {
+        items.push({ id: `b${i}`, parentId: "ph-b", type: "task", title: `Build step ${i + 1}`, status: "done" });
+        baseline[`b${i}`] = { startDate: daysAgo(30), endDate: daysAgo(26) };
+        startedOn[`b${i}`] = daysAgo(30);
+        doneOn[`b${i}`] = daysAgo(i < 2 ? 22 : 26);
+    }
+    items.push(
+        { id: "w1", parentId: "ph-b", type: "task", title: "Payments", status: "in_progress" },
+        { id: "w2", parentId: "ph-b", type: "task", title: "Search", status: "in_progress" },
+    );
+    return {
+        today,
+        baselineAt: ago(45),
+        baseline,
+        items,
+        startedOn,
+        doneOn,
+        changes: [
+            { id: "cr2", number: 2, title: "Add Apple Pay", appliedAt: ago(20), endDays: 5, added: 3 },
+            { id: "cr3", number: 3, title: "Careers page", appliedAt: ago(10), endDays: 2, added: 1 },
+        ],
+        clientAnswers: [
+            { title: "Send brand assets", askedOn: daysAgo(30), doneOn: daysAgo(22) },
+            { title: "Approve the design", askedOn: daysAgo(20), doneOn: daysAgo(17) },
+            { title: "Answer 3 scope questions", askedOn: daysAgo(15), doneOn: daysAgo(8) },
+        ],
+        staleItems: 1,
+        checkIns: { total: 48, missed: 11 },
+    };
+};
+
+export const insightsSample = (early = false): ProjectInsights => {
+    if (early)
+        return {
+            ready: false,
+            missing: ["2 weeks since the baseline; insights need 4.", "8 completed tasks; insights need 20."],
+            weeks: 2,
+            completed: 8,
+            worded: false,
+        };
+    const r = patterns(insightFacts(), new WorkCalendar(), "p-flick");
+    return { ...r, worded: false };
+};
+
+export const insightsAcrossSample = () => [
+    { project: { id: "p-flick", name: "Flick Connect" }, result: insightsSample() },
+    { project: { id: "p-orbit", name: "Orbit rebrand" }, result: insightsSample(true) },
 ];
