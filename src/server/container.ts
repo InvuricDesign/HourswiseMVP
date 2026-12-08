@@ -17,6 +17,8 @@ import { SupabaseLimitsRepository } from "@/server/adapters/supabase/limits-repo
 import { SupabaseNotificationRepository } from "@/server/adapters/supabase/notification-repository";
 import { SupabaseClientRepository, SupabasePeopleRepository } from "@/server/adapters/supabase/people-repository";
 import { SupabasePlanRepository } from "@/server/adapters/supabase/plan-repository";
+import { SupabaseDocumentRepository } from "@/server/adapters/supabase/document-repository";
+import { SupabaseReadingRepository } from "@/server/adapters/supabase/reading-repository";
 import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-repository";
 import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
 import { SupabaseLogoStorage, SupabaseWorkspaceExportStore } from "@/server/adapters/supabase/workspace-files";
@@ -36,6 +38,8 @@ import { NotificationService } from "@/server/services/notification-service";
 import { PeopleService } from "@/server/services/people-service";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
+import { DocumentService } from "@/server/services/document-service";
+import { ReadingService } from "@/server/services/reading-service";
 import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
 import { WorkspaceService } from "@/server/services/workspace-service";
 
@@ -56,6 +60,7 @@ export const services = cache(async () => {
     const storage = new SupabaseDocumentStorage(db);
     const reader = new DocumentReader(storage);
     const projectRepo = new SupabaseProjectRepository(db);
+    const planRepo = new SupabasePlanRepository(db);
 
     // Shared services (Product Definition 11): one limits service, one AI service, one notification service.
     const limits = new LimitsService(new SupabaseLimitsRepository(db));
@@ -66,6 +71,7 @@ export const services = cache(async () => {
     const peopleRepo = new SupabasePeopleRepository(db);
     const people = new PeopleService(peopleRepo, clientRepo, limits, notifications, history, serverEnv.siteUrl);
     const clients = new ClientService(clientRepo, history);
+    const readings = new ReadingService(new SupabaseReadingRepository(db), reader, ai);
 
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
@@ -84,8 +90,9 @@ export const services = cache(async () => {
         people,
         clients,
         home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai),
-        projects: new ProjectService(projectRepo, storage, ai, reader, history, limits, people, clients),
-        plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),
+        projects: new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients),
+        plans: new PlanService(planRepo, projectRepo, reader, ai, history),
+        documents: new DocumentService(new SupabaseDocumentRepository(db), projectRepo, planRepo, storage, reader, readings, ai, limits, history),
     };
 });
 

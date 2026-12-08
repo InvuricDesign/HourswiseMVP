@@ -126,3 +126,95 @@ export const setupSample = (step: SetupStep) => {
         preview: true,
     };
 };
+
+/* ------------------------------ Spec B part 2: Documents ------------------------------ */
+
+const v = (id: string, version: number, fileName: string, daysAgo: number, note: string | null = null) => ({
+    id,
+    version,
+    fileName,
+    mimeType: "application/pdf",
+    sizeBytes: 840_000,
+    storagePath: `x/${id}`,
+    note,
+    uploadedBy: "u1",
+    uploadedByName: "Ankit Dev Dumra",
+    createdAt: day(daysAgo),
+});
+
+export const documentsSample = (): import("@/components/hourswise/documents/documents-kit").DocumentsData => ({
+    projectId: P.flick,
+    projectName: "Flick Connect",
+    isPm: true,
+    canUpload: true,
+    canWork: true,
+    ai: { available: true },
+    documents: [
+        { id: "doc1", title: "Flick SOW.pdf", docType: "sow", visibility: "internal", fromClient: false, version: 2, versionId: "v2", fileName: "Flick SOW v2.pdf", sizeBytes: 840_000, uploadedByName: "Ankit Dev Dumra", updatedAt: day(1), readState: "outdated", readReason: null, mine: true },
+        { id: "doc2", title: "Flick PRD.docx", docType: "prd", visibility: "client", fromClient: false, version: 1, versionId: "v3", fileName: "Flick PRD.docx", sizeBytes: 220_000, uploadedByName: "Priya Shah", updatedAt: day(4), readState: "read", readReason: null, mine: false },
+        { id: "doc3", title: "Budget.xlsx", docType: "other", visibility: "internal", fromClient: false, version: 1, versionId: "v4", fileName: "Budget.xlsx", sizeBytes: 32_000, uploadedByName: "Ankit Dev Dumra", updatedAt: day(5), readState: "unreadable", readReason: "Spreadsheets can't be read by AI yet. Save it as PDF to use Read with AI.", mine: true },
+    ],
+    deleted: [{ id: "doc9", title: "Old kickoff notes.docx", deletedAt: day(3) }],
+    uploaders: "pms_and_members",
+    uploadersOverridden: false,
+    summary: {
+        parts: [
+            { part: "scope", value: { kind: "text", text: "- iOS and Android apps for field technicians\n- Admin web portal", source: "Flick SOW.pdf, page 2" }, checkedByPm: false, conflict: null },
+            { part: "deliverables", value: { kind: "list", items: [{ text: "Field app", source: "Flick SOW.pdf, page 3" }, { text: "Admin portal", source: "Flick SOW.pdf, page 3" }] }, checkedByPm: false, conflict: null },
+            { part: "milestones", value: { kind: "list", items: [{ text: "Design sign off: 2027-01-15", source: "Flick SOW.pdf, page 5" }] }, checkedByPm: false, conflict: null },
+            { part: "dates", value: { kind: "list", items: [{ text: "Start 2027-01-04", source: "Flick SOW.pdf, page 5" }, { text: "End 2027-04-30", source: "Flick SOW.pdf, page 5" }] }, checkedByPm: false, conflict: null },
+            {
+                part: "budget",
+                value: { kind: "list", items: [{ text: "EUR 50,000", source: "Checked by PM" }] },
+                checkedByPm: true,
+                conflict: { pm: { kind: "list", items: [{ text: "EUR 50,000", source: "Checked by PM" }] }, ai: { kind: "list", items: [{ text: "EUR 52,000", source: "Flick SOW.pdf, page 7" }] } },
+            },
+            { part: "people", value: { kind: "list", items: [{ text: "Charito Lind, Product owner, client", source: "Flick SOW.pdf, page 1" }] }, checkedByPm: false, conflict: null },
+            { part: "assumptions", value: { kind: "list", items: [{ text: "The client provides brand assets by week 2.", source: "Flick SOW.pdf, page 8" }] }, checkedByPm: true, conflict: null },
+            { part: "exclusions", value: null, checkedByPm: false, conflict: null },
+        ],
+        readDocuments: [
+            { documentId: "doc1", title: "Flick SOW.pdf", fileName: "Flick SOW v2.pdf", state: "outdated" },
+            { documentId: "doc2", title: "Flick PRD.docx", fileName: "Flick PRD.docx", state: "read" },
+        ],
+        outdated: [{ documentId: "doc1", title: "Flick SOW.pdf" }],
+        notProject: [],
+        unreadable: [],
+        unreadParts: [],
+        hasReading: true,
+    },
+    readChoices: [
+        { id: "doc1", title: "Flick SOW.pdf", docType: "sow", state: "outdated", preselected: true },
+        { id: "doc2", title: "Flick PRD.docx", docType: "prd", state: "read", preselected: true },
+        { id: "doc3", title: "Budget.xlsx", docType: "other", state: "unreadable", preselected: false },
+    ],
+    gaps: [
+        { id: "g1", type: "conflicting", text: "The SOW gives two fees: EUR 48,000 and EUR 52,000.", sources: ["Flick SOW.pdf, page 7", "Flick SOW.pdf, page 9"], importance: "important", status: "open", origin: "ai", question: null, askedAt: null, askedHow: null, clientAnswer: null, answer: null, resolvedField: null, requirementId: null, dismissReason: null, createdAt: day(2) },
+        { id: "g2", type: "missing", text: "Nobody is named to host the app.", sources: ["Flick SOW.pdf"], importance: "blocks_start", status: "suggested", origin: "ai", question: null, askedAt: null, askedHow: null, clientAnswer: null, answer: null, resolvedField: null, requirementId: null, dismissReason: null, createdAt: day(2) },
+        { id: "g3", type: "unclear", text: "Launch date says early May.", sources: ["Flick PRD.docx, section 2"], importance: "important", status: "resolved", origin: "ai", question: null, askedAt: day(1), askedHow: "copied", clientAnswer: null, answer: "14 May, agreed on a call", resolvedField: "end_date", requirementId: null, dismissReason: null, createdAt: day(3) },
+    ],
+    requirements: [
+        { id: "r1", number: 1, statement: "Technicians can work offline for a full shift.", source: "Flick SOW.pdf, section B.1", priority: "must", status: "open", suggested: false, origin: "ai", resolvedFromGap: null, taskIds: ["t1"], createdAt: day(2) },
+        { id: "r2", number: 2, statement: "Admins export jobs to CSV.", source: "Flick PRD.docx, section 4", priority: "should", status: "open", suggested: false, origin: "ai", resolvedFromGap: null, taskIds: [], createdAt: day(2) },
+        { id: "r3", number: 3, statement: "Push notifications for new jobs.", source: "Flick PRD.docx, section 5", priority: "could", status: "open", suggested: true, origin: "ai", resolvedFromGap: null, taskIds: [], createdAt: day(2) },
+    ],
+    planItems: [
+        { id: "t1", title: "Offline sync", type: "task" },
+        { id: "t2", title: "CSV export", type: "task" },
+    ],
+    preview: true,
+});
+
+export const documentPageSample = () => ({
+    projectId: P.flick,
+    projectName: "Flick Connect",
+    doc: { id: "doc1", title: "Flick SOW.pdf", docType: "sow" as const, visibility: "internal" as const, fromClient: false, mine: true },
+    versions: [v("v2", 2, "Flick SOW v2.pdf", 1, "Client feedback round 2"), v("v1", 1, "Flick SOW.pdf", 9)],
+    read: { state: "outdated" as const, reason: null },
+    canWork: true,
+    isPm: true,
+    canUpload: true,
+    ai: { available: true },
+    preview: { kind: "text" as const, url: null, text: "Statement of Work\n\n1. Scope\nThe supplier will build iOS and Android apps for field technicians and an admin web portal.\n\n2. Timeline\nWork starts 4 January 2027 and ends 14 May 2027." },
+    gallery: true,
+});

@@ -45,7 +45,13 @@ const TABLES: { name: string; select: string; by: "company" | "project" | "id" }
     { name: "projects", select: "*", by: "company" },
     { name: "project_members", select: "project_id, user_id, role, created_at", by: "project" },
     { name: "project_contacts", select: "*", by: "project" },
-    { name: "project_documents", select: "id, project_id, file_name, storage_path, mime_type, size_bytes, created_at", by: "company" },
+    { name: "documents", select: "id, project_id, title, doc_type, visibility, from_client, created_at, deleted_at", by: "company" },
+    { name: "project_documents", select: "id, document_id, version, note, project_id, file_name, storage_path, mime_type, size_bytes, created_at", by: "company" },
+    { name: "document_readings", select: "id, project_id, document_id, file_name, outcome, reading, reason, created_at", by: "company" },
+    { name: "summary_corrections", select: "*", by: "company" },
+    { name: "project_gaps", select: "*", by: "company" },
+    { name: "project_requirements", select: "*", by: "company" },
+    { name: "requirement_links", select: "*", by: "company" },
     { name: "plan_items", select: "*", by: "project" },
     { name: "plan_dependencies", select: "*", by: "project" },
     { name: "plan_baselines", select: "*", by: "project" },
@@ -82,7 +88,11 @@ export class SupabaseWorkspaceExportStore implements WorkspaceExportStore {
             tables[t.name] = (data ?? []) as unknown as Record<string, unknown>[];
         });
         await Promise.all(reads);
-        const files = (tables.project_documents ?? []).map((d) => ({ path: String(d.storage_path), name: String(d.file_name) }));
+        // A restored version points at an older file: each file is exported once.
+        const seen = new Set<string>();
+        const files = (tables.project_documents ?? [])
+            .filter((d) => !seen.has(String(d.storage_path)) && seen.add(String(d.storage_path)))
+            .map((d) => ({ path: String(d.storage_path), name: String(d.file_name) }));
         return ok({ tables, files });
     }
 

@@ -202,6 +202,9 @@ export function footprintSummary(projects: { role: string; onlyPm: boolean }[]) 
 /** Plain messages for the reasons the database gives (never a code on screen). */
 export const ACCESS_MESSAGES: Record<string, string> = {
     not_allowed: "You don't have permission to do that.",
+    not_yours: "Only the person who uploaded it, or a PM of the project, can change or delete this document.",
+    from_client: "The client gave this file, so it stays visible to them.",
+    too_late: "This was deleted more than 30 days ago and can't be restored.",
     not_found: "We couldn't find that person or invite. Refresh and try again.",
     invalid_email: "That doesn't look like an email address.",
     invalid_projects: "One of the chosen projects isn't available. Refresh and try again.",

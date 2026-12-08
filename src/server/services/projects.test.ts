@@ -9,6 +9,7 @@ import { emptySetupValues, laterItems, readSetupValues, setupItems, setupProblem
 import type { StoredFile } from "../ports";
 import { fail, ok } from "../result";
 import { ProjectService } from "./project-service";
+import { ReadingService } from "./reading-service";
 
 let failed = 0;
 const assert = (c: boolean, m: string) => {
@@ -232,7 +233,17 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
                 return { ok: true, data: reading({ projectName: { value: "Flick Connect", where: "page 1", confidence: "high" } }), model: "m" };
             },
         };
-        const reader = { read: async (f: StoredFile[]) => f.map((x) => ({ name: x.fileName, kind: "text", text: "SOW text" })) };
+        const reader = { load: async (f: StoredFile) => ({ ok: true, doc: { name: f.fileName, kind: "text", text: "SOW text" } }) };
+        const readingsRepo = {
+            readingsForDraft: async () => readings,
+            readingByPath: async () => null,
+            linkReadings: async () => {
+                calls.linked = true;
+                return ok(null);
+            },
+            saveReading: repo.saveReading,
+        };
+        const readingService = new ReadingService(readingsRepo as never, reader as never, ai as never);
         const history = { recordEvent: async () => undefined, recordPatch: async () => undefined };
         const limits = {
             check: async () => (opts.room === false ? { allowed: false, message: "You're using 2 of 2 active projects on the Free plan." } : { allowed: true, message: null }),
@@ -255,7 +266,7 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
             list: async () => clients,
             create: async () => (opts.nearMatch ? fail("near_match", "Did you mean Flick Anticimex?", { name: ORG }) : ok({ id: "org-new" })),
         };
-        const svc = new ProjectService(repo as never, storage as never, ai as never, reader as never, history as never, limits as never, people as never, clientsSvc as never);
+        const svc = new ProjectService(repo as never, storage as never, ai as never, readingService, history as never, limits as never, people as never, clientsSvc as never);
         return { svc, calls, readings };
     };
 

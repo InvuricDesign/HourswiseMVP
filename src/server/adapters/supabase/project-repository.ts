@@ -1,12 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
-import { type Reading, readingSchema } from "@/server/domain/document-reading";
+import { suggestDocType } from "@/server/domain/document-reading";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
-import type { NewReading, ProjectListRow, ProjectRepository, SetupDraftRecord, SetupPeople, StoredFile } from "@/server/ports";
+import type { ProjectListRow, ProjectRepository, SetupDraftRecord, SetupPeople, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
 const PROJECT_COLUMNS =
-    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, archived_at, source, created_at, updated_at";
+    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, document_uploaders, archived_at, source, created_at, updated_at";
 
 type ProjectRow = {
     id: string;
@@ -27,6 +27,7 @@ type ProjectRow = {
     budget_amount: number | string | null;
     budget_currency: string | null;
     setup_marks: unknown;
+    document_uploaders: ProjectRecord["documentUploaders"];
     archived_at: string | null;
     source: ProjectRecord["source"];
     created_at: string;
@@ -57,6 +58,7 @@ const toRecord = (r: ProjectRow): ProjectRecord => ({
     budgetCurrency: r.budget_currency,
     budgetNote: r.budget,
     setupMarks: marksOf(r.setup_marks),
+    documentUploaders: r.document_uploaders ?? null,
     archivedAt: r.archived_at,
     source: r.source,
     createdAt: r.created_at,
@@ -195,30 +197,51 @@ export class SupabaseProjectRepository implements ProjectRepository {
         return error ? fail("contacts_failed", "We couldn't save the contacts. Please try again.") : ok(null);
     }
 
-    async listDocuments(projectId: string): Promise<DocumentRecord[]> {
+    /** The current version of each live document. */
+    private async currentVersions(projectId: string) {
         const { data } = await this.db
             .from("project_documents")
-            .select("id, file_name, mime_type, size_bytes, created_at")
+            .select("id, document_id, file_name, storage_path, mime_type, size_bytes, created_at, version, documents!inner(deleted_at)")
             .eq("project_id", projectId)
-            .order("created_at", { ascending: false });
-        return (data ?? []).map((d) => ({ id: d.id, fileName: d.file_name, mimeType: d.mime_type, sizeBytes: d.size_bytes, createdAt: d.created_at }));
+            .is("documents.deleted_at", null)
+            .order("version", { ascending: false });
+        const seen = new Set<string>();
+        return (data ?? []).filter((d) => !seen.has(d.document_id as string) && seen.add(d.document_id as string));
+    }
+
+    async listDocuments(projectId: string): Promise<DocumentRecord[]> {
+        const rows = await this.currentVersions(projectId);
+        return rows
+            .map((d) => ({ id: d.document_id as string, fileName: d.file_name as string, mimeType: d.mime_type as string | null, sizeBytes: d.size_bytes as number | null, createdAt: d.created_at as string }))
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
 
     async listDocumentFiles(projectId: string): Promise<StoredFile[]> {
-        const { data } = await this.db
-            .from("project_documents")
-            .select("file_name, storage_path, mime_type, size_bytes")
-            .eq("project_id", projectId)
-            .order("created_at");
-        return (data ?? []).map((d) => ({ path: d.storage_path, fileName: d.file_name, mimeType: d.mime_type ?? "", sizeBytes: d.size_bytes ?? 0 }));
+        const rows = await this.currentVersions(projectId);
+        return rows.map((d) => ({ path: d.storage_path as string, fileName: d.file_name as string, mimeType: (d.mime_type as string) ?? "", sizeBytes: (d.size_bytes as number) ?? 0 }));
     }
 
-    async attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[]): Promise<Result<{ path: string; id: string }[]>> {
-        if (documents.length === 0) return ok([]);
-        const { data, error } = await this.db
-            .from("project_documents")
-            .insert(
-                documents.map((d) => ({
+    /** Files from project creation become documents, version 1 each, typed from their names (M06.01). */
+    async attachDocuments(
+        projectId: string,
+        companyId: string,
+        uploadedBy: string,
+        documents: StoredFile[],
+        visibility: "internal" | "client" = "internal",
+    ): Promise<Result<{ path: string; id: string }[]>> {
+        const out: { path: string; id: string }[] = [];
+        for (const d of documents) {
+            const { data: doc, error } = await this.db
+                .from("documents")
+                .insert({ project_id: projectId, company_id: companyId, title: d.fileName.slice(0, 255), doc_type: suggestDocType(d.fileName), visibility, created_by: uploadedBy })
+                .select("id")
+                .single();
+            if (error || !doc) return fail("documents_failed", "We couldn't attach the documents. Please try again.");
+            const { data, error: vError } = await this.db
+                .from("project_documents")
+                .insert({
+                    document_id: doc.id,
+                    version: 1,
                     project_id: projectId,
                     company_id: companyId,
                     uploaded_by: uploadedBy,
@@ -226,11 +249,13 @@ export class SupabaseProjectRepository implements ProjectRepository {
                     storage_path: d.path,
                     mime_type: d.mimeType,
                     size_bytes: d.sizeBytes,
-                })),
-            )
-            .select("id, storage_path");
-        if (error || !data) return fail("documents_failed", "We couldn't attach the documents. Please try again.");
-        return ok(data.map((d) => ({ id: d.id as string, path: d.storage_path as string })));
+                })
+                .select("id, storage_path")
+                .single();
+            if (vError || !data) return fail("documents_failed", "We couldn't attach the documents. Please try again.");
+            out.push({ id: data.id as string, path: data.storage_path as string });
+        }
+        return ok(out);
     }
 
     /* ------------------------------- Drafts (M05.04) ------------------------------- */
@@ -287,55 +312,5 @@ export class SupabaseProjectRepository implements ProjectRepository {
             members: (d.members ?? []).map((m) => ({ userId: m.user_id, name: m.name ?? null, email: m.email, role: m.role })),
             clients: (d.clients ?? []).map((c) => ({ orgId: c.org_id, userId: c.user_id, name: c.name ?? null, email: c.email, role: c.role })),
         };
-    }
-
-    /* ------------------------------- Readings ------------------------------- */
-
-    async saveReading(r: NewReading): Promise<Result<{ id: string }>> {
-        const { data, error } = await this.db
-            .from("document_readings")
-            .insert({
-                company_id: r.companyId,
-                draft_id: r.draftId,
-                project_id: r.projectId,
-                document_id: r.documentId,
-                storage_path: r.storagePath,
-                file_name: r.fileName,
-                outcome: r.outcome,
-                reading: r.reading ?? {},
-            })
-            .select("id")
-            .single();
-        return error || !data ? fail("reading_failed", "We couldn't keep what was read.") : ok({ id: data.id as string });
-    }
-
-    async readingsForDraft(draftId: string) {
-        const { data } = await this.db
-            .from("document_readings")
-            .select("id, file_name, storage_path, outcome, reading, created_at")
-            .eq("draft_id", draftId)
-            .order("created_at", { ascending: false });
-        // Newest reading per file wins.
-        const seen = new Set<string>();
-        const out: { id: string; fileName: string; storagePath: string; outcome: "read" | "not_project" | "unreadable"; reading: Reading | null }[] = [];
-        for (const d of data ?? []) {
-            if (seen.has(d.storage_path)) continue;
-            seen.add(d.storage_path);
-            const parsed = d.outcome === "read" ? readingSchema.safeParse(d.reading) : null;
-            out.push({ id: d.id, fileName: d.file_name, storagePath: d.storage_path, outcome: d.outcome, reading: parsed?.success ? parsed.data : null });
-        }
-        return out;
-    }
-
-    async linkReadings(draftId: string, projectId: string, documentIds: Map<string, string>): Promise<Result<null>> {
-        const rows = await this.readingsForDraft(draftId);
-        for (const r of rows) {
-            const { error } = await this.db
-                .from("document_readings")
-                .update({ project_id: projectId, document_id: documentIds.get(r.storagePath) ?? null })
-                .eq("id", r.id);
-            if (error) return fail("reading_failed", "We couldn't move what was read to the project.");
-        }
-        return ok(null);
     }
 }

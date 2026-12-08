@@ -6,6 +6,17 @@ import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, Emai
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
 import type { Reading, StoredReading } from "@/server/domain/document-reading";
+import type {
+    Comparison,
+    DocType,
+    DocumentVersion,
+    Gap,
+    PartValue,
+    ProjectDocument,
+    Requirement,
+    SummaryCorrection,
+    SummaryPart,
+} from "@/server/domain/documents";
 import type { AuthUser } from "@/server/domain/user";
 import type { Result } from "@/server/result";
 
@@ -187,7 +198,7 @@ export interface ProjectRepository {
     listDocuments(projectId: string): Promise<DocumentRecord[]>;
     /** Stored files of a project, for reading their contents. */
     listDocumentFiles(projectId: string): Promise<StoredFile[]>;
-    attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[]): Promise<Result<{ path: string; id: string }[]>>;
+    attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[], visibility?: "internal" | "client"): Promise<Result<{ path: string; id: string }[]>>;
 
     listDrafts(companyId: string): Promise<SetupDraftRecord[]>;
     findDraft(draftId: string): Promise<SetupDraftRecord | null>;
@@ -196,11 +207,62 @@ export interface ProjectRepository {
     deleteDraft(draftId: string): Promise<Result<null>>;
 
     setupPeople(companyId: string): Promise<SetupPeople | null>;
+}
 
-    saveReading(reading: NewReading): Promise<Result<{ id: string }>>;
+/** Documents and Requirements (Spec B, M06). Changes that need a permission check go through database functions. */
+export type DocAnswer = { ok: true; projectId: string; companyId: string; before?: unknown } | { ok: false; reason: string };
+export type NewGap = Pick<Gap, "type" | "text" | "sources" | "importance" | "status" | "origin"> & { readingId?: string | null };
+export type NewRequirement = Pick<Requirement, "statement" | "source" | "priority" | "suggested" | "origin"> & { readingId?: string | null; resolvedFromGap?: string | null };
+
+export interface DocumentRepository {
+    list(projectId: string, includeDeleted?: boolean): Promise<ProjectDocument[]>;
+    find(documentId: string): Promise<ProjectDocument | null>;
+    findVersion(versionId: string): Promise<(DocumentVersion & { documentId: string; projectId: string; companyId: string }) | null>;
+    create(
+        input: { projectId: string; companyId: string; title: string; docType: DocType; visibility: "internal" | "client"; createdBy: string },
+        file: StoredFile,
+        note: string | null,
+    ): Promise<Result<{ documentId: string; versionId: string }>>;
+    addVersion(documentId: string, projectId: string, companyId: string, uploadedBy: string, file: StoredFile, note: string | null): Promise<Result<{ versionId: string; version: number }>>;
+    setDetails(documentId: string, title: string | null, docType: DocType | null): Promise<DocAnswer>;
+    setVisibility(documentId: string, visibility: "internal" | "client"): Promise<DocAnswer>;
+    remove(documentId: string): Promise<DocAnswer>;
+    restore(documentId: string): Promise<DocAnswer>;
+    canUpload(projectId: string): Promise<boolean>;
+    canManage(projectId: string): Promise<boolean>;
+    audience(projectId: string): Promise<string[]>;
+    setUploaders(projectId: string, uploaders: "pms_and_members" | "pms_only" | null): Promise<Result<null>>;
+
+    corrections(projectId: string): Promise<SummaryCorrection[]>;
+    saveCorrection(projectId: string, companyId: string, c: { part: SummaryPart; value: PartValue; aiValue: PartValue | null; correctedBy: string }): Promise<Result<null>>;
+    removeCorrection(projectId: string, part: SummaryPart): Promise<Result<null>>;
+
+    gaps(projectId: string): Promise<Gap[]>;
+    addGaps(projectId: string, companyId: string, createdBy: string, gaps: NewGap[]): Promise<Result<string[]>>;
+    updateGap(gapId: string, patch: Partial<Pick<Gap, "status" | "question" | "askedAt" | "askedHow" | "answer" | "resolvedField" | "requirementId" | "dismissReason" | "importance" | "text" | "type">> & { resolvedBy?: string | null }): Promise<Result<null>>;
+
+    requirements(projectId: string): Promise<Requirement[]>;
+    addRequirements(projectId: string, companyId: string, createdBy: string, reqs: NewRequirement[]): Promise<Result<string[]>>;
+    updateRequirement(id: string, patch: Partial<Pick<Requirement, "statement" | "priority" | "status" | "suggested" | "resolvedFromGap">>): Promise<Result<null>>;
+    removeRequirement(id: string): Promise<Result<null>>;
+    link(requirementId: string, planItemId: string, projectId: string, companyId: string): Promise<Result<null>>;
+    unlink(requirementId: string, planItemId: string): Promise<Result<null>>;
+
+    comparison(fromVersion: string, toVersion: string): Promise<Comparison | null>;
+    saveComparison(fromVersion: string, toVersion: string, projectId: string, companyId: string, createdBy: string, result: Comparison): Promise<Result<null>>;
+}
+
+/** What AI read from documents (M05.01.S2, M06.04): one reading per document version, reused everywhere. */
+export type ProjectReading = StoredReading & { storagePath: string; documentId: string | null; reason: string | null; createdAt: string };
+
+export interface ReadingRepository {
+    saveReading(reading: NewReading & { reason?: string | null }): Promise<Result<{ id: string }>>;
     readingsForDraft(draftId: string): Promise<(StoredReading & { storagePath: string })[]>;
     /** Moves a draft's readings to the created project and its documents. */
     linkReadings(draftId: string, projectId: string, documentIds: Map<string, string>): Promise<Result<null>>;
+    /** The newest reading of this exact file anywhere in the workspace (a restored version reuses it). */
+    readingByPath(storagePath: string): Promise<ProjectReading | null>;
+    readingsForProject(projectId: string): Promise<ProjectReading[]>;
 }
 
 export type NewPlanItem = Omit<PlanItem, "id">;
@@ -233,6 +295,7 @@ export interface DocumentStorage {
     /** Files previously uploaded to <companyId>/<folder>. */
     list(companyId: string, folder: string): Promise<StoredFile[]>;
     remove(path: string): Promise<Result<null>>;
+    signedUrl(path: string, fileName: string, download: boolean): Promise<Result<string>>;
 }
 
 export type AIUnavailableReason =
@@ -243,7 +306,11 @@ export type AIResult<T> =
 
 /** A document handed to the AI: PDFs go as files, other formats as extracted text. */
 /** "omitted" says what was left out when a document was too long to send whole, so it is listed and never skipped silently. */
-export type AIDocument = { name: string; omitted?: string } & ({ kind: "pdf"; base64: string } | { kind: "text"; text: string });
+export type AIDocument = { name: string; omitted?: string } & (
+    | { kind: "pdf"; base64: string }
+    | { kind: "text"; text: string }
+    | { kind: "image"; base64: string; mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp" }
+);
 
 export type AIRequest = { system: string; prompt: string; documents?: AIDocument[]; maxTokens?: number; timeoutMs?: number };
 
@@ -485,4 +552,6 @@ export interface JobsRepository {
     purgeDeletedWorkspaces(): Promise<number>;
     /** Removes project drafts untouched for 30 days, files included. Returns how many. */
     purgeOldDrafts(): Promise<number>;
+    /** Removes documents deleted more than 30 days ago, with files no other version uses (M06.02). */
+    purgeDeletedDocuments(): Promise<number>;
 }

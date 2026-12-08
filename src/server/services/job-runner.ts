@@ -25,7 +25,7 @@ export class JobRunner {
     async runAll(): Promise<JobReport[]> {
         // System notification emails first, so they can go out in this same run.
         const systemEmails = await this.emailSystemNotifications();
-        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts()];
+        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts(), await this.purgeDeletedDocuments()];
     }
 
     async sendDueEmails(): Promise<JobReport> {
@@ -79,6 +79,13 @@ export class JobRunner {
         if (!this.jobs) return { job: "purge_old_drafts", ran: false, detail: SKIPPED };
         const removed = await this.jobs.purgeOldDrafts();
         return { job: "purge_old_drafts", ran: true, detail: `${removed} removed.` };
+    }
+
+    /** M06.02: deleted documents can be restored for 30 days, then they go with their files. */
+    async purgeDeletedDocuments(): Promise<JobReport> {
+        if (!this.jobs) return { job: "purge_deleted_documents", ran: false, detail: SKIPPED };
+        const removed = await this.jobs.purgeDeletedDocuments();
+        return { job: "purge_deleted_documents", ran: true, detail: `${removed} files removed.` };
     }
 
     async purgeUnverified(): Promise<JobReport> {

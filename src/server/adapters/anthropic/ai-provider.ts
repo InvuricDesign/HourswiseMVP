@@ -86,6 +86,7 @@ export class AnthropicAIProvider implements AIProvider {
 }
 
 function toContentBlock(doc: AIDocument): Anthropic.ContentBlockParam {
+    if (doc.kind === "image") return { type: "image", source: { type: "base64", media_type: doc.mediaType, data: doc.base64 } };
     if (doc.kind === "pdf") {
         return { type: "document", title: doc.name, source: { type: "base64", media_type: "application/pdf", data: doc.base64 } };
     }

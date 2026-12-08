@@ -16,7 +16,9 @@ import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
 import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
 import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
-import { P, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
+import { DocumentPage } from "@/components/hourswise/documents/document-page";
+import { DocumentsScreen } from "@/components/hourswise/documents/documents-screen";
+import { P, documentPageSample, documentsSample, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 
 export type DevSamples = {
     home: Record<"pm" | "admin" | "member" | "leadership" | "empty", HomeScreenProps>;
@@ -90,6 +92,22 @@ export function DevShell({
                     <ProjectSetup {...setupSample(step)} />
                 </PageFrame>,
             ]),
+        ),
+        ...Object.fromEntries(
+            (["files", "summary", "requirements", "gaps"] as const).map((t) => [
+                t === "files" ? "documents" : `documents-${t}`,
+                <>
+                    <ProjectHeader key={t} projectId={P.flick} projectName="Flick Connect" active="documents" />
+                    <DocumentsScreen data={documentsSample()} initialTab={t} hideHeader />
+                </>,
+            ]),
+        ),
+        "documents-empty": <DocumentsScreen data={{ ...documentsSample(), documents: [], gaps: [], requirements: [], readChoices: [], deleted: [], summary: { ...documentsSample().summary, hasReading: false, readDocuments: [], outdated: [] } }} initialTab="files" />,
+        document: (
+            <>
+                <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="documents" />
+                <DocumentPage {...documentPageSample()} />
+            </>
         ),
         project: (
             <ProjectOverview

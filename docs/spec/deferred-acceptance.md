@@ -4,6 +4,10 @@ Spec A builds the frame for some features whose data only exists once a later mo
 
 How to use: when a module ships, run each criterion listed under it, tick it, and add the date. A spec is only fully accepted when none of its items remain open here.
 
+## Before launch
+
+- [ ] Put Invuric Technologies' active project limit back to the plan's (remove `active_projects` from `companies.limit_overrides`; raised to 10 for testing on 9 Dec 2026 at Ankit's request).
+
 ## Waiting on a setup step by Ankit (not a module)
 
 These M01 criteria are built and tested in code but can only pass for real once the setup step exists.
@@ -101,6 +105,16 @@ Home's start box (M04.01) already answers from what Hourswise knows (status, dat
 - [ ] M04.03 Internal Leadership version: missed milestones (milestones have no done status until tasks have owners and statuses).
 - [ ] M04.04 PM version: My work's fourth group, Requests I'm chasing (needs client actions, Spec D).
 - [ ] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs).
+
+### Spec B part 2 (M06), built 9 Dec 2026: what can't pass yet
+
+- [ ] M06.04 and M06.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract`): a 32 page SOW is covered or its unread pages listed; the contradictory SOW gives a Conflicting gap per contradiction with both sources; the long messy SOW gives about 10 requirements, not 20.
+- [ ] M06.04: Given a read SOW, when the PM drafts a plan, then no new document read happens (plan drafting moves onto the summary in M07.05).
+- [ ] M06.05: the project overview's Needs attention shows the count of gaps that block start (the count exists; the overview is rebuilt in M05.05).
+- [ ] M06.07: Delivered is set when all linked tasks are Done (needs task statuses, M07); a requirement with no task is listed as an open planning item at approval (M07.07).
+- [ ] M06.03: Given an internal document, when a client user opens Documents in the portal, then it is not listed and its link returns no file (the database already refuses it; the portal screen is Spec D, M14).
+- [ ] M06.01: client uploads through the portal are client visible and marked From client (Spec D, M14; the field and its rule exist).
+- [ ] M06.06: the client answers each question in the portal and the PM is notified (Spec D, M14). Copy for email works today.
 
 ### Spec B links into Spec C and D (decision of 9 Dec 2026: shown, marked as coming)
 

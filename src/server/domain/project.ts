@@ -26,6 +26,8 @@ export type ProjectRecord = {
     /** Budget as written when it isn't a plain amount ("TBD", "48k plus travel"). */
     budgetNote: string | null;
     setupMarks: SetupMarks;
+    /** Who may upload documents on this project; null follows the workspace default (M06.01). */
+    documentUploaders: "pms_and_members" | "pms_only" | null;
     archivedAt: string | null;
     source: "manual" | "documents";
     createdAt: string;
@@ -34,7 +36,7 @@ export type ProjectRecord = {
 
 export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
 
-export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt"> & {
+export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders"> & {
     createdBy: string;
 };
 
@@ -297,7 +299,7 @@ export function setupItems(projectId: string, kind: ProjectKind, f: SetupFacts):
             title: "Documents",
             description: "Keep the SOW, PRD or proposal in one place.",
             done: f.documents > 0 || Boolean(f.marks.no_documents),
-            action: { label: "Upload documents", href: `${base}#documents` },
+            action: { label: "Upload documents", href: `${base}/documents` },
             markLabel: "No documents for this project",
         },
         {

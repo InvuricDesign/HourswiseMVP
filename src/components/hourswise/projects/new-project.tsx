@@ -32,7 +32,7 @@ export const NewProjectStart = ({
                     <p className="truncate text-sm font-semibold text-primary">
                         {drafts.length === 1 ? `Continue your draft: ${drafts[0].title ?? "Untitled project"}` : `You have ${drafts.length} project drafts`}
                     </p>
-                    <p className="text-sm text-tertiary">
+                    <p className="text-sm text-tertiary" suppressHydrationWarning>
                         {drafts.length === 1
                             ? `Saved ${new Date(drafts[0].updatedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`
                             : "Open Projects, Drafts to continue one."}
