@@ -4,7 +4,7 @@
  */
 import { parseMarkdown } from "../../components/hourswise/markdown";
 import { workingOverlap } from "../../lib/time-zones";
-import { type FillResult, type Reading, type StoredReading, applyFill, fillFromReadings, readingSchema, suggestDocType } from "../domain/document-reading";
+import { type FillResult, type Reading, type StoredReading, applyFill, fillFromReadings, normaliseDate, readingSchema, suggestDocType } from "../domain/document-reading";
 import { emptySetupValues, laterItems, readSetupValues, setupItems, setupProblems, toCreateInput } from "../domain/project";
 import type { StoredFile } from "../ports";
 import { fail, ok } from "../result";
@@ -94,6 +94,67 @@ const tolerant = readingSchema.parse({
 assert(
     tolerant.startDates.length === 1 && tolerant.budgets[0].amount === null && tolerant.requirements.length === 0 && tolerant.projectName === null,
     "AI output is checked, not trusted: a vague date is dropped, an odd amount becomes null, bad parts empty instead of failing the read",
+);
+
+// Real AI check, 8 Dec 2026: dates written as words and answers in a slightly different shape were dropped silently.
+assert(
+    normaliseDate("5 January 2027") === "2027-01-05" &&
+        normaliseDate("January 5, 2027") === "2027-01-05" &&
+        normaliseDate("5th Jan, 2027") === "2027-01-05" &&
+        normaliseDate("2027-04-30T00:00:00Z") === "2027-04-30" &&
+        normaliseDate("05/01/2027") === null &&
+        normaliseDate("31 February 2027") === null &&
+        normaliseDate("early January") === null,
+    "dates written as words become YYYY-MM-DD; numeric day/month forms and impossible dates are refused",
+);
+const shapes = readingSchema.parse({
+    isProjectDocument: true,
+    documentKind: "sow",
+    projectName: "Patient Booking Web App",
+    startDates: [{ value: "5 January 2027", where: "section 6" }, "30 April 2027"],
+    endDates: [{ date: "2027-04-30", where: "section 6" }],
+    milestones: [{ title: "Go live", date: "30 April 2027", where: null }],
+    gaps: [
+        { type: "Conflicting", description: "Ends before it starts.", where: "Timeline" },
+        { type: "missing", text: "No acceptance owner.", where: ["section 9"] },
+    ],
+});
+assert(
+    shapes.projectName?.value === "Patient Booking Web App" &&
+        shapes.startDates.map((d) => d.value).join() === "2027-01-05,2027-04-30" &&
+        shapes.endDates[0]?.value === "2027-04-30" &&
+        shapes.milestones[0]?.date === "2027-04-30" &&
+        shapes.gaps.length === 2 &&
+        shapes.gaps[0].type === "conflicting" &&
+        shapes.gaps[0].text === "Ends before it starts." &&
+        shapes.gaps[0].where.join() === "Timeline",
+    "common answer variations are understood instead of dropped: bare values, 'date' or 'description' keys, one place instead of a list",
+);
+
+const repeated = fillFromReadings(
+    [
+        stored(
+            "08.docx",
+            reading({
+                startDates: [{ value: "2027-03-15", where: "Timeline", confidence: "high" }],
+                endDates: [{ value: "2027-02-28", where: "Timeline", confidence: "high" }],
+                budgets: [
+                    { amount: 2400000, currency: "INR", asWritten: "INR 24,00,000", where: "Summary", confidence: "high" },
+                    { amount: 3150000, currency: "INR", asWritten: "INR 31,50,000 plus GST", where: "Fees", confidence: "high" },
+                ],
+                gaps: [
+                    { type: "conflicting", text: "The project ends on 2027-02-28, before it starts on 2027-03-15.", where: ["Timeline"], importance: "blocks_start" },
+                    { type: "conflicting", text: "The total fee is INR 24,00,000 in one place and INR 31,50,000 plus GST in another.", where: ["Fees"], importance: "important" },
+                    { type: "conflicting", text: "Tally integration is in scope and out of scope.", where: ["Out of scope"], importance: "important" },
+                ],
+            }),
+        ),
+    ],
+    [],
+);
+assert(
+    repeated.gaps.filter((g) => g.type === "conflicting").length === 3 && repeated.gaps.some((g) => g.text.startsWith("Tally")),
+    "a contradiction found by both the code and AI is listed once; AI's other contradictions stay",
 );
 
 const clients = [{ id: ORG, name: "Flick Anticimex" }];
