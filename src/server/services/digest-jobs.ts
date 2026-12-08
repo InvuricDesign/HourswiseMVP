@@ -1,10 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { todayIn } from "@/lib/time-zones";
+import { localClock } from "@/server/domain/check-in";
 import { type DigestAudience, WorkspaceConfig } from "@/server/domain/company";
-import { DIGEST_SEND_TIME, digestDue, resolveGovernance } from "@/server/domain/governance";
+import { DIGEST_SEND_TIME, digestDue, reminderDue, reminderText, resolveGovernance } from "@/server/domain/governance";
 import { WorkCalendar } from "@/server/domain/plan";
 import type { DigestSystemRepository, DigestWorkspace, EmailQueue } from "@/server/ports";
-import { renderDigest } from "@/server/services/email-template";
+import { renderDigest, renderEmailSection } from "@/server/services/email-template";
 import { type FactsDeps, buildFor, loadDigestFacts } from "@/server/services/governance-service";
 import type { JobReport } from "@/server/services/job-runner";
 import { PlanService } from "@/server/services/plan-service";
@@ -58,12 +59,67 @@ export class DigestJobs {
             return { job: "send_digests", ran: false, detail: "Skipped: SUPABASE_SERVICE_ROLE_KEY is not set." };
         let sent = 0;
         let skipped = 0;
+        let reminded = 0;
         for (const w of await this.system.workspaces()) {
             const r = await this.runWorkspace(w).catch(() => ({ sent: 0, skipped: 0 }));
             sent += r.sent;
             skipped += r.skipped;
+            reminded += await this.remind(w).catch(() => 0);
         }
-        return { job: "send_digests", ran: true, detail: `${sent} sent, ${skipped} with nothing new.` };
+        return { job: "send_digests", ran: true, detail: `${sent} sent, ${skipped} with nothing new, ${reminded} client reminders.` };
+    }
+
+    /**
+     * Reminder emails to the client user who owns an action (Ankit, 8 Dec 2026): before it is due, on the day, and once
+     * when overdue, at the start of the client's working day. Escalation (M13.03) takes over after that.
+     */
+    async remind(w: DigestWorkspace): Promise<number> {
+        const actions = await this.system!.openClientActions(w.company.id);
+        if (!actions.length) return 0;
+        const config = WorkspaceConfig.fromStored(w.company.settings);
+        const { workingDays, holidays } = PlanService.calendarFor(w.company.settings);
+        const projects = new Map(w.projects.map((p) => [p.id, p]));
+        const owners = new Map(w.clientUsers.map((c) => [c.userId, c]));
+        const [sent, clientHolidays] = await Promise.all([
+            this.system!.remindersSent(actions.map((a) => a.id)),
+            this.facts!.repo.clientHolidays([...projects.keys()]),
+        ]);
+        const start = config.workTime.workingHours.start;
+        let count = 0;
+        for (const a of actions) {
+            const p = projects.get(a.projectId);
+            const owner = owners.get(a.ownerId);
+            if (!p || !owner) continue;
+            const rules = resolveGovernance(p.governance, config.governance, p.planChanges).reminders;
+            const local = localClock(this.now(), p.clientTimezone ?? w.company.timezone);
+            if (local.minutes < Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5))) continue;
+            const cal = new WorkCalendar(workingDays, [...holidays, ...(clientHolidays.get(p.id) ?? [])]);
+            const kind = reminderDue(a, local.day, cal, rules, sent.get(a.id) ?? new Set());
+            if (!kind || !(await this.system!.claimReminder(w.company.id, a.id, kind))) continue;
+            const text = reminderText(kind, a.title, a.dueDate, p.name);
+            const site = this.siteUrl.replace(/\/$/, "");
+            const body = renderEmailSection({
+                workspaceName: w.company.name,
+                title: text.subject,
+                body: text.body,
+                actionLabel: "Open in the portal",
+                actionUrl: `${site}/portal/projects/${p.id}?tab=actions`,
+                reason: `${w.company.name} asked you for this on ${p.name}`,
+            });
+            const q = await this.queue.queue(w.company.id, {
+                toEmail: owner.email,
+                toUserId: owner.userId,
+                notificationId: null,
+                fromName: w.company.name,
+                replyTo: null,
+                subject: text.subject,
+                html: body.html,
+                textBody: body.text,
+                createdBy: null,
+            });
+            if (q.ok) count++;
+        }
+        return count;
     }
 
     /** Who is due a digest now, and for which projects (exported for tests through `dueDigests`). */
@@ -74,10 +130,16 @@ export class DigestJobs {
         const fresh = due.filter((d) => last.get(`${d.userId}|${d.audience}|${d.scope}`)?.period !== d.period);
         if (!fresh.length) return { sent: 0, skipped: 0 };
         const needed = new Set(fresh.flatMap((d) => d.projectIds));
+        const defaults = WorkspaceConfig.fromStored(w.company.settings).governance;
         const facts = await loadDigestFacts(
             this.facts!,
             { settings: w.company.settings, timezone: w.company.timezone },
-            w.projects.filter((p) => needed.has(p.id)),
+            w.projects
+                .filter((p) => needed.has(p.id))
+                .map((p) => {
+                    const g = resolveGovernance(p.governance, defaults, p.planChanges);
+                    return { ...p, escalation: { days: g.escalationDays, onlyBlocking: g.escalateOnlyBlocking } };
+                }),
             this.now(),
         );
         const byId = new Map(facts.map((f) => [f.id, f]));

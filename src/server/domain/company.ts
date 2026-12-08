@@ -169,6 +169,15 @@ const digestSchema = z.object({ mode: z.enum(["off", "daily", "weekly"]), day: z
 export const governanceDefaultsSchema = z.object({
     digests: z.object({ teamMembers: digestSchema, clientProjectMembers: digestSchema, leadership: digestSchema, clientExecutives: digestSchema }),
     escalationDays: z.number().int().min(1, "Use 1 to 30 working days.").max(30, "Use 1 to 30 working days."),
+    /**
+     * Prompt the PM to escalate only when the overdue client action is holding up work (linked to a blocker), so
+     * executives hear about what matters (Ankit, 8 Dec 2026). The PM can still escalate anything overdue by hand.
+     */
+    escalateOnlyBlocking: z.boolean().default(true),
+    /** Reminder emails to the client user who owns an action (Ankit, 8 Dec 2026): before it is due, on the day, and once when overdue. */
+    reminders: z
+        .object({ beforeDays: z.number().int().min(0).max(5), onDue: z.boolean(), overdue: z.boolean() })
+        .default({ beforeDays: 1, onDue: true, overdue: true }),
     /** M07.07.S2 client approval for plan changes; a project can override it. Older settings default to PM decides. */
     planChanges: z.enum(["pm_decides", "change_request", "inform_only"]).default("pm_decides"),
     /** Who sees project budgets besides Admins and Leadership (Ankit, 8 Dec 2026). Projects can override it. */
@@ -235,6 +244,8 @@ export class WorkspaceConfig {
                           clientExecutives: { mode: "off", day: lastDay },
                       },
                       escalationDays: 3,
+                      escalateOnlyBlocking: true,
+                      reminders: { beforeDays: 1, onDue: true, overdue: true },
                       planChanges: "pm_decides",
                       budgetVisibility: "admins",
                   },

@@ -79,7 +79,7 @@ export async function saveCheckInsAction(input: unknown): Promise<SaveResult> {
 
 export async function saveGovernanceAction(input: unknown): Promise<SaveResult> {
     const { user, company, services } = await requireWorkspace();
-    return answer(await services.admin.saveGovernance(user, company, input), "Governance defaults saved. New projects start with them.");
+    return answer(await services.admin.saveGovernance(user, company, input), "Governance defaults saved. Every project follows them unless its PM changed that setting.");
 }
 
 export async function saveProjectPolicyAction(input: unknown): Promise<SaveResult> {

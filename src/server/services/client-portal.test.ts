@@ -331,7 +331,8 @@ const action = (p: Partial<ActionItem>): ActionItem =>
     // Needs your attention and Requests I'm chasing (M04.03, M04.04).
     stored = [
         action({ id: "w1", status: "waiting", forClient: true, submittedAt: "2026-12-07T10:00:00Z" }),
-        action({ id: "o1", status: "open", forClient: true, dueDate: "2026-12-02" }),
+        action({ id: "o1", status: "open", forClient: true, dueDate: "2026-12-02", riskId: "risk-1" }),
+        action({ id: "o2", status: "open", forClient: true, dueDate: "2026-12-02" }),
         action({
             id: "r1",
             status: "done",
@@ -354,7 +355,11 @@ const action = (p: Partial<ActionItem>): ActionItem =>
     );
     assert(
         att.some((a) => a.type === "escalation" && a.key.startsWith("escalation:o1:r1") && a.action.href.endsWith("escalate=1")),
-        "M13.03: a client action overdue past the threshold (3 working days by default) prompts the PM to escalate",
+        "M13.03: a client action overdue past the threshold (3 working days by default) and holding up work prompts the PM to escalate",
+    );
+    assert(
+        att.some((a) => a.type === "client_action_overdue" && a.key === "client_overdue:o2") && !att.some((a) => a.key.startsWith("escalation:o2")),
+        "Ankit 8 Dec: one that isn't holding up work shows as overdue, without the escalation prompt",
     );
     assert(
         att.some((a) => a.type === "request_rejected" && a.action.href.endsWith("/changes/cr-1")),
@@ -366,7 +371,7 @@ const action = (p: Partial<ActionItem>): ActionItem =>
         "M04.04: Requests I'm chasing puts what waits on me first, then overdue ones",
     );
     const pending = await svc.pendingClientActions([PROJECT]);
-    assert(pending.get(PROJECT) === 2, "Clients list: open and waiting client actions count as pending");
+    assert(pending.get(PROJECT) === 3, "Clients list: open and waiting client actions count as pending");
 
     /* ------------------------------ The client's side (PortalService) ------------------------------ */
 
@@ -491,7 +496,10 @@ const action = (p: Partial<ActionItem>): ActionItem =>
         { clientActions: async () => [{ projectId: PROJECT, title: "Upload logo files", status: "open", dueDate: "2026-01-01" }] },
     );
     const h = await healthSvc.forProject({ id: PROJECT, startDate: "2025-12-01", endDate: "2027-12-01" }, { settings: {}, timezone: null });
-    assert(h.level === "at_risk" && h.reasons.some((x) => x.text.includes("Upload logo files")), "M05.05: an overdue client action past the threshold makes the project At risk");
+    assert(
+        h.level === "at_risk" && h.reasons.some((x) => x.text.includes("Upload logo files")),
+        "M05.05: an overdue client action past the threshold makes the project At risk",
+    );
 
     console.log(failed ? `${failed} client portal check(s) failed` : "all client portal checks passed");
 })();

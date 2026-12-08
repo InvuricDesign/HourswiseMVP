@@ -1288,4 +1288,9 @@ export interface DigestSystemRepository {
     saveRun(companyId: string, r: { userId: string; audience: string; scope: string; period: string; signature: string; sent: boolean }): Promise<boolean>;
     unsubscribe(companyId: string, userId: string): Promise<boolean>;
     resubscribe(companyId: string, userId: string): Promise<boolean>;
+    /** Open client actions with a due date, and the reminders already sent for them (Ankit, 8 Dec 2026). */
+    openClientActions(companyId: string): Promise<{ id: string; projectId: string; title: string; ownerId: string; dueDate: string; status: string }[]>;
+    remindersSent(actionIds: string[]): Promise<Map<string, Set<"before" | "due" | "overdue">>>;
+    /** Claims a reminder; false when it was already sent (so it never goes twice). */
+    claimReminder(companyId: string, actionId: string, kind: "before" | "due" | "overdue"): Promise<boolean>;
 }
