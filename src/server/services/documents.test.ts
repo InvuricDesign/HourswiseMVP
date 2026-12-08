@@ -143,7 +143,7 @@ assert(cov.line === "1 of 2 requirements have tasks. 1 has none." && cov.without
     const user = { id: "u1", email: "a@x.com", emailVerified: true, fullName: "Ankit" } as never;
     const company = { id: "c1", name: "Invuric", role: "admin", settings: {} } as never;
 
-    const make = (opts: { docs?: ProjectDocument[]; ai?: boolean } = {}) => {
+    const make = (opts: { docs?: ProjectDocument[]; ai?: boolean; restricted?: { documentId: string; title: string; docType: "contract"; versionId: string; createdAt: string }[] } = {}) => {
         const calls = { ai: 0, versions: [] as string[], created: [] as string[], gaps: [] as string[], reqs: [] as string[], uploads: 0, projectUpdate: null as unknown };
         let docs = opts.docs ?? [];
         const saved: { id: string; documentId: string | null; storagePath: string; fileName: string; outcome: "read"; reading: Reading; reason: null; createdAt: string }[] = [];
@@ -151,6 +151,7 @@ assert(cov.line === "1 of 2 requirements have tasks. 1 has none." && cov.without
         const corrections: { part: string; value: unknown; aiValue: unknown }[] = [];
         const repo = {
             list: async () => docs,
+            restrictedSources: async () => opts.restricted ?? [],
             find: async (id: string) => docs.find((d) => d.id === id) ?? null,
             canUpload: async () => true,
             canManage: async () => true,
@@ -215,7 +216,7 @@ assert(cov.line === "1 of 2 requirements have tasks. 1 has none." && cov.without
         const history = { recordEvent: async () => undefined, recordPatch: async () => undefined };
         const readings = new ReadingService(readingsRepo as never, reader as never, ai as never);
         const svc = new DocumentService(repo as never, projects as never, { load: async () => ({ items: [], dependencies: [] }) } as never, storage as never, reader as never, readings, ai as never, limits as never, history as never);
-        return { svc, calls, setDocs: (d: ProjectDocument[]) => (docs = d), gaps };
+        return { svc, calls, setDocs: (d: ProjectDocument[]) => (docs = d), gaps, saved };
     };
 
     const file = (name: string, size = 10) => new File([new Uint8Array(size)], name);
@@ -238,6 +239,17 @@ assert(cov.line === "1 of 2 requirements have tasks. 1 has none." && cov.without
     assert(again.ok && again.data.read === 0 && reads.calls.ai === 2, "reading again with no new version costs nothing");
     reads.setDocs([doc("d1", [version("v2", 2), version("v1", 1)]), doc("d2", [version("v9", 1, "c1/p1/prd.pdf")], { title: "PRD.pdf", docType: "prd" })]);
     const outdated = await reads.svc.summary("p1");
+
+    // Ankit, 8 Dec 2026: a restricted SOW gives its scope to the PM who can't open it; the file stays closed.
+    const closed = make({ restricted: [{ documentId: "dr", title: "Contract", docType: "contract", versionId: "vr", createdAt: "" }] });
+    closed.saved.push({ id: "rr", documentId: "vr", storagePath: "c1/p1/contract.pdf", fileName: "Contract", outcome: "read", reading: reading({ scopeSummary: { value: "A booking app", where: "page 1", confidence: "high" } }), reason: null, createdAt: "" });
+    const closedSummary = await closed.svc.summary("p1");
+    const closedFor = await closed.svc.summaryFor("p1", null);
+    const closedChoices = await closed.svc.readChoices("p1");
+    assert(
+        JSON.stringify(closedSummary.parts).includes("A booking app") && closedSummary.readDocuments[0]?.closed === true && closedFor.documents[0]?.closed === true && closedChoices.length === 0,
+        "a restricted document's scope still reaches the summary and plan for someone who can't open it; it is never offered to read again",
+    );
     assert(outdated.outdated.length === 1 && outdated.outdated[0].documentId === "d1", "a new SOW version marks the summary Outdated");
     const readAgain = await reads.svc.read(user, company, "p1", ["d1", "d2"]);
     assert(readAgain.ok && readAgain.data.read === 1 && reads.calls.ai === 3, "Read again reads only the changed document");

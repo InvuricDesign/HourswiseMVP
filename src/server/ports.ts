@@ -232,6 +232,8 @@ export type NewRequirement = Pick<Requirement, "statement" | "source" | "priorit
 
 export interface DocumentRepository {
     list(projectId: string, includeDeleted?: boolean): Promise<ProjectDocument[]>;
+    /** Restricted documents this person can't open: named and dated so their reading (never their money) still counts. */
+    restrictedSources(projectId: string): Promise<{ documentId: string; title: string; docType: DocType; versionId: string; createdAt: string }[]>;
     find(documentId: string): Promise<ProjectDocument | null>;
     findVersion(versionId: string): Promise<(DocumentVersion & { documentId: string; projectId: string; companyId: string }) | null>;
     create(

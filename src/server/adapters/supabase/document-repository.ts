@@ -147,6 +147,17 @@ export class SupabaseDocumentRepository implements DocumentRepository {
         return this.build((data ?? []) as DocRow[]);
     }
 
+    async restrictedSources(projectId: string) {
+        const { data } = await this.db.rpc("restricted_document_sources", { p_project: projectId });
+        return ((data ?? []) as { document_id: string; title: string; doc_type: DocType; version_id: string; version_created_at: string }[]).map((r) => ({
+            documentId: r.document_id,
+            title: r.title,
+            docType: r.doc_type,
+            versionId: r.version_id,
+            createdAt: r.version_created_at,
+        }));
+    }
+
     async find(documentId: string): Promise<ProjectDocument | null> {
         const { data } = await this.db.from("documents").select(DOC_COLUMNS).eq("id", documentId).maybeSingle();
         return data ? ((await this.build([data as DocRow]))[0] ?? null) : null;

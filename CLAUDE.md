@@ -115,7 +115,8 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
 - Budget visibility (8 Dec 2026): `can_see_budget(project)` decides (Admins and Leadership always; else the project's
   `budget_visibility` or the workspace `governance.budgetVisibility`, default 'admins'). Money lives only in budget tables:
   `project_budgets` (never `projects`), `reading_budgets` (`splitMoney` on save; readings refuse budgets), `comparison_budgets`;
-  money gaps carry `about_budget`. Documents may be `restricted` (budget holders only, file included). `ProjectRecord.canSeeBudget`
+  money gaps carry `about_budget`. Documents may be `restricted`: only budget holders open the file;
+  others still get its reading (`restricted_document_sources` names it, `DocumentService.currentReadings` adds it as a closed source). `ProjectRecord.canSeeBudget`
   tells screens and AI; never infer it from the role.
 - Plan permission: `project_members.can_edit_plan` (Team page switch, `set_plan_editor`); only `canApprove` (PM, Admin) changes the baseline.
 - Rich text (scope summary) is Markdown, rendered by `components/hourswise/markdown.tsx` as React elements (never HTML strings).
