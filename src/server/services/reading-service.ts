@@ -40,7 +40,7 @@ export class ReadingService {
         }
         const answer = await this.ai.askJSON(
             { companyId, userId: user.id, feature: "document_reading", inputRef: file.path },
-            { system: READING_SYSTEM, prompt: READING_PROMPT, documents: [loaded.doc], schema: readingSchema, maxTokens: 8000, timeoutMs: 120_000 },
+            { system: READING_SYSTEM, prompt: READING_PROMPT, documents: [loaded.doc], schema: readingSchema, maxTokens: 16000, timeoutMs: 180_000 },
         );
         if (!answer.ok) return fail(answer.reason, answer.message);
         const reading = answer.data;

@@ -36,11 +36,47 @@ const list = <T extends z.ZodTypeAny>(s: T, max: number) =>
         z.array(z.custom<z.infer<T>>()),
     );
 
-const fact = <T extends z.ZodTypeAny>(value: T) => z.object({ value, where, confidence });
-const isoDate = z
-    .string()
-    .trim()
-    .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)), "date");
+/** A fact: { value, where, confidence }. A bare value, or "text"/"date" instead of "value", is accepted too. */
+const fact = <T extends z.ZodTypeAny>(value: T) =>
+    z.preprocess(
+        (v) => {
+            if (v === null || v === undefined) return v;
+            if (typeof v !== "object" || Array.isArray(v)) return { value: v };
+            const o = v as Record<string, unknown>;
+            return "value" in o ? o : { ...o, value: o.date ?? o.text ?? o.name };
+        },
+        z.object({ value, where, confidence }),
+    );
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * A calendar date as YYYY-MM-DD, or null. Accepts the forms documents and AI actually use:
+ * "2027-01-05", "2027-01-05T00:00:00Z", "5 January 2027", "5th Jan, 2027", "January 5, 2027".
+ * Numeric forms like 05/01/2027 are refused: day and month can't be told apart.
+ */
+export function normaliseDate(input: unknown): string | null {
+    if (typeof input !== "string") return null;
+    const text = input.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
+    let y: number;
+    let m: number;
+    let d: number;
+    const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[t ][\d:.]+z?)?$/.exec(text);
+    const dayFirst = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)\.? (\d{4})$/.exec(text);
+    const monthFirst = /^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)? (\d{4})$/.exec(text);
+    const month = (word: string) => (word.length >= 3 ? MONTHS.findIndex((x) => word.startsWith(x)) + 1 : 0);
+    if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    else if (dayFirst) [y, m, d] = [Number(dayFirst[3]), month(dayFirst[2]), Number(dayFirst[1])];
+    else if (monthFirst) [y, m, d] = [Number(monthFirst[3]), month(monthFirst[1]), Number(monthFirst[2])];
+    else return null;
+    const date = new Date(Date.UTC(y, m - 1, d));
+    if (m < 1 || date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+const isoDate = z.preprocess((v) => normaliseDate(v) ?? v, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date"));
+/** "where" for gaps: a list of places; a single place is accepted too. */
+const places = z.preprocess((v) => (typeof v === "string" ? [v] : v), z.unknown());
 
 export const DOCUMENT_KINDS = ["sow", "prd", "proposal", "contract", "brief", "meeting_notes", "other"] as const;
 export const GAP_TYPES = ["missing", "unclear", "conflicting", "assumption"] as const;
@@ -84,12 +120,15 @@ export const readingSchema = z.object({
     assumptions: list(z.object({ text: str(400).min(1), where }), 40),
     exclusions: list(z.object({ text: str(400).min(1), where }), 40),
     gaps: list(
-        z.object({
-            type: z.enum(GAP_TYPES).catch("unclear"),
-            text: str(400).min(1),
-            where: list(str(120), 4),
-            importance: z.enum(GAP_IMPORTANCE).catch("important"),
-        }),
+        z.preprocess(
+            (v) => (v && typeof v === "object" && !("text" in v) ? { ...v, text: (v as Record<string, unknown>).description ?? (v as Record<string, unknown>).issue } : v),
+            z.object({
+                type: z.preprocess((t) => (typeof t === "string" ? t.toLowerCase() : t), z.enum(GAP_TYPES).catch("unclear")),
+                text: str(400).min(1),
+                where: places.pipe(list(str(120), 4)),
+                importance: z.enum(GAP_IMPORTANCE).catch("important"),
+            }),
+        ),
         40,
     ),
     unreadParts: list(str(160), 40),
@@ -123,8 +162,37 @@ export const READING_SYSTEM = [
     "Write in plain short sentences without dashes.",
 ].join(" ");
 
-export const READING_PROMPT =
-    "Read the attached document and return the JSON described: isProjectDocument, notProjectReason, documentKind, projectName, clientName, projectKind, scopeSummary, startDates, endDates, durationText, budgets, clientTimezone (an IANA zone only when the client's location is stated), deliverables, milestones, people, requirements, assumptions, exclusions, gaps, unreadParts.";
+/** The exact answer shape. Without it the model guesses shapes, and the checker drops what doesn't fit. */
+const READING_SHAPE = `{
+  "isProjectDocument": true,
+  "notProjectReason": null,
+  "documentKind": "sow | prd | proposal | contract | brief | meeting_notes | other",
+  "projectName": { "value": "text", "where": "section 1", "confidence": "high | medium | low" },
+  "clientName": { "value": "text", "where": "...", "confidence": "..." },
+  "projectKind": { "value": "client | internal", "where": "...", "confidence": "..." },
+  "scopeSummary": { "value": "Markdown, under 150 words", "where": "...", "confidence": "..." },
+  "startDates": [{ "value": "YYYY-MM-DD", "where": "...", "confidence": "..." }],
+  "endDates": [{ "value": "YYYY-MM-DD", "where": "...", "confidence": "..." }],
+  "durationText": { "value": "8 weeks", "where": "...", "confidence": "..." },
+  "budgets": [{ "amount": 48000, "currency": "USD", "asWritten": "USD 48,000 plus tax", "where": "...", "confidence": "..." }],
+  "clientTimezone": { "value": "Europe/Stockholm", "where": "...", "confidence": "..." },
+  "deliverables": [{ "text": "...", "where": "..." }],
+  "milestones": [{ "title": "...", "date": "YYYY-MM-DD or null", "where": "..." }],
+  "people": [{ "name": "...", "email": null, "role": null, "side": "client | internal | unknown", "where": "..." }],
+  "requirements": [{ "text": "...", "priority": "must | should | could | null", "where": "..." }],
+  "assumptions": [{ "text": "...", "where": "..." }],
+  "exclusions": [{ "text": "...", "where": "..." }],
+  "gaps": [{ "type": "missing | unclear | conflicting | assumption", "text": "...", "where": ["section 2", "section 7"], "importance": "blocks_start | important | minor" }],
+  "unreadParts": ["page 4"]
+}`;
+
+export const READING_PROMPT = [
+    "Read the attached document and return one JSON object in exactly this shape. Use null for a single value that is not stated and [] for an empty list.",
+    READING_SHAPE,
+    "The project's own start and end (\"Project start\", \"Go live\", \"ends on\") go in startDates and endDates, even when they also appear as milestones.",
+    "Check the document against itself and add a 'conflicting' gap for every contradiction: dates that are impossible, two different fees, counts that disagree, something both in and out of scope.",
+    "Keep every text short: one sentence per deliverable, requirement, assumption, exclusion and gap. List at most 60 requirements; merge repeats and near repeats. clientTimezone is an IANA zone, only when the client's location is stated.",
+].join("\n\n");
 
 /* ------------------------------ Fill details (M05.01.S2) ------------------------------ */
 
@@ -295,9 +363,13 @@ export function fillFromReadings(readings: StoredReading[], clients: readonly { 
             if (!people.has(p.name.toLowerCase())) people.set(p.name.toLowerCase(), { name: p.name, email: p.email, role: p.role, source: sourceOf(r.fileName, p.where) });
     result.contacts = [...people.values()];
 
+    // AI often reports the same contradiction the code found above: keep the code's gap (it carries both sources), skip the repeat.
+    const found = result.gaps.map((g) => g.text.match(/\d{4}-\d{2}-\d{2}|\d[\d,.]*\d/g) ?? []).filter((t) => t.length >= 2);
+    const repeats = (text: string) => found.some((tokens) => tokens.every((t) => text.includes(t)));
     for (const r of read) {
         for (const g of r.reading.gaps)
-            result.gaps.push({ type: g.type, text: g.text, sources: g.where.length ? g.where.map((w) => sourceOf(r.fileName, w)) : [r.fileName], importance: g.importance });
+            if (!(g.type === "conflicting" && repeats(g.text)))
+                result.gaps.push({ type: g.type, text: g.text, sources: g.where.length ? g.where.map((w) => sourceOf(r.fileName, w)) : [r.fileName], importance: g.importance });
         result.unreadParts.push(...r.reading.unreadParts.map((p) => `${r.fileName}: ${p}`));
     }
     return result;
