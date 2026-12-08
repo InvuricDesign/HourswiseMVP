@@ -3,9 +3,10 @@
 import { type FormEvent, startTransition, useRef, useState } from "react";
 import { ArrowUp, File06, Paperclip, Plus, SearchLg, Stars02, Users01, XClose } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
+import { understandStartAction } from "@/app/(app)/home/actions";
 import { startFromDocumentsAction } from "@/app/(app)/projects/actions";
 import { FormAlert, useFormAction } from "@/components/hourswise/forms";
-import { type StartIntent, understandStart } from "@/server/domain/home";
+import { type StartIntent, needsAi, understandStart } from "@/server/domain/home";
 import { cx } from "@/utils/cx";
 
 /**
@@ -21,6 +22,8 @@ import { cx } from "@/utils/cx";
 
 export type StartContext = {
     canCreate: boolean;
+    /** Design gallery: never calls the server. */
+    preview?: boolean;
     projects: { id: string; name: string }[];
     clients: { id: string; name: string }[];
     chips: { label: string; text: string }[];
@@ -53,7 +56,7 @@ export const StartComposer = ({
     const [text, setText] = useState("");
     const [files, setFiles] = useState<File[]>([]);
     const [state, action, pending] = useFormAction(startFromDocumentsAction);
-    const [answer, setAnswer] = useState<{ asked: string; intent: StartIntent } | null>(null);
+    const [answer, setAnswer] = useState<{ asked: string; intent: StartIntent; byAi?: boolean; thinking?: boolean } | null>(null);
     const canAttach = !context || context.canCreate;
     const canSubmit = (text.trim().length > 0 || files.length > 0) && !pending;
 
@@ -81,7 +84,19 @@ export const StartComposer = ({
     /** Understand typed text (no AI) and act: open a screen, or show a compact card. */
     const act = (typed: string) => {
         if (!context) return;
-        const intent = understandStart(typed, context);
+        const ruled = understandStart(typed, context);
+        // Rules first; a sentence they can't place goes to AI when it's on (decision of 8 Dec 2026).
+        if (aiAvailable && !context.preview && needsAi(ruled, typed)) {
+            setAnswer({ asked: typed.trim(), intent: ruled, thinking: true });
+            void understandStartAction(typed)
+                .then((r) => follow(typed, r.intent, r.byAi))
+                .catch(() => follow(typed, ruled.kind === "beyond" ? ruled : { kind: "search", text: typed.trim() }, false));
+            return;
+        }
+        follow(typed, ruled, false);
+    };
+
+    const follow = (typed: string, intent: StartIntent, byAi: boolean) => {
         if (intent.kind === "create") {
             const params = new URLSearchParams({ mode: "manual", name: intent.name });
             if (intent.clientName) params.set("client", intent.clientName);
@@ -91,7 +106,7 @@ export const StartComposer = ({
         if (intent.kind === "open") return router.push(hrefFor(`/projects/${intent.project.id}`));
         if (intent.kind === "invite") return router.push(hrefFor("/people?invite=1"));
         if (intent.kind === "question" && intent.topic === "plan") return router.push(hrefFor(`/projects/${intent.project.id}/plan`));
-        setAnswer({ asked: typed.trim(), intent });
+        setAnswer({ asked: typed.trim(), intent, byAi });
     };
 
     const addFiles = (list: FileList | null) => {
@@ -250,7 +265,7 @@ const AnswerCard = ({
     onClose,
     onPick,
 }: {
-    answer: { asked: string; intent: StartIntent };
+    answer: { asked: string; intent: StartIntent; byAi?: boolean; thinking?: boolean };
     context: StartContext;
     hrefFor: (h: string) => string;
     onClose: () => void;
@@ -258,7 +273,8 @@ const AnswerCard = ({
 }) => {
     const { intent } = answer;
     let body: React.ReactNode;
-    if (intent.kind === "unknown_project") body = <p>I can't see a project called that.</p>;
+    if (answer.thinking) body = <p className="text-tertiary">Understanding your request…</p>;
+    else if (intent.kind === "unknown_project") body = <p>I can't see a project called that.</p>;
     else if (intent.kind === "no_create") body = <p>You can't create projects in this workspace. Ask an Admin, or ask about a project you can see.</p>;
     else if (intent.kind === "beyond") body = <p>I can help with your projects in Hourswise. Try asking what's blocked or what's due this week.</p>;
     else if (intent.kind === "choose") {
@@ -370,7 +386,15 @@ const AnswerCard = ({
         <div className="flex hw-rise gap-3 rounded-xl border border-secondary bg-primary p-4 text-sm text-secondary shadow-xs" role="status" aria-live="polite">
             <SearchLg className="mt-0.5 size-4 shrink-0 text-fg-quaternary" />
             <div className="min-w-0 flex-1 flex-col gap-1">
-                <p className="mb-1 truncate text-xs text-quaternary">{answer.asked}</p>
+                <p className="mb-1 flex items-center gap-2 text-xs text-quaternary">
+                    <span className="truncate">{answer.asked}</span>
+                    {(answer.byAi || answer.thinking) && (
+                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
+                            <Stars02 className="size-3 text-fg-brand-primary" />
+                            <span className="hw-gradient-text">{answer.thinking ? "AI is reading" : "Understood by AI"}</span>
+                        </span>
+                    )}
+                </p>
                 {body}
             </div>
             <button

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /** Home (Spec A, M04): the rules that need no database. */
 
 export type HomeProject = {
@@ -309,3 +311,68 @@ export function startChips(ctx: { canCreate: boolean; canInvite: boolean; projec
     chips.push({ label: `Summarise ${first.name}`, text: `Summarise ${first.name}` });
     return chips.slice(0, 4);
 }
+
+/* ------------------------------ AI on top of the rules ------------------------------ */
+
+/**
+ * AI only helps where the rules can't place a sentence (decision of 8 Dec 2026: AI on top, to make things
+ * faster). A short search word or a clear request never calls AI.
+ */
+export const needsAi = (intent: StartIntent, text: string) => {
+    const words = text.trim().split(/\s+/).length;
+    // A long sentence that merely contains a project name asks something the rules didn't catch.
+    return intent.kind === "beyond" || (intent.kind === "search" && words >= 3) || (intent.kind === "open" && words >= 5);
+};
+
+/** What the AI may answer: a kind and names, never data. */
+export const aiStartSchema = z.object({
+    kind: z.enum(["create", "open", "question", "invite", "beyond", "unclear"]),
+    topic: z.enum(["blocked", "summary", "due", "plan"]).nullable().optional(),
+    projects: z.array(z.string().max(200)).max(5).optional().default([]),
+    name: z.string().max(160).nullable().optional(),
+    client: z.string().max(160).nullable().optional(),
+});
+export type AiStart = z.infer<typeof aiStartSchema>;
+
+/**
+ * Turn the AI's answer into an intent, trusting only names the person can see: a project the AI names that
+ * isn't on their list becomes "I can't see a project called that"; it can never reveal or invent one.
+ */
+export function fromAiStart(ai: AiStart, ctx: { projects: Named[]; clients: Named[]; canCreate: boolean }, text: string): StartIntent {
+    const byName = new Map(ctx.projects.map((p) => [norm(p.name), p] as const));
+    const named = (ai.projects ?? []).map((n) => byName.get(norm(n)));
+    const known = named.filter((p): p is Named => Boolean(p));
+    const unknown = named.length > known.length;
+    switch (ai.kind) {
+        case "create": {
+            if (!ctx.canCreate) return { kind: "no_create" };
+            const name = (ai.name ?? "").trim();
+            if (!name) return { kind: "search", text };
+            const client = ai.client ? ctx.clients.find((c) => norm(c.name) === norm(ai.client!)) : undefined;
+            return { kind: "create", name: name.slice(0, 160), clientName: client?.name ?? (ai.client?.trim() || null) };
+        }
+        case "open":
+        case "question": {
+            if (unknown && known.length === 0) return { kind: "unknown_project" };
+            const topic = ai.kind === "question" ? (ai.topic ?? "summary") : null;
+            if (known.length > 1) return { kind: "choose", topic: topic ?? "open", projects: known.slice(0, 3) };
+            if (known.length === 1) return topic ? { kind: "question", topic, project: known[0] } : { kind: "open", project: known[0] };
+            return { kind: "search", text };
+        }
+        case "invite":
+            return ctx.canCreate ? { kind: "invite", emails: "" } : { kind: "search", text };
+        case "beyond":
+            return { kind: "beyond" };
+        default:
+            return known.length > 1 ? { kind: "choose", topic: "open", projects: known.slice(0, 3) } : { kind: "search", text };
+    }
+}
+
+export const START_BOX_SYSTEM = `You read one request typed into the start box of Hourswise, a project management app, and classify it.
+Answer only with JSON: {"kind": "create" | "open" | "question" | "invite" | "beyond" | "unclear", "topic": "blocked" | "summary" | "due" | "plan" | null, "projects": [names], "name": string | null, "client": string | null}.
+- create: they want to start a new project. "name" is the project name in their words; "client" is the client if one is named.
+- open: they want to go to a project. question: they ask about a project; "topic" is blocked (blockers, stuck, waiting), summary (status, how it is going), due (deadlines, milestones, this week) or plan (draft or change the plan).
+- invite: they want to invite people. beyond: the request has nothing to do with running projects in Hourswise.
+- unclear: you can't tell.
+- "projects" lists project names exactly as written in the list you are given. If they name a project that is not in the list, put their words in "projects" anyway; never guess a different project.
+Never add anything else.`;

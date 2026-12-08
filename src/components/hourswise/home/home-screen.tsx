@@ -147,7 +147,7 @@ export const HomeScreen = (props: HomeScreenProps) => {
                 </div>
                 {role !== "admin" || props.start.projects.length > 0 ? (
                     <div className="hw-rise" style={{ animationDelay: "60ms" }}>
-                        <StartComposer aiAvailable={props.aiAvailable} aiOffNote={props.aiOffNote} hrefFor={hrefFor} context={props.start} />
+                        <StartComposer aiAvailable={props.aiAvailable} aiOffNote={props.aiOffNote} hrefFor={hrefFor} context={{ ...props.start, preview }} />
                     </div>
                 ) : null}
             </section>

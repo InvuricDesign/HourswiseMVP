@@ -71,8 +71,9 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
 - Pages and server actions get services from `services()` (or `requireWorkspace()`), never a database client.
 - Services depend on the interfaces in `ports.ts`, never on adapters. To move off Supabase, write new adapters and swap them in `container.ts`.
 - Services and repositories return `Result<T>` (`src/server/result.ts`) with a user safe message, never throw to the UI.
-- Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does. The Home start box understands typed
-  requests with rules in `domain/home.ts` (`understandStart`), no AI, until Ankit answers the M04 open question.
+- Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does there. The Home start box understands typed
+  requests with rules first (`understandStart` in `domain/home.ts`); only sentences they can't place go to AI (`needsAi`,
+  `HomeService.understand`, feature `home_start_box`), and AI answers are checked against names the person can see (`fromAiStart`).
 - Needs your attention (M04.03): each item has a stable key and a level; `arrangeAttention` orders by type and hides snoozed or
   dismissed items unless the level rose. New item types from later modules are added in `HomeService.view` and nowhere else.
 - Every limited action asks `LimitsService.check(companyId, key)`. Plans and limits are data (`plans` table, `companies.limit_overrides`); no limit numbers in code.

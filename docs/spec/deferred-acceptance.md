@@ -68,6 +68,8 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 
 - [ ] M04.05.S1: Given one Off track and three On track projects, when leadership opens Home, then the Off track project is first.
 - [ ] M04.05.S1: Given a project with no baseline, when shown, then its health is Not enough data. (The frame shows Not enough data for every project until M05.05 ships.)
+- [ ] M04.03 Internal Leadership version: projects that turned red or amber appear in Needs your attention (needs health, M05.05).
+- [ ] M04.05: project cards show progress against the baseline (needs task statuses, M07).
 
 ### M05.07 Project assistant
 
@@ -106,6 +108,7 @@ Home's start box (M04.01) already answers from what Hourswise knows (status, dat
 ### M10 Risks, issues and blockers
 
 - [ ] M04.03.S1: red blocker on my project (type 2) appears; given a blocker resolved inside the project, when Home refreshes, then its item is gone.
+- [ ] M04.05: project cards count red items (shows 0 until risks and issues exist).
 - [ ] M04.04.S1: Given Blocked chosen, when a reason is entered, then a blocker exists on that task and the PM sees it in Needs your attention.
 - [ ] M04.03.S1 Team Member version: blockers I raised that are still open.
 

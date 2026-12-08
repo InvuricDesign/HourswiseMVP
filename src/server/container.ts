@@ -81,7 +81,7 @@ export const services = cache(async () => {
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         people: new PeopleService(peopleRepo, clientRepo, limits, notifications, history, serverEnv.siteUrl),
         clients: new ClientService(clientRepo, history),
-        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai),
         projects: new ProjectService(projectRepo, companies, storage, ai, reader, history),
         plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),
     };
