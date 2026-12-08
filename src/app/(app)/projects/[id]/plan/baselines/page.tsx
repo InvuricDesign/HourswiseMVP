@@ -14,6 +14,8 @@ export default async function BaselinesPage({ params }: { params: Promise<{ id: 
     const [view, baselines] = await Promise.all([services.plans.view(id, company), services.plans.baselines(id)]);
     if (!view) notFound();
     const overview = await services.projects.overview(id);
+    // Send the newest version to the client (Spec D M14.05): PMs on client projects only.
+    const clients = view.canApprove && overview?.project.kind === "client" && !overview.project.archivedAt ? await services.coordination.clientUsers(id) : null;
     return (
         <BaselinesScreen
             projectId={id}
@@ -23,6 +25,7 @@ export default async function BaselinesPage({ params }: { params: Promise<{ id: 
             planChanges={view.planChanges}
             projectOverride={overview?.project.planChanges ?? null}
             workspaceDefault={WorkspaceConfig.fromStored(company.settings).governance.planChanges}
+            clients={clients}
         />
     );
 }

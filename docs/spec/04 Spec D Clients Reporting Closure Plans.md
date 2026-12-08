@@ -378,6 +378,20 @@ All confirmed by Ankit on 7 December 2026.
 2. Client Executives can reassign client actions within their organisation.
 3. Backup approvers for away periods.
 
+### M14 build notes (8 December 2026)
+
+- **Where the PM manages client actions** (Ankit): inside Team, Actions, with a Client actions filter. A client action is an action item owned by a client user (or a Client Executive of the project's client). New action gives a client user one of three kinds: Do something, Upload a file, Answer questions (with the questions). Acknowledge and Approve are requests about an exact version of a change request or a plan version; they are sent from the change request (Send to client) and from Baselines (Send to client).
+- **Status clients see** (Ankit): a snapshot of the team's health, saved when someone on the team opens the project and refreshed when it changed or is 15 minutes old. The portal shows its age ("Status updated 3 hours ago"). Client users never read internal tables; every portal read and write is a database function that returns client visible data only.
+- Reasons shown to clients are worked out from client visible facts only: a milestone or deliverable that moved since the first baseline, overdue requests to the client, and blockers waiting on the client. A project At risk for internal reasons shows Needs attention with no reason.
+- Each recipient of an approval gets their own request. An Approver away on the day it is sent also sends it to their backup. The first answer closes the others, and the record keeps who answered, when and which version.
+- Upload or Shared elsewhere puts the action in Waiting for confirmation and the PM gets Confirm received in Needs your attention, with the link or files. Confirming completes the action and resolves the blocker it was holding up. Uploaded files become project documents From client.
+- Create client action on a blocker waiting on the client makes the blocker client visible. Requirement gap questions can be sent to a client user as one Answer questions action; the gaps are marked Asked.
+- The client's answer to a change request now comes from the portal (respond_change_request was replaced by portal_respond). Apply now stays for agreements reached outside Hourswise.
+- An overdue client action past the workspace escalation threshold makes health At risk (M05.05). The PM's Home shows client actions to confirm, overdue client actions and rejected requests; My work shows Requests I'm chasing; the Clients list counts pending client actions.
+- Preview as client opens the portal as a chosen client user of the project, read only, with a banner. The PM can hide the status per project in Project settings, Client portal.
+- On a phone the timeline is a list; the Gantt shows a moved milestone's first agreed date faintly.
+- Reports and demos show an empty state until M15 and M16. Reminders and escalation of client actions arrive with M13 governance.
+
 ## M15 Reporting and Intelligence
 
 Reports are structured summaries the PM checks and shares. Intelligence is patterns found in the project's history. They stay separate: an insight enters a report only when the PM adds it (Product Definition, section 1).

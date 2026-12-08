@@ -246,3 +246,76 @@ export async function replyQuestionAction(checkInId: string, projectId: string, 
     refresh();
     return { ok: true, message: "Reply sent." };
 }
+
+/* ------------------------------ Client actions (Spec D M14) ------------------------------ */
+
+const clientActionSchema = z.object({
+    title: z.string().trim().min(1, "Give the action a title.").max(300, "Keep the title under 300 characters."),
+    ownerId: uuid,
+    kind: z.enum(["task", "upload", "information"]),
+    details: z.string().max(4000).nullable().default(null),
+    dueDate: day.nullable().default(null),
+    questions: z.array(z.string().max(1000)).max(40).default([]),
+});
+
+export async function addClientActionAction(projectId: string, input: unknown, riskId: string | null = null): Promise<Done> {
+    const parsed = clientActionSchema.safeParse(input);
+    if (!uuid.safeParse(projectId).success || (riskId !== null && !uuid.safeParse(riskId).success)) return bad;
+    if (!parsed.success) return { ok: false, message: first(parsed.error) };
+    const { user, company, services } = await requireWorkspace();
+    const d = parsed.data;
+    const payload = { ...d, questions: d.questions.filter((q) => q.trim()).map((text) => ({ gapId: null, text: text.trim() })) };
+    const r = riskId
+        ? await services.coordination.clientActionFromBlocker({ user, company }, projectId, riskId, payload)
+        : await services.coordination.addClientAction({ user, company }, projectId, payload);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, id: r.data.id, message: "Sent to the client's portal." };
+}
+
+export async function confirmReceivedAction(actionId: string): Promise<Done> {
+    if (!uuid.safeParse(actionId).success) return bad;
+    const { user, company, services } = await requireWorkspace();
+    const r = await services.coordination.confirmReceived({ user, company }, actionId);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, message: "Confirmed. The client has been told." };
+}
+
+const questionsSchema = z.object({
+    ownerId: uuid,
+    dueDate: day.nullable().default(null),
+    questions: z.array(z.object({ gapId: uuid, question: z.string().trim().min(1, "Write each question.").max(1000) })).min(1, "Pick at least one question.").max(40),
+});
+
+export async function sendQuestionsAction(projectId: string, input: unknown): Promise<Done> {
+    const parsed = questionsSchema.safeParse(input);
+    if (!uuid.safeParse(projectId).success) return bad;
+    if (!parsed.success) return { ok: false, message: first(parsed.error) };
+    const { user, company, services } = await requireWorkspace();
+    const r = await services.coordination.sendQuestions({ user, company }, projectId, parsed.data);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, id: r.data.id, message: "Questions sent to the client's portal." };
+}
+
+const baselineSendSchema = z.object({
+    version: z.number().int().min(1),
+    kind: z.enum(["acknowledge", "approve"]),
+    summary: z.string().trim().min(1, "Write a short note for the client.").max(5000),
+    recipients: z.array(uuid).min(1, "Pick at least one client user.").max(30),
+    dueDate: day.nullable().default(null),
+});
+
+/** Send an approved plan version to the client to acknowledge or approve (M14.05, M07). */
+export async function sendBaselineAction(projectId: string, input: unknown): Promise<Done> {
+    const parsed = baselineSendSchema.safeParse(input);
+    if (!uuid.safeParse(projectId).success) return bad;
+    if (!parsed.success) return { ok: false, message: first(parsed.error) };
+    const { user, company, services } = await requireWorkspace();
+    const d = parsed.data;
+    const r = await services.coordination.sendBaseline({ user, company }, projectId, d);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, message: `Sent to ${r.data.sent} client user${r.data.sent === 1 ? "" : "s"}.` };
+}

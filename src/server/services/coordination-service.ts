@@ -1,4 +1,13 @@
 import { todayIn } from "@/lib/time-zones";
+import {
+    type ClientKind,
+    HAND_KINDS,
+    type Question,
+    type SubjectType,
+    questionsFromGaps,
+    withBackups,
+    workingDaysOverdue,
+} from "@/server/domain/client-action";
 import type { CompanyRecord } from "@/server/domain/company";
 import {
     type ActionItem,
@@ -23,7 +32,17 @@ import type { Team } from "@/server/domain/people";
 import { PlanGraph, inPlan } from "@/server/domain/plan";
 import type { AuthUser } from "@/server/domain/user";
 import { weekStarts } from "@/server/domain/workload";
-import type { AIDocument, CheckInRepository, CoordinationRepository, NewActionItem, NewLogEntry, PlanRepository } from "@/server/ports";
+import type {
+    AIDocument,
+    CheckInRepository,
+    CoordinationRepository,
+    DocumentRepository,
+    NewActionItem,
+    NewLogEntry,
+    PlanRepository,
+    PortalRepository,
+    RiskPatch,
+} from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
 import type { ChangeHistoryService } from "@/server/services/change-history-service";
@@ -37,6 +56,7 @@ type Person = { userId: string; name: string; role: "pm" | "member" | "client"; 
 const sender = ({ user, company }: Ctx): NotificationSender => ({ companyId: company.id, workspaceName: company.name, replyTo: user.email, actorId: user.id });
 const nameOf = (u: AuthUser) => u.fullName ?? u.email;
 const iso = /^\d{4}-\d{2}-\d{2}$/;
+const addDaysIso = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 const EXTRACT_SYSTEM = [
     "You read meeting notes for a project manager and pull out action items and decisions.",
@@ -80,7 +100,7 @@ export type BoardView = { columns: Record<BoardColumn, BoardCard[]>; canReorder:
 export class CoordinationService {
     constructor(
         private readonly repo: CoordinationRepository,
-        private readonly plans: Pick<PlanRepository, "load" | "canApprove" | "canEdit">,
+        private readonly plans: Pick<PlanRepository, "load" | "canApprove" | "canEdit" | "latestBaseline">,
         private readonly planService: Pick<PlanService, "addItem">,
         private readonly teams: { team(projectId: string): Promise<Team | null> },
         private readonly checkIns: Pick<CheckInRepository, "questions" | "names">,
@@ -94,11 +114,260 @@ export class CoordinationService {
         private readonly ai: Pick<AIService, "askJSON" | "status">,
         private readonly notifications: Notifier,
         private readonly history: Pick<ChangeHistoryService, "recordPatch" | "recordEvent">,
+        /** Spec D M14: client users of the project (Client Executives aren't on the team) and backup approvers. */
+        private readonly portal: Pick<PortalRepository, "people" | "backups"> | null = null,
+        /** Resolving a blocker when its client action is confirmed (M10.01). */
+        private readonly riskUpdates: { update(riskId: string, patch: RiskPatch): Promise<Result<null>> } | null = null,
+        /** Marking requirement gaps as asked when their questions go to the client (M06.06). */
+        private readonly gapUpdates: Pick<DocumentRepository, "updateGap" | "gaps"> | null = null,
     ) {}
 
     private async people(projectId: string): Promise<Person[]> {
-        const team = await this.teams.team(projectId);
-        return (team?.members ?? []).map((m) => ({ userId: m.userId, name: m.name ?? m.email, role: m.role, active: m.active }));
+        const [team, clients] = await Promise.all([this.teams.team(projectId), this.portal ? this.portal.people(projectId) : Promise.resolve([])]);
+        const members: Person[] = (team?.members ?? []).map((m) => ({ userId: m.userId, name: m.name ?? m.email, role: m.role, active: m.active }));
+        const known = new Set(members.map((m) => m.userId));
+        // Client Executives see every project of their organisation without being on its team.
+        for (const c of clients) if (!known.has(c.userId)) members.push({ userId: c.userId, name: c.name, role: "client", active: true });
+        return members;
+    }
+
+    /* ------------------------------ Client actions (Spec D M14) ------------------------------ */
+
+    /** Open client actions per project (Clients list, M03.03 with Spec D). */
+    async pendingClientActions(projectIds: string[]): Promise<Map<string, number>> {
+        const out = new Map<string, number>();
+        if (!projectIds.length) return out;
+        for (const a of await this.repo.clientActions(projectIds))
+            if (a.status === "open" || a.status === "waiting") out.set(a.projectId, (out.get(a.projectId) ?? 0) + 1);
+        return out;
+    }
+
+    /** Client users who can see this project: team client users and the client's executives. */
+    async clientUsers(projectId: string): Promise<{ userId: string; name: string; approver: boolean }[]> {
+        const [people, portal] = await Promise.all([this.people(projectId), this.portal ? this.portal.people(projectId) : Promise.resolve([])]);
+        const approvers = new Set(portal.filter((p) => p.approver).map((p) => p.userId));
+        return people.filter((p) => p.role === "client" && p.active).map((p) => ({ userId: p.userId, name: p.name, approver: approvers.has(p.userId) }));
+    }
+
+    /**
+     * Gives a client user something to do, upload or answer (Product Definition 3). Requests to acknowledge or
+     * approve go through `requestResponse`, which knows what they are about.
+     */
+    async addClientAction(
+        ctx: Ctx,
+        projectId: string,
+        input: {
+            title: string;
+            ownerId: string;
+            kind: ClientKind;
+            details: string | null;
+            dueDate: string | null;
+            questions?: Question[];
+            riskId?: string | null;
+            source?: NewActionItem["source"];
+        },
+    ): Promise<Result<{ id: string }>> {
+        if (!HAND_KINDS.includes(input.kind)) return fail("invalid", "Pick what the client needs to do.");
+        const people = await this.people(projectId);
+        if (!people.some((p) => p.userId === input.ownerId && p.role === "client" && p.active))
+            return fail("invalid", "Pick a client user who can see this project.");
+        if (input.kind === "information" && !input.questions?.some((q) => q.text.trim())) return fail("invalid", "Add at least one question.");
+        const saved = await this.addActions(ctx, projectId, [
+            {
+                title: input.title,
+                ownerId: input.ownerId,
+                ownerName: null,
+                dueDate: input.dueDate,
+                source: input.source ?? (input.riskId ? "risk" : "manual"),
+                logEntryId: null,
+                sourceQuote: null,
+                riskId: input.riskId ?? null,
+                kind: input.kind,
+                details: input.details?.trim() || null,
+                questions: (input.questions ?? []).filter((q) => q.text.trim()).slice(0, 40),
+            },
+        ]);
+        if (!saved.ok) return saved as Result<never>;
+        return ok({ id: saved.data.ids[0] });
+    }
+
+    /** "Create client action" on a blocker that waits on the client (M10.01): the blocker becomes client visible and follows it. */
+    async clientActionFromBlocker(
+        ctx: Ctx,
+        projectId: string,
+        riskId: string,
+        input: { title: string; ownerId: string; kind: ClientKind; details: string | null; dueDate: string | null },
+    ): Promise<Result<{ id: string }>> {
+        const r = await this.addClientAction(ctx, projectId, { ...input, riskId, source: "risk" });
+        if (!r.ok) return r;
+        await this.riskUpdates?.update(riskId, { clientVisible: true, waitingOn: "client" });
+        return r;
+    }
+
+    /** Send requirement gap questions to a client user as one client action (M06.06); the gaps are marked asked. */
+    async sendQuestions(ctx: Ctx, projectId: string, input: { ownerId: string; dueDate: string | null; questions: { gapId: string; question: string }[] }) {
+        const gaps = this.gapUpdates ? await this.gapUpdates.gaps(projectId) : [];
+        const chosen = input.questions
+            .map((q) => ({ id: q.gapId, question: q.question, text: gaps.find((g) => g.id === q.gapId)?.text ?? q.question }))
+            .filter((q) => gaps.some((g) => g.id === q.id));
+        if (!chosen.length) return fail("invalid", "Pick at least one question.");
+        const r = await this.addClientAction(ctx, projectId, {
+            title: `Answer ${chosen.length} question${chosen.length === 1 ? "" : "s"} about the scope`,
+            ownerId: input.ownerId,
+            kind: "information",
+            details: "Your answers help us close gaps in the requirements before we plan the work.",
+            dueDate: input.dueDate,
+            questions: questionsFromGaps(chosen),
+            source: "gaps",
+        });
+        if (!r.ok) return r;
+        for (const q of chosen)
+            await this.gapUpdates?.updateGap(q.id, {
+                question: q.question.trim().slice(0, 1000),
+                askedAt: new Date().toISOString(),
+                askedHow: "client_action",
+            });
+        return r;
+    }
+
+    /**
+     * Ask client users to acknowledge or approve an exact version of something (Product Definition 3, M14.05).
+     * Each person gets their own request; an Approver who is away also sends it to their backup. The first answer
+     * closes the others.
+     */
+    async requestResponse(
+        ctx: Ctx,
+        projectId: string,
+        input: {
+            kind: "acknowledge" | "approve";
+            subjectType: SubjectType;
+            subjectId: string;
+            version: number;
+            title: string;
+            summary: string;
+            recipients: string[];
+            dueDate: string | null;
+        },
+    ): Promise<Result<{ sent: number }>> {
+        const people = (await this.people(projectId)).filter((p) => p.role === "client" && p.active);
+        if (!input.recipients.length || !input.recipients.every((r) => people.some((p) => p.userId === r)))
+            return fail("invalid", "Pick client users on this project.");
+        const today = todayIn(ctx.company.timezone ?? null);
+        const away = input.kind === "approve" && this.portal ? await this.portal.backups(projectId, input.recipients, today) : [];
+        const to = withBackups(input.recipients, away);
+        const saved = await this.repo.addActions(
+            ctx.company.id,
+            ctx.user.id,
+            to.map((ownerId) => ({
+                projectId,
+                title: input.title.trim().slice(0, 300),
+                ownerId,
+                ownerName: null,
+                dueDate: input.dueDate,
+                source: input.subjectType,
+                logEntryId: null,
+                planItemId: null,
+                riskId: null,
+                sourceQuote: null,
+                kind: input.kind,
+                subjectType: input.subjectType,
+                subjectId: input.subjectId,
+                subjectVersion: input.version,
+                summary: input.summary.trim().slice(0, 5000),
+            })),
+        );
+        if (!saved.ok) return saved as Result<never>;
+        await this.notifications.notify(sender(ctx), {
+            type: "client_request",
+            recipients: to,
+            projectId,
+            title: `${input.kind === "approve" ? "Please approve" : "Please acknowledge"}: ${input.title}`,
+            body: input.summary.slice(0, 1500),
+            link: "/portal",
+            actionLabel: input.kind === "approve" ? "Review and approve" : "Review",
+            reason: "you are a client contact on this project",
+            inApp: true,
+            email: true,
+        });
+        return ok({ sent: to.length });
+    }
+
+    /** Send an approved plan version to the client (M14.05): only the PM, only the latest baseline, approve needs Approvers. */
+    async sendBaseline(
+        ctx: Ctx,
+        projectId: string,
+        input: { version: number; kind: "acknowledge" | "approve"; summary: string; recipients: string[]; dueDate: string | null },
+    ): Promise<Result<{ sent: number }>> {
+        if (!(await this.plans.canApprove(projectId))) return fail("not_pm", "Only the project's PM sends the plan to the client.");
+        const latest = await this.plans.latestBaseline(projectId);
+        if (!latest || latest.version !== input.version) return fail("stale", "A newer version of the plan exists. Send that one instead.");
+        if (input.kind === "approve") {
+            const approvers = this.portal ? (await this.portal.people(projectId)).filter((p) => p.approver).map((p) => p.userId) : [];
+            if (!input.recipients.every((r) => approvers.includes(r)))
+                return fail("not_approver", "Only client users with Approver can approve. Pick an approver, or send it to acknowledge.");
+        }
+        return this.requestResponse(ctx, projectId, {
+            kind: input.kind,
+            subjectType: "baseline",
+            // Baselines are found by project and version; the project stands in as the subject.
+            subjectId: projectId,
+            version: latest.version,
+            title: `Plan version ${latest.version}`,
+            summary: input.summary,
+            recipients: input.recipients,
+            dueDate: input.dueDate,
+        });
+    }
+
+    /** Confirm received (M14.04): completes the action and resolves the blocker it was holding up. */
+    async confirmReceived(ctx: Ctx, actionId: string): Promise<Result<null>> {
+        const a = await this.repo.action(actionId);
+        if (!a) return fail("not_found", "We couldn't find that action.");
+        if (!(await this.plans.canApprove(a.projectId))) return fail("not_pm", "Only the project's PM confirms what the client shared.");
+        const r = await this.repo.confirm(actionId, ctx.user.id);
+        if (!r.ok) return r;
+        if (a.riskId)
+            await this.riskUpdates
+                ?.update(a.riskId, { status: "resolved", outcome: `The client provided it: ${a.title}`.slice(0, 2000) })
+                .catch(() => undefined);
+        await this.history.recordEvent({ companyId: ctx.company.id, projectId: a.projectId, changedBy: ctx.user.id }, "action_item", actionId, "confirmed", {
+            title: a.title,
+        });
+        if (a.ownerId)
+            await this.notifications.notify(sender(ctx), {
+                type: "client_action_confirmed",
+                recipients: [a.ownerId],
+                projectId: a.projectId,
+                title: `Received, thank you: ${a.title}`,
+                link: "/portal",
+                reason: "you shared this with the team",
+                inApp: true,
+                email: false,
+            });
+        return ok(null);
+    }
+
+    /** Requests I'm chasing (M04.04, PM version): client actions on projects I lead that wait on the client or on me. */
+    async chasing(company: CompanyRecord, led: { id: string; name: string }[]) {
+        const today = todayIn(company.timezone ?? null);
+        const { calendar } = PlanService.calendarFor(company.settings);
+        const names = new Map(led.map((p) => [p.id, p.name]));
+        const items = await this.repo.clientActions(led.map((p) => p.id));
+        const owners = new Map<string, string>();
+        for (const p of led.slice(0, 30)) for (const person of await this.people(p.id)) owners.set(person.userId, person.name);
+        return items
+            .map((a) => ({
+                ...a,
+                projectName: names.get(a.projectId) ?? "",
+                ownerLabel: a.ownerId ? (owners.get(a.ownerId) ?? "Client") : a.ownerName,
+                daysOverdue: a.status === "open" ? workingDaysOverdue(a.dueDate, today, calendar) : 0,
+            }))
+            .sort(
+                (a, b) =>
+                    Number(b.status === "waiting") - Number(a.status === "waiting") ||
+                    b.daysOverdue - a.daysOverdue ||
+                    (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9"),
+            );
     }
 
     /* ------------------------------ Decision and Meeting Log (M09.01) ------------------------------ */
@@ -368,6 +637,8 @@ export class CoordinationService {
         if (!saved.ok) return saved;
         const to = new Map<string, string[]>();
         items.forEach((a) => a.ownerId && a.ownerId !== ctx.user.id && (to.get(a.ownerId) ?? to.set(a.ownerId, []).get(a.ownerId)!).push(a.title.trim()));
+        // Client users find theirs in the portal (Spec D M14.03).
+        const clients = to.size ? new Set((await this.people(projectId)).filter((p) => p.role === "client").map((p) => p.userId)) : new Set<string>();
         for (const [ownerId, titles] of to)
             await this.notifications.notify(sender(ctx), {
                 type: "action_assigned",
@@ -375,7 +646,7 @@ export class CoordinationService {
                 projectId,
                 title: titles.length === 1 ? `${nameOf(ctx.user)} gave you an action: ${titles[0]}` : `${nameOf(ctx.user)} gave you ${titles.length} actions`,
                 body: titles.length > 1 ? titles.join(", ") : null,
-                link: "/my-work",
+                link: clients.has(ownerId) ? "/portal" : "/my-work",
                 reason: "you own this action",
                 inApp: true,
                 email: true,
@@ -624,7 +895,53 @@ export class CoordinationService {
                     action: { label: "See gaps", href: `/projects/${p.id}/team/gaps` },
                     level: 1,
                 });
-            const overdue = actions.filter((a) => a.status === "open" && a.dueDate && a.dueDate < today);
+            // Spec D M14: what the client shared, waiting for the PM to confirm receipt (M14.04 AC).
+            for (const a of actions.filter((x) => x.forClient && x.status === "waiting"))
+                out.push({
+                    key: `client_waiting:${a.id}`,
+                    type: "client_waiting",
+                    title: `Confirm you received: ${a.title}`,
+                    detail:
+                        a.sharedLink ??
+                        (a.documentIds?.length ? `${a.documentIds.length} file${a.documentIds.length > 1 ? "s" : ""} uploaded` : (a.clientNote ?? null)),
+                    projectId: p.id,
+                    projectName: p.name,
+                    since: a.submittedAt ?? a.createdAt,
+                    action: { label: "Confirm received", href: `/projects/${p.id}/team/actions?action=${a.id}` },
+                    level: 1,
+                });
+            // Overdue client actions (M04.03 type 4); escalation past the threshold arrives with governance (M13.03).
+            const clientOverdue = actions.filter((a) => a.forClient && a.status === "open" && a.dueDate && a.dueDate < today);
+            for (const a of clientOverdue)
+                out.push({
+                    key: `client_overdue:${a.id}`,
+                    type: "client_action_overdue",
+                    title: `Waiting on the client: ${a.title}`,
+                    detail: `Due ${a.dueDate}`,
+                    projectId: p.id,
+                    projectName: p.name,
+                    since: a.dueDate!,
+                    action: { label: "Open", href: `/projects/${p.id}/team/actions?action=${a.id}` },
+                    level: 1,
+                });
+            // A request the client rejected (M04.03 type 3).
+            for (const a of actions.filter((x) => x.response === "rejected" && x.respondedAt && x.respondedAt.slice(0, 10) >= addDaysIso(today, -14)))
+                out.push({
+                    key: `request_rejected:${a.id}`,
+                    type: "request_rejected",
+                    title: `Rejected by the client: ${a.title}`,
+                    detail: a.responseReason ?? null,
+                    projectId: p.id,
+                    projectName: p.name,
+                    since: a.respondedAt!,
+                    action: {
+                        label: "Open",
+                        href:
+                            a.subjectType === "change_request" && a.subjectId ? `/projects/${p.id}/changes/${a.subjectId}` : `/projects/${p.id}/plan/baselines`,
+                    },
+                    level: 1,
+                });
+            const overdue = actions.filter((a) => !a.forClient && a.status === "open" && a.dueDate && a.dueDate < today);
             if (overdue.length)
                 out.push({
                     key: `actions_overdue:${p.id}`,

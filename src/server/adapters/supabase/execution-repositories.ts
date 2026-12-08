@@ -243,6 +243,7 @@ export class SupabaseRiskRepository implements RiskRepository {
             ["targetDate", "target_date"],
         ];
         for (const [k, c] of map) if (patch[k] !== undefined) row[c] = patch[k];
+        if (patch.clientVisible !== undefined) row.client_visible = patch.clientVisible;
         if (Object.keys(row).length) {
             const { data, error } = await this.db.from("project_risks").update(row).eq("id", riskId).select("id");
             if (error) return riskError(error, "We couldn't save that. Try again.");

@@ -33,6 +33,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
             budgetVisibility={p.budgetVisibility}
             workspaceBudgetRule={config.governance.budgetVisibility}
             checkIns={checkIns}
+            clientStatusHidden={p.clientStatusHidden}
             initial={{
                 name: p.name,
                 scopeSummary: p.scopeSummary ?? "",

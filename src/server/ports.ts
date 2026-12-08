@@ -224,6 +224,7 @@ export interface ProjectRepository {
     setPlanChanges(projectId: string, value: ProjectRecord["planChanges"]): Promise<Result<null>>;
     setHealthNote(projectId: string, note: string | null, by: string): Promise<Result<null>>;
     setHealthSettings(projectId: string, settings: Record<string, number>): Promise<Result<null>>;
+    setClientStatusHidden(projectId: string, hidden: boolean): Promise<Result<null>>;
     /** M05.10 through the database functions that check the caller. */
     lifecycle(action: "archive" | "restore" | "delete" | "restore_deleted", projectId: string, typedName?: string): Promise<Result<null>>;
     deletedProjects(companyId: string): Promise<{ id: string; name: string; clientName: string | null; deletedAt: string; deletedByName: string | null }[]>;
@@ -778,7 +779,7 @@ export type RiskPatch = Partial<
         | "targetDate"
         | "linkedItemIds"
     >
->;
+> & { clientVisible?: boolean };
 
 /** The register (M10). Who may do what is decided by the database (PMs accept, close and delete). */
 export interface RiskRepository {
@@ -941,6 +942,10 @@ export type NewLogEntry = Omit<LogEntry, "id" | "createdBy" | "createdAt" | "upd
 export type NewActionItem = Omit<ActionItem, "id" | "status" | "completedAt" | "createdBy" | "createdAt"> & { status?: ActionItem["status"] };
 
 export interface CoordinationRepository {
+    /** Client actions still waiting on someone (Spec D M14). */
+    clientActions(projectIds: string[]): Promise<ActionItem[]>;
+    confirm(id: string, by: string): Promise<Result<null>>;
+    answeredRequests(projectIds: string[], since: string): Promise<ActionItem[]>;
     entries(projectId: string): Promise<LogEntry[]>;
     entry(id: string): Promise<LogEntry | null>;
     addEntry(companyId: string, createdBy: string, e: NewLogEntry): Promise<Result<{ id: string }>>;
@@ -1059,4 +1064,104 @@ export interface RiskScanRepository {
     updateSuggestions(scanId: string, suggestions: ScanSuggestion[]): Promise<Result<null>>;
     dismissed(projectId: string): Promise<Set<string>>;
     dismiss(projectId: string, companyId: string, userId: string, d: { signature: string; title: string; reason: string | null }): Promise<Result<null>>;
+}
+
+/* ------------------------------ Client portal (Spec D M14) ------------------------------ */
+
+export type PortalProjectCard = {
+    id: string;
+    name: string;
+    status: string;
+    startDate: string | null;
+    endDate: string | null;
+    statusHidden: boolean;
+    level: string | null;
+    statusAt: string | null;
+    planned: number | null;
+    actual: number | null;
+    phase: string | null;
+    nextMilestone: { title: string; date: string } | null;
+    pending: number;
+};
+
+export type PortalAction = {
+    id: string;
+    projectId: string;
+    projectName: string;
+    kind: import("@/server/domain/client-action").ClientKind;
+    title: string;
+    details: string | null;
+    ownerId: string;
+    ownerName: string | null;
+    mine: boolean;
+    dueDate: string | null;
+    status: "open" | "waiting" | "done" | "cancelled";
+    questions: import("@/server/domain/client-action").Question[];
+    answers: string[] | null;
+    summary: string | null;
+    subjectType: import("@/server/domain/client-action").SubjectType | null;
+    subjectId: string | null;
+    subjectVersion: number | null;
+    response: "approved" | "acknowledged" | "rejected" | null;
+    responseReason: string | null;
+    respondedAt: string | null;
+    sharedLink: string | null;
+    clientNote: string | null;
+    submittedAt: string | null;
+    askedBy: string | null;
+    createdAt: string;
+    blocks: string | null;
+    documents: { id: string; title: string }[];
+};
+
+export type PortalProject = {
+    id: string;
+    name: string;
+    status: string;
+    startDate: string | null;
+    endDate: string | null;
+    statusHidden: boolean;
+    executive: boolean;
+    approver: boolean;
+    viewer: string;
+    clientStatus: { level: string; planned: number | null; actual: number | null; at: string } | null;
+    hasBaseline: boolean;
+    plan: import("@/server/domain/client-action").PortalPlanItem[];
+    blockers: { id: string; title: string; openedAt: string; waitingOnClient: boolean }[];
+    documents: { id: string; title: string; fromClient: boolean; addedAt: string; version: number | null }[];
+    changes: {
+        id: string;
+        number: number;
+        title: string;
+        summary: string | null;
+        status: string;
+        source: string;
+        requestedOn: string;
+        sentAt: string | null;
+        appliedAt: string | null;
+        mine: boolean;
+    }[];
+};
+
+export type PortalPerson = { userId: string; name: string; role: "executive" | "project_member"; approver: boolean; awayFrom: string | null; awayUntil: string | null; backup: string | null };
+export type PortalMe = { approver: boolean; role: string; awayFrom: string | null; awayUntil: string | null; backup: string | null; colleagues: { userId: string; name: string }[] };
+
+export interface PortalRepository {
+    projects(companyId: string): Promise<PortalProjectCard[]>;
+    actions(companyId: string, projectId?: string | null, as?: string | null): Promise<PortalAction[]>;
+    project(projectId: string, as?: string | null): Promise<PortalProject | null>;
+    updates(projectId: string, as?: string | null): Promise<{ kind: string; text: string; at: string }[]>;
+    people(projectId: string): Promise<PortalPerson[]>;
+    me(companyId: string): Promise<PortalMe | null>;
+    respond(actionId: string, response: "approved" | "acknowledged" | "rejected", reason: string | null): Promise<Result<null>>;
+    submit(actionId: string, link: string | null, note: string | null, answers: string[] | null): Promise<Result<{ waiting: boolean }>>;
+    addUpload(actionId: string, file: { fileName: string; path: string; mimeType: string; sizeBytes: number }): Promise<Result<{ documentId: string }>>;
+    reassign(actionId: string, to: string): Promise<Result<null>>;
+    requestChange(projectId: string, c: { title: string; why: string | null; urgency: "low" | "normal" | "high"; attachments: { path: string; fileName: string }[] }): Promise<Result<{ id: string; number: number }>>;
+    setAway(companyId: string, away: { from: string; until: string; backup: string } | null): Promise<Result<null>>;
+    documentFile(documentId: string, as?: string | null): Promise<{ path: string; fileName: string } | null>;
+    /** Saves the status clients see (Ankit, 8 Dec 2026): written when the team views the project. */
+    saveClientStatus(projectId: string, level: string, planned: number | null, actual: number | null): Promise<void>;
+    /** Approvers away on a date, with their backup (M14.05). */
+    backups(projectId: string, userIds: string[], on: string): Promise<{ userId: string; backup: string }[]>;
 }

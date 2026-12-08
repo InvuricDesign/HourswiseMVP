@@ -22,6 +22,18 @@ const STATUS: Record<AssignedItem["status"], string> = {
 };
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 
+/** Requests I'm chasing (M04.04, PM version): client actions waiting on the client, or on me to confirm. */
+export type ChasingRow = {
+    id: string;
+    projectId: string;
+    projectName: string;
+    title: string;
+    ownerLabel: string | null;
+    dueDate: string | null;
+    status: "open" | "waiting" | "done" | "cancelled";
+    daysOverdue: number;
+};
+
 export type MyActionRow = { id: string; projectId: string; projectName: string; title: string; dueDate: string | null };
 type Row = ({ kind: "task" } & AssignedItem) | ({ kind: "action" } & MyActionRow);
 export type MyWorkGroupsData = { today: Row[]; upcoming: Row[]; waiting: Row[]; later: Row[] };
@@ -45,8 +57,10 @@ export const MyWorkList = ({
     today,
     stale = {},
     checkIn = null,
+    chasing = [],
     preview = false,
 }: {
+    chasing?: ChasingRow[];
     groups: MyWorkGroupsData;
     today: string;
     /** Stale-Task Flag (M08.06): item id to "No update for 4 working days". */
@@ -100,6 +114,53 @@ export const MyWorkList = ({
                         )}
                     </section>
                 ))}
+                {chasing.length > 0 && (
+                    <section className="hw-rise rounded-xl border border-secondary" aria-labelledby="g-chasing">
+                        <h2
+                            id="g-chasing"
+                            className="flex items-center gap-2 border-b border-secondary px-5 py-3 font-display text-md font-semibold text-primary"
+                        >
+                            Requests I&apos;m chasing <span className="text-sm font-normal text-tertiary">{chasing.length}</span>
+                        </h2>
+                        <ul className="divide-y divide-secondary">
+                            {chasing.map((c) => (
+                                <li key={c.id} data-chasing-item>
+                                    <Link
+                                        href={preview ? "#" : `/projects/${c.projectId}/team/actions?action=${c.id}`}
+                                        className="flex flex-wrap items-center gap-3 px-5 py-3 transition hover:bg-primary_hover"
+                                    >
+                                        <Target04 className="size-4 shrink-0 text-fg-quaternary" />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-sm text-primary">{c.title}</span>
+                                            <span className="block truncate text-xs text-tertiary">
+                                                {c.projectName}
+                                                {c.ownerLabel ? `, ${c.ownerLabel}` : ""}
+                                            </span>
+                                        </span>
+                                        <span
+                                            className={cx(
+                                                "shrink-0 text-right text-sm",
+                                                c.status === "waiting"
+                                                    ? "font-medium text-brand-secondary"
+                                                    : c.daysOverdue > 0
+                                                      ? "font-medium text-error-primary"
+                                                      : "text-tertiary",
+                                            )}
+                                        >
+                                            {c.status === "waiting"
+                                                ? "Confirm received"
+                                                : c.daysOverdue > 0
+                                                  ? `${c.daysOverdue} working day${c.daysOverdue === 1 ? "" : "s"} overdue`
+                                                  : c.dueDate
+                                                    ? `Due ${fmt(c.dueDate)}`
+                                                    : "No date"}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
             </div>
         </PageFrame>
     );

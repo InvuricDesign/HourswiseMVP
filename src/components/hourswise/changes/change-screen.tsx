@@ -384,7 +384,7 @@ const Outcome = ({
                         {cr.sentVersion}){cr.dueOn ? `, answer due ${shortDate(cr.dueOn)}` : ""}.
                     </p>
                     <p className="text-sm text-tertiary">
-                        The client answers in their portal once it is ready. If they agreed by email or a call, use Apply now.
+                        The client answers in their portal. If they agreed by email or a call, use Apply now.
                     </p>
                     <div className="flex flex-wrap gap-2">{applyNow}</div>
                 </>

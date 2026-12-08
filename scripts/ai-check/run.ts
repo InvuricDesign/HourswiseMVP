@@ -205,6 +205,7 @@ async function main() {
                 archivedAt: null,
                 healthNote: null,
                 healthSettings: {},
+                clientStatusHidden: false,
                 budgetVisibility: null,
                 canSeeBudget: true,
                 source: "documents",

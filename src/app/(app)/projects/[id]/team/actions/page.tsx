@@ -13,7 +13,7 @@ export default async function ActionsPage({
     searchParams,
 }: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ new?: string; title?: string; entry?: string; source?: string }>;
+    searchParams: Promise<{ new?: string; title?: string; entry?: string; source?: string; action?: string }>;
 }) {
     const [{ id }, q] = await Promise.all([params, searchParams]);
     if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -43,7 +43,14 @@ export default async function ActionsPage({
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Actions</h1>
                     <p className="text-md text-tertiary">Commitments from meetings and conversations, each with one owner and a due date.</p>
                 </div>
-                <ActionsScreen projectId={id} view={view} phases={phases} prefill={view.canWork && !archived ? prefill : null} archived={archived} />
+                <ActionsScreen
+                    projectId={id}
+                    view={view}
+                    phases={phases}
+                    prefill={view.canWork && !archived ? prefill : null}
+                    focus={q.action && /^[0-9a-f-]{36}$/i.test(q.action) ? q.action : null}
+                    archived={archived}
+                />
             </div>
         </>
     );

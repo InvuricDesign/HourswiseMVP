@@ -23,11 +23,14 @@ export default async function MyWorkPage() {
     ]);
     const pendingCheckIn =
         checkIn && checkIn.open && checkIn.status !== "submitted" ? { dayLabel: checkIn.dayLabel, missed: checkIn.status === "missed" } : null;
-    if (!items.length && !actions.length) return <MyWorkEmpty />;
+    const rows = await services.projects.rows(company.id);
+    // Requests I'm chasing (Spec D M04.04): client actions on the client projects I lead.
+    const led = rows.filter((r) => !r.archivedAt && r.pmIds.includes(user.id)).map((r) => ({ id: r.id, name: r.name }));
+    const chasing = led.length ? await services.coordination.chasing(company, led).catch(() => []) : [];
+    if (!items.length && !actions.length && !chasing.length) return <MyWorkEmpty />;
     const today = todayIn(company.timezone ?? null);
     const projectIds = [...new Set([...items.map((i) => i.projectId), ...actions.map((a) => a.projectId)])];
-    const [rows, activity, order] = await Promise.all([
-        services.projects.rows(company.id),
+    const [activity, order] = await Promise.all([
         services.checkIns.activity(projectIds),
         services.coordination.orderFor(company, projectIds).catch(() => new Map<string, number>()),
     ]);
@@ -55,5 +58,13 @@ export default async function MyWorkPage() {
         })),
     ];
     const groups = myWorkGroups(work, order, today, PlanService.calendarFor(company.settings).calendar);
-    return <MyWorkList groups={groups} today={today} stale={stale} checkIn={pendingCheckIn} />;
+    return (
+        <MyWorkList
+            groups={groups}
+            today={today}
+            stale={stale}
+            checkIn={pendingCheckIn}
+            chasing={chasing.map((c) => ({ id: c.id, projectId: c.projectId, projectName: c.projectName, title: c.title, ownerLabel: c.ownerLabel, dueDate: c.dueDate, status: c.status, daysOverdue: c.daysOverdue }))}
+        />
+    );
 }

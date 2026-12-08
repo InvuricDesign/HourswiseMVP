@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Archive, ArrowRight, Building07, Calendar, Check, CheckCircle, File06, Settings01, Users01 } from "@untitledui/icons";
+import { Archive, ArrowRight, Building07, Calendar, Check, CheckCircle, Eye, File06, Settings01, Users01 } from "@untitledui/icons";
 import { markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
@@ -311,9 +311,16 @@ export const ProjectOverview = ({
                 assistant={!preview}
                 actions={
                     extras.canManage ? (
-                        <Button size="sm" color="secondary" iconLeading={Settings01} href={`/projects/${project.id}/edit`}>
-                            Project settings
-                        </Button>
+                        <>
+                            {project.kind === "client" && (
+                                <Button size="sm" color="tertiary" iconLeading={Eye} href={preview ? "#" : `/client-preview/${project.id}`}>
+                                    Preview as client
+                                </Button>
+                            )}
+                            <Button size="sm" color="secondary" iconLeading={Settings01} href={`/projects/${project.id}/edit`}>
+                                Project settings
+                            </Button>
+                        </>
                     ) : undefined
                 }
             />

@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { archiveAction, deleteProjectAction, saveDetailsAction, saveHealthSettingsAction, setBudgetVisibilityAction } from "@/app/(app)/projects/[id]/edit/actions";
+import { archiveAction, deleteProjectAction, saveDetailsAction, saveHealthSettingsAction, setBudgetVisibilityAction, setClientStatusHiddenAction } from "@/app/(app)/projects/[id]/edit/actions";
 import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS, type BudgetVisibility } from "@/server/domain/project";
 import { Button } from "@/components/base/buttons/button";
+import { Toggle } from "@/components/base/toggle/toggle";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { DecisionDialog, type PendingDecision } from "@/components/hourswise/plan/plan-dialogs";
@@ -151,6 +152,35 @@ export const HealthSettingsForm = ({ projectId, initial, preview = false }: { pr
                     Save health rules
                 </Button>
             </div>
+        </Section>
+    );
+};
+
+/** M14.02: whether client users see the project's status in the portal. Hidden, they see what's planned and done only. */
+export const ClientStatusForm = ({ projectId, hidden, preview = false }: { projectId: string; hidden: boolean; preview?: boolean }) => {
+    const [v, setV] = useState(!hidden);
+    const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+    const [pending, start] = useTransition();
+    return (
+        <Section id="client-portal" title="Client portal" description="Client users see a simple status (On track, Needs attention, Delayed) with the reasons in plain words. Turn it off to show only what's planned and done.">
+            {msg && (
+                <div className="mb-3">
+                    <FormAlert tone={msg.tone}>{msg.text}</FormAlert>
+                </div>
+            )}
+            <Toggle
+                label="Show the project status to the client"
+                isSelected={v}
+                isDisabled={pending}
+                onChange={(show) =>
+                    start(async () => {
+                        if (preview) return setMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
+                        const r = await setClientStatusHiddenAction(projectId, !show).catch(() => unreachable);
+                        if (r.ok) setV(show);
+                        setMsg(r.ok ? { tone: "success", text: show ? "Clients see the status again." : "The status is hidden from clients." } : { tone: "error", text: "message" in r ? r.message : "Try again." });
+                    })
+                }
+            />
         </Section>
     );
 };

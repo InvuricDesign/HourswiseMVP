@@ -186,7 +186,7 @@ export const SendDialog = ({
                 <textarea id="client-summary" className={cx(area, "min-h-48")} value={summary} maxLength={5000} onChange={(e) => setSummary(e.target.value)} />
                 {aiNote && <span className="text-xs text-tertiary">{aiNote}</span>}
                 <span className="text-xs text-tertiary">
-                    Until the client portal is ready, they get this by email and reply to you. Record their answer with Apply now.
+                    They get it in their client portal and by email, and answer there. If they agree by email or on a call instead, record it with Apply now.
                 </span>
             </div>
         </Sheet>

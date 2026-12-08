@@ -62,6 +62,15 @@ export async function saveHealthSettingsAction(projectId: string, value: unknown
     return { ok: true };
 }
 
+export async function setClientStatusHiddenAction(projectId: string, hidden: boolean): Promise<SettingsResult> {
+    if (!UUID.test(projectId)) return bad;
+    const { user, services } = await requireWorkspace();
+    const r = await services.projects.setClientStatusHidden(user, projectId, hidden === true);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    revalidatePath(`/projects/${projectId}`, "layout");
+    return { ok: true };
+}
+
 export async function setBudgetVisibilityAction(projectId: string, rule: string | null): Promise<SettingsResult> {
     if (!UUID.test(projectId)) return bad;
     const v = rule === "admins" || rule === "pms" || rule === "team" ? rule : null;

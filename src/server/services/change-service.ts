@@ -209,8 +209,8 @@ const BROADCAST_SYSTEM = [
 
 /**
  * Change control (Spec C M11): capture, impact (with an optional AI draft), decide, send to the client,
- * apply to a new baseline, broadcast, and the Change Log. The client's answer arrives with the portal (Spec D);
- * until then an agreement reached elsewhere is recorded with Apply now.
+ * apply to a new baseline, broadcast, and the Change Log. The client answers in the portal (Spec D M14.05);
+ * an agreement reached elsewhere is recorded with Apply now.
  */
 export class ChangeService {
     constructor(
@@ -247,6 +247,23 @@ export class ChangeService {
         private readonly ai: Pick<AIService, "askJSON" | "askText" | "status">,
         private readonly notifications: Notifier,
         private readonly history: Pick<ChangeHistoryService, "recordEvent">,
+        /** Spec D M14.05: a request in the client portal per recipient (with backups for away approvers). */
+        private readonly requests: {
+            requestResponse(
+                ctx: Ctx,
+                projectId: string,
+                input: {
+                    kind: "acknowledge" | "approve";
+                    subjectType: "change_request";
+                    subjectId: string;
+                    version: number;
+                    title: string;
+                    summary: string;
+                    recipients: string[];
+                    dueDate: string | null;
+                },
+            ): Promise<Result<{ sent: number }>>;
+        } | null = null,
     ) {}
 
     private async members(projectId: string): Promise<Member[]> {
@@ -798,13 +815,27 @@ export class ChangeService {
         });
         if (!r.ok) return r;
         await this.record(ctx, cr, "sent_to_client", { kind: input.kind, version: cr.version, recipients: input.recipients });
-        // The client's own answer arrives with the portal (Spec D); until then they reply to the PM.
+        // The client answers in the portal (Spec D M14.05): one request per person, the first answer counts.
+        if (this.requests) {
+            const sent = await this.requests.requestResponse(ctx, project.id, {
+                kind: input.kind,
+                subjectType: "change_request",
+                subjectId: id,
+                version: cr.version,
+                title: `${crCode(cr.number)} ${cr.title}`,
+                summary: input.summary,
+                recipients: input.recipients,
+                dueDate: input.dueOn,
+            });
+            if (!sent.ok) return fail(sent.error.code, `Saved as sent, but the client request failed: ${sent.error.message}`);
+            return ok(null);
+        }
         await this.notifications.notify(sender(ctx), {
             type: "change_sent",
             recipients: input.recipients,
             projectId: project.id,
             title: `${input.kind === "approve" ? "Please approve" : "Please note"}: a change to ${project.name}`,
-            body: `${input.summary}\n\n${input.kind === "approve" ? "To approve or decline, reply to this email." : "Reply to this email if you have questions."}${input.dueOn ? ` We'd appreciate an answer by ${input.dueOn}.` : ""}`,
+            body: input.summary,
             link: "/portal",
             reason: "you are a client contact on this project",
             inApp: true,

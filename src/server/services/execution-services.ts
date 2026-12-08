@@ -58,6 +58,8 @@ export type RegisterView = {
     canManage: boolean;
     canWork: boolean;
     members: { userId: string; name: string }[];
+    /** Client users who can be given a client action (Spec D M14.03); filled by the page. */
+    clients?: { userId: string; name: string }[];
     tasks: { id: string; title: string; type: string }[];
     redAfterDays: number;
 };

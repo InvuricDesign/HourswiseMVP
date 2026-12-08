@@ -1,5 +1,6 @@
 "use client";
 
+import { cx } from "@/utils/cx";
 import { useState } from "react";
 import { Building07, Plus, SearchLg } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
@@ -19,6 +20,8 @@ export type ClientRow = {
     activeProjects: number;
     projects: number;
     people: number;
+    /** Open client actions across its projects (Spec D M14.03). */
+    pending?: number;
 };
 
 export const ClientLogo = ({ name, logoUrl, size = "md" }: { name: string; logoUrl: string | null; size?: "md" | "lg" }) =>
@@ -41,7 +44,7 @@ export const ClientLogo = ({ name, logoUrl, size = "md" }: { name: string; logoU
         </span>
     );
 
-/** Clients (Spec A, M03.03): every client organisation with its projects, people and (with Spec D) pending client actions. */
+/** Clients (Spec A, M03.03): every client organisation with its projects, people and pending client actions (Spec D). */
 export const ClientsScreen = ({ clients, canAdd }: { clients: ClientRow[]; canAdd: boolean }) => {
     const [adding, setAdding] = useState(false);
     const [q, setQ] = useState("");
@@ -124,9 +127,7 @@ export const ClientsScreen = ({ clients, canAdd }: { clients: ClientRow[]; canAd
                                             )}
                                         </td>
                                         <td className="px-5 py-3 text-secondary">{c.people || <span className="text-tertiary">None yet</span>}</td>
-                                        <td className="px-5 py-3 text-tertiary" title="Client actions arrive with the client portal (Spec D)">
-                                            None
-                                        </td>
+                                        <td className={cx("px-5 py-3", c.pending ? "font-medium text-secondary" : "text-tertiary")}>{c.pending || "None"}</td>
                                     </tr>
                                 ))}
                                 {shown.length === 0 && (

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { PortalHomePlaceholder, PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
+import { PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
+import { PortalShell } from "@/components/hourswise/portal/portal-kit";
+import { PortalHomeScreen } from "@/components/hourswise/portal/portal-screens";
+import { todayIn } from "@/lib/time-zones";
 import { ROLE_LABELS } from "@/server/domain/invitation";
 import { requirePortal } from "@/server/session";
 import { signOutAction, switchWorkspaceAction } from "../../(app)/actions";
@@ -7,22 +10,24 @@ import { signOutAction, switchWorkspaceAction } from "../../(app)/actions";
 export const metadata: Metadata = { title: "Project portal" };
 
 /**
- * Client portal (Spec D, M14 builds it out). M01.11: the first visit shows the vendor's welcome once,
- * then the portal home.
+ * Client portal home (Spec D M14.01): what the vendor's team needs from me, overdue first, then my projects.
+ * The first visit shows the vendor's welcome once (Spec A M01.11).
  */
 export default async function PortalPage() {
     const { user, membership, memberships, services } = await requirePortal();
     const vendor = { name: membership.companyName, logoUrl: membership.logoUrl };
     if (!membership.welcomed) return <PortalWelcome vendor={vendor} />;
-    const projects = await services.clients.portalProjects(membership.companyId);
+    const today = todayIn(null);
+    const home = await services.portal.home(membership.companyId, today);
     return (
-        <PortalHomePlaceholder
-            projects={projects}
+        <PortalShell
             vendor={vendor}
             user={{ name: user.fullName ?? user.email, role: ROLE_LABELS[membership.role] ?? "Client", org: membership.clientOrgName }}
             otherWorkspaces={memberships.filter((m) => m.companyId !== membership.companyId).map((m) => ({ id: m.companyId, name: m.companyName }))}
             onSwitch={switchWorkspaceAction}
             onSignOut={signOutAction}
-        />
+        >
+            <PortalHomeScreen home={home} today={today} vendorName={vendor.name} />
+        </PortalShell>
     );
 }

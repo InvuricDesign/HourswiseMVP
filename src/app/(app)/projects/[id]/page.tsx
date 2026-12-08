@@ -34,6 +34,8 @@ export default async function ProjectPage({
     }
     const p = overview.project;
     const health = await services.health.forProject(p, company);
+    // The client portal shows a snapshot of this status (Spec D M14.02), refreshed when the team looks.
+    if (p.kind === "client" && !p.archivedAt) await services.portal.recordStatus(p.id, health, p.clientStatusHidden);
     const owners = view?.owners ?? [];
     const names = Object.fromEntries(owners.map((o) => [o.userId, o.name]));
     const leadsIt = owners.some((o) => o.userId === user.id && o.role === "pm");
