@@ -139,19 +139,3 @@ export async function markSetupAction(projectId: string, key: SetupKey, on: bool
     return r.ok ? { ok: true } : { ok: false, message: r.error.message };
 }
 
-export async function updateProjectAction(projectId: string, _prev: FormState, form: FormData): Promise<FormState> {
-    const { user, services } = await requireWorkspace();
-    let payload: unknown;
-    try {
-        payload = JSON.parse(String(form.get("payload") ?? "{}"));
-    } catch {
-        return { status: "error", message: "Something went wrong reading the form. Please try again." };
-    }
-    const parsed = projectDetailsSchema.safeParse(payload);
-    if (!parsed.success) return { status: "error", message: "Check the highlighted fields.", fieldErrors: fieldErrorsOf(parsed.error.issues) };
-
-    const result = await services.projects.updateDetails(user, projectId, parsed.data);
-    if (!result.ok) return { status: "error", message: result.error.message };
-    revalidatePath("/", "layout");
-    redirect(`/projects/${projectId}?updated=1`);
-}

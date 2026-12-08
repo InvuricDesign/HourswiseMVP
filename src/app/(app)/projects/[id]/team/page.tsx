@@ -19,7 +19,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
     return (
         <>
-            <ProjectHeader projectId={p.id} projectName={p.name} active="team" />
+            <ProjectHeader projectId={p.id} projectName={p.name} active="team" archived={!!p.archivedAt} />
             <TeamScreen
                 me={user.id}
                 project={{ id: p.id, name: p.name, kind: p.kind }}

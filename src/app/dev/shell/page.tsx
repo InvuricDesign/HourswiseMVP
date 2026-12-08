@@ -202,6 +202,7 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
                     approver: false,
                     membershipId: null,
                     active: true,
+                    canEditPlan: false,
                 },
                 {
                     userId: "u3",
@@ -212,6 +213,7 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
                     approver: false,
                     membershipId: null,
                     active: true,
+                    canEditPlan: false,
                 },
                 {
                     userId: "c-u2",
@@ -222,6 +224,7 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
                     approver: false,
                     membershipId: "m2",
                     active: true,
+                    canEditPlan: false,
                 },
             ],
             candidates: [

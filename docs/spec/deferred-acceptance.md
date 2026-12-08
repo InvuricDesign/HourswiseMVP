@@ -131,11 +131,18 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M07.07.S2: client users see the change in the portal timeline (Spec D, M14). They already get the notification.
 - [ ] M07.07.S1: Given Send to client with Approve, when the client approves in the portal, then the baseline shows "Approved by Paul, 9 Dec 2026" (Spec D, M14; the field exists on every baseline).
 - [ ] M07.03: the Gantt shows a client view in the portal itself (Spec D). The Client view switch on the plan already shows exactly what they will see.
-- [ ] M07.04 (answered by Ankit 8 Dec 2026): Team Members view the plan by default and can edit it only when given permission. Built: view by default. To build: the permission itself (where it is granted to be confirmed).
+- [x] M07.04 (answered by Ankit 8 Dec 2026): Team Members view the plan by default and can edit it only when given permission. Built: the "Can edit the plan" switch per person on the project's Team page. Baseline changes stay with PMs and Admins.
+- [ ] M05.07: the assistant's first words within 3 seconds (streaming). Today the whole answer arrives at once, usually in 3 to 8 seconds, with a "Looking through the project" line meanwhile.
+- [ ] M05.07: opening the assistant from the Home start box ("ask about Flick..."). Today it opens from Ask on every project page.
+- [ ] M05.07, M05.06: decision log entries, client actions and the risk register as sources (Spec C and D). Today: documents with page, plan items, open gaps, setup and health.
+- [ ] M05.08: Add as action item (M09 check-ins and actions). Shown disabled with "soon". Do it opens the right screen but doesn't prefill it yet.
 
 ## Waiting on Spec C
 
 ### M08 Progress and check-ins
+
+- [ ] M05.05 test 3: Given 6 of 10 in progress tasks stale, then "Based on outdated updates" appears, and At risk when more than 25% are stale (rule built and unit tested; stale tasks arrive with check-ins).
+- [ ] M05.05: health recalculated at least hourly in the background. Today it is worked out every time it is shown, so it is never older than the page.
 
 - [ ] M02.03.S1: Given new check-in defaults, when a PM creates a project, then its check-ins start with those settings.
 - [ ] M04.02.S1: checklist item "Turn on daily check-ins" ticks itself.
@@ -146,6 +153,8 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M04.04.S1: Today's check-in opens in place.
 
 ### M10 Risks, issues and blockers
+
+- [ ] M05.05 test 2: Given a red blocker on a non critical task, then At risk; on the critical path, Off track (rules built and unit tested; blockers arrive with M10).
 
 - [ ] M04.03.S1: red blocker on my project (type 2) appears; given a blocker resolved inside the project, when Home refreshes, then its item is gone.
 - [ ] M04.05: project cards count red items (shows 0 until risks and issues exist).
@@ -161,6 +170,9 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M04.03.S1 Internal Leadership version: escalations sent to clients this week.
 
 ### M14 Client portal
+
+- [ ] M05.10: Given a deleted project, when a client user opens a link to it, then they see "This project is no longer available." Built for workspace members; the portal page arrives with M14. Archived projects stay readable to client users in the portal.
+- [ ] M05.05: overdue client actions past the escalation threshold make health At risk (rule built and unit tested; client actions arrive with M14).
 
 - [ ] M01.06.S2 and M01.11.S1: the full portal home (status, pending actions). Spec A ships the portal welcome and a simple portal home listing the client's projects.
 - [ ] M03.05.S1: Given a client user without Approver, when a PM sends an Approve request, then that person cannot be chosen; Acknowledge requests can still go to them.

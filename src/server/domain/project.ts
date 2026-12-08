@@ -31,6 +31,10 @@ export type ProjectRecord = {
     /** M07.07.S2 override of the workspace's plan change setting; null inherits it. */
     planChanges: "pm_decides" | "change_request" | "inform_only" | null;
     archivedAt: string | null;
+    /** M05.05: a note the PM adds beside the calculated health (it never overrides it). */
+    healthNote: { text: string; by: string | null; at: string } | null;
+    /** M05.05 thresholds, as stored; read with readHealthSettings. */
+    healthSettings: unknown;
     source: "manual" | "documents";
     createdAt: string;
     updatedAt: string;
@@ -38,7 +42,7 @@ export type ProjectRecord = {
 
 export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
 
-export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders" | "planChanges"> & {
+export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders" | "planChanges" | "healthNote" | "healthSettings"> & {
     createdBy: string;
 };
 

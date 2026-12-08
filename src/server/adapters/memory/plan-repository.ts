@@ -89,6 +89,16 @@ export class MemoryPlanRepository implements PlanRepository {
         return ok(null);
     }
 
+    async loadMany(projectIds: string[]) {
+        const plan = { items: this.items.filter((i) => i.review === null), dependencies: [...this.deps] };
+        return new Map(projectIds.map((id) => [id, plan]));
+    }
+
+    async latestBaselines(projectIds: string[]) {
+        const last = this.saved.at(-1);
+        return new Map(last ? projectIds.map((id) => [id, last.snapshot]) : []);
+    }
+
     async latestBaseline() {
         return this.saved.at(-1) ?? null;
     }
@@ -141,8 +151,12 @@ export class MemoryPlanRepository implements PlanRepository {
     }
 
     editable = true;
+    approver = true;
     async canEdit() {
         return this.editable;
+    }
+    async canApprove() {
+        return this.approver;
     }
 
     async assignedTo(userId: string) {

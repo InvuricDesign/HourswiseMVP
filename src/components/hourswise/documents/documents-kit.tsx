@@ -29,6 +29,8 @@ export type DocumentsData = {
     isPm: boolean;
     canUpload: boolean;
     canWork: boolean;
+    /** Archived projects are read only (M05.10). */
+    archived?: boolean;
     ai: { available: boolean; note?: string };
     documents: DocRow[];
     deleted: { id: string; title: string; deletedAt: string }[];

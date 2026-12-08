@@ -25,7 +25,7 @@ export class JobRunner {
     async runAll(): Promise<JobReport[]> {
         // System notification emails first, so they can go out in this same run.
         const systemEmails = await this.emailSystemNotifications();
-        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts(), await this.purgeDeletedDocuments()];
+        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts(), await this.purgeDeletedDocuments(), await this.purgeDeletedProjects(), await this.purgeOldAssistantMessages()];
     }
 
     async sendDueEmails(): Promise<JobReport> {
@@ -86,6 +86,20 @@ export class JobRunner {
         if (!this.jobs) return { job: "purge_deleted_documents", ran: false, detail: SKIPPED };
         const removed = await this.jobs.purgeDeletedDocuments();
         return { job: "purge_deleted_documents", ran: true, detail: `${removed} files removed.` };
+    }
+
+    /** Spec B M05.10: deleted projects go for good after 30 days, files included. */
+    async purgeDeletedProjects(): Promise<JobReport> {
+        if (!this.jobs) return { job: "purge_deleted_projects", ran: false, detail: SKIPPED };
+        const removed = await this.jobs.purgeDeletedProjects();
+        return { job: "purge_deleted_projects", ran: true, detail: `${removed} files removed.` };
+    }
+
+    /** Spec B M05.07: assistant history is kept 30 days. */
+    async purgeOldAssistantMessages(): Promise<JobReport> {
+        if (!this.jobs) return { job: "purge_old_assistant_messages", ran: false, detail: SKIPPED };
+        const removed = await this.jobs.purgeOldAssistantMessages();
+        return { job: "purge_old_assistant_messages", ran: true, detail: `${removed} removed.` };
     }
 
     async purgeUnverified(): Promise<JobReport> {

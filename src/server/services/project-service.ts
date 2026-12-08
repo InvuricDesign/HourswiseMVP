@@ -16,6 +16,7 @@ import {
 } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
 import type { DocumentStorage, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
+import { type HealthSettings, readHealthSettings } from "@/server/domain/health";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
 import type { ChangeHistoryService } from "@/server/services/change-history-service";
@@ -324,6 +325,63 @@ export class ProjectService {
             if (!r.ok) warnings.push(`${c.email}: ${r.error.message}`);
         }
         return warnings;
+    }
+
+    /* ------------------------------ Health note and thresholds (M05.05) ------------------------------ */
+
+    /** A note beside the calculated health ("Client agreed new date verbally"). It never changes the health. */
+    async setHealthNote(user: AuthUser, projectId: string, note: string | null): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const clean = note?.trim().slice(0, 500) || null;
+        const saved = await this.projects.setHealthNote(projectId, clean, user.id);
+        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { healthNote: project.healthNote?.text ?? null }, { healthNote: clean });
+        return saved;
+    }
+
+    async setHealthSettings(user: AuthUser, projectId: string, settings: HealthSettings): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const clean = readHealthSettings(settings);
+        const saved = await this.projects.setHealthSettings(projectId, clean);
+        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { healthSettings: readHealthSettings(project.healthSettings) }, { healthSettings: clean });
+        return saved;
+    }
+
+    /* ------------------------------ Archive, restore, delete (M05.10) ------------------------------ */
+
+    /** Archive makes the project read only; Restore brings it back (refused over the active project limit). */
+    async archive(user: AuthUser, projectId: string, restore = false): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const r = await this.projects.lifecycle(restore ? "restore" : "archive", projectId);
+        if (r.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, restore ? "restored" : "archived", project.name);
+        return r;
+    }
+
+    /** Delete after typing the name. It disappears for everyone; Admins can restore it for 30 days. */
+    async remove(user: AuthUser, projectId: string, typedName: string): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        if (typedName.trim() !== project.name.trim()) return fail("name_mismatch", "Type the project's name exactly to delete it.", { name: "Type the name exactly as shown." });
+        const r = await this.projects.lifecycle("delete", projectId, typedName);
+        if (r.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, "deleted", project.name);
+        return r;
+    }
+
+    async restoreDeleted(user: AuthUser, companyId: string, projectId: string): Promise<Result<null>> {
+        const r = await this.projects.lifecycle("restore_deleted", projectId);
+        if (r.ok) await this.history.recordEvent({ companyId, projectId, changedBy: user.id }, "project", projectId, "restored_after_delete", null);
+        return r;
+    }
+
+    deletedProjects(companyId: string) {
+        return this.projects.deletedProjects(companyId);
+    }
+
+    /** For a project page that can't be opened: was it deleted ("no longer available") or never yours? */
+    availability(projectId: string) {
+        return this.projects.availability(projectId);
     }
 
     /* ------------------------------ Edit (M05.09) ------------------------------ */

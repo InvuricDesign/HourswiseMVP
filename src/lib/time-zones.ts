@@ -77,3 +77,13 @@ export function workingOverlap(
     if (to <= from) return { minutes: 0, from: "", to: "" };
     return { minutes: to - from, from: toClock(from), to: toClock(to) };
 }
+
+/** Today's date (YYYY-MM-DD) in a time zone; the server's UTC date when the zone is unknown. */
+export function todayIn(timeZone: string | null): string {
+    try {
+        if (timeZone) return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    } catch {
+        // An unknown zone falls back to UTC.
+    }
+    return new Date().toISOString().slice(0, 10);
+}

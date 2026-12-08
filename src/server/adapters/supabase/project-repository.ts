@@ -5,8 +5,17 @@ import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, Set
 import type { ProjectListRow, ProjectRepository, SetupDraftRecord, SetupPeople, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
+const LIFECYCLE_REASONS: Record<string, string> = {
+    not_found: "We couldn't find that project. It may have been deleted.",
+    not_pm: "Only the project's PM or an Admin can do that.",
+    not_admin: "Only Admins can restore a deleted project.",
+    name_mismatch: "Type the project's name exactly to delete it.",
+    too_late: "It was deleted more than 30 days ago and can't be restored.",
+    limit: "Your workspace is at its active project limit. Archive or delete another project first, or ask an Admin about the plan.",
+};
+
 const PROJECT_COLUMNS =
-    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, document_uploaders, plan_changes, archived_at, source, created_at, updated_at";
+    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, document_uploaders, plan_changes, archived_at, health_note, health_note_by, health_note_at, health_settings, source, created_at, updated_at";
 
 type ProjectRow = {
     id: string;
@@ -29,6 +38,10 @@ type ProjectRow = {
     setup_marks: unknown;
     document_uploaders: ProjectRecord["documentUploaders"];
     plan_changes: ProjectRecord["planChanges"];
+    health_note: string | null;
+    health_note_by: string | null;
+    health_note_at: string | null;
+    health_settings: unknown;
     archived_at: string | null;
     source: ProjectRecord["source"];
     created_at: string;
@@ -61,6 +74,8 @@ const toRecord = (r: ProjectRow): ProjectRecord => ({
     setupMarks: marksOf(r.setup_marks),
     documentUploaders: r.document_uploaders ?? null,
     planChanges: r.plan_changes ?? null,
+    healthNote: r.health_note ? { text: r.health_note, by: r.health_note_by, at: r.health_note_at ?? r.updated_at } : null,
+    healthSettings: r.health_settings ?? {},
     archivedAt: r.archived_at,
     source: r.source,
     createdAt: r.created_at,
@@ -139,6 +154,7 @@ export class SupabaseProjectRepository implements ProjectRepository {
             pmNames: r.pm_names ?? [],
             hasBaseline: Boolean(r.has_baseline),
             nextMilestone: r.next_milestone && r.next_milestone_date ? { title: r.next_milestone, date: r.next_milestone_date } : null,
+            healthSettings: r.health_settings ?? {},
         }));
     }
 
@@ -167,6 +183,48 @@ export class SupabaseProjectRepository implements ProjectRepository {
     async setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>> {
         const { error } = await this.db.from("projects").update({ status }).eq("id", projectId);
         return error ? fail("update_failed", "We couldn't update the project status.") : ok(null);
+    }
+
+    async setHealthNote(projectId: string, note: string | null, by: string): Promise<Result<null>> {
+        const { data, error } = await this.db
+            .from("projects")
+            .update({ health_note: note, health_note_by: note ? by : null, health_note_at: note ? new Date().toISOString() : null })
+            .eq("id", projectId)
+            .select("id");
+        if (!error && !data?.length) return fail("forbidden", "Only the project's PM can add a health note.");
+        return error ? fail("update_failed", "We couldn't save the note. Please try again.") : ok(null);
+    }
+
+    async setHealthSettings(projectId: string, settings: Record<string, number>): Promise<Result<null>> {
+        const { data, error } = await this.db.from("projects").update({ health_settings: settings }).eq("id", projectId).select("id");
+        if (!error && !data?.length) return fail("forbidden", "Only the project's PM can change this.");
+        return error ? fail("update_failed", "We couldn't save that. Please try again.") : ok(null);
+    }
+
+    async lifecycle(action: "archive" | "restore" | "delete" | "restore_deleted", projectId: string, typedName?: string): Promise<Result<null>> {
+        const fn = { archive: "archive_project", restore: "restore_project", delete: "delete_project", restore_deleted: "restore_deleted_project" }[action];
+        const args = action === "delete" ? { target_project: projectId, typed_name: typedName ?? "" } : { target_project: projectId };
+        const { data, error } = await this.db.rpc(fn, args);
+        const r = data as { ok?: boolean; reason?: string } | null;
+        if (error || !r) return fail("error", "We couldn't do that. Please try again.");
+        if (!r.ok) return fail(r.reason ?? "error", LIFECYCLE_REASONS[r.reason ?? ""] ?? "We couldn't do that. Please try again.");
+        return ok(null);
+    }
+
+    async deletedProjects(companyId: string) {
+        const { data } = await this.db.rpc("deleted_projects", { p_company: companyId });
+        return ((data ?? []) as { id: string; name: string; client_name: string | null; deleted_at: string; deleted_by_name: string | null }[]).map((r) => ({
+            id: r.id,
+            name: r.name,
+            clientName: r.client_name,
+            deletedAt: r.deleted_at,
+            deletedByName: r.deleted_by_name,
+        }));
+    }
+
+    async availability(projectId: string): Promise<"ok" | "deleted" | "none"> {
+        const { data } = await this.db.rpc("project_availability", { target_project: projectId });
+        return data === "ok" || data === "deleted" ? data : "none";
     }
 
     async setPlanChanges(projectId: string, value: ProjectRecord["planChanges"]): Promise<Result<null>> {

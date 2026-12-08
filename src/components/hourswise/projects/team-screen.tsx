@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Plus, UserPlus01, Users01 } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
 import { setClientPersonAction } from "@/app/(app)/clients/actions";
-import { addTeamMemberAction, removeTeamMemberAction, setTeamRoleAction } from "@/app/(app)/projects/[id]/team/actions";
+import { addTeamMemberAction, removeTeamMemberAction, setPlanEditorAction, setTeamRoleAction } from "@/app/(app)/projects/[id]/team/actions";
 import { Button } from "@/components/base/buttons/button";
 import { Toggle } from "@/components/base/toggle/toggle";
 import { ClientInviteDialog } from "@/components/hourswise/clients/client-invite-dialog";
@@ -21,6 +21,7 @@ type Member = {
     approver: boolean;
     membershipId: string | null;
     active: boolean;
+    canEditPlan: boolean;
 };
 type Candidate = { userId: string; name: string; email: string; kind: "internal" | "client"; role: string; approver?: boolean };
 
@@ -119,12 +120,26 @@ export const TeamScreen = ({ me, project, client, canManage, isAdmin, members, c
                                             <option value="pm">PM</option>
                                             <option value="member">Team Member</option>
                                         </select>
+                                        {m.role === "member" ? (
+                                            <Toggle
+                                                size="sm"
+                                                label="Can edit the plan"
+                                                isSelected={m.canEditPlan}
+                                                isDisabled={pending}
+                                                onChange={(allowed) => run(() => setPlanEditorAction(project.id, m.userId, allowed))}
+                                            />
+                                        ) : (
+                                            <span className="text-sm text-tertiary">Edits the plan</span>
+                                        )}
                                         <Button size="sm" color="tertiary" isDisabled={onlyPm} onClick={() => setRemoving(m)}>
                                             Remove
                                         </Button>
                                     </>
                                 ) : (
-                                    <Pill tone={m.role === "pm" ? "brand" : "neutral"}>{ROLE_NAMES[m.role]}</Pill>
+                                    <>
+                                        {m.role === "member" && m.canEditPlan && <Pill tone="neutral">Can edit the plan</Pill>}
+                                        <Pill tone={m.role === "pm" ? "brand" : "neutral"}>{ROLE_NAMES[m.role]}</Pill>
+                                    </>
                                 )}
                             </li>
                         );

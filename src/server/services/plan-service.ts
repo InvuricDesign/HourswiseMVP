@@ -121,6 +121,8 @@ export type PlanView = {
     requirements: PlanRequirement[];
     sources: { id: string; title: string; outcome: string | null }[];
     canEdit: boolean;
+    /** PMs and Admins approve and change the baseline; a Team Member with edit permission doesn't. */
+    canApprove: boolean;
     aiAvailable: boolean;
     aiOffReason: string | null;
 };
@@ -152,7 +154,7 @@ export class PlanService {
         return { calendar: new WorkCalendar(days, list), workingDays: days, holidays: list };
     }
 
-    private static policy(project: ProjectRecord, settings: unknown): PlanChangePolicy {
+    static policy(project: ProjectRecord, settings: unknown): PlanChangePolicy {
         return project.planChanges ?? WorkspaceConfig.fromStored(settings).governance.planChanges ?? "pm_decides";
     }
 
@@ -161,7 +163,7 @@ export class PlanService {
     }
 
     async view(projectId: string, company: CompanyRecord): Promise<PlanView | null> {
-        const [project, canEdit] = await Promise.all([this.projects.findById(projectId), this.plans.canEdit(projectId)]);
+        const [project, canEdit, canApprove] = await Promise.all([this.projects.findById(projectId), this.plans.canEdit(projectId), this.plans.canApprove(projectId)]);
         if (!project) return null;
         const [snapshot, baseline, baselines, draft, ai, owners, requirements, summary] = await Promise.all([
             this.plans.load(projectId),
@@ -205,6 +207,7 @@ export class PlanService {
             requirements,
             sources: summary?.documents ?? [],
             canEdit,
+            canApprove,
             aiAvailable: ai.available,
             aiOffReason: ai.available ? null : ai.reason,
         };
@@ -230,6 +233,7 @@ export class PlanService {
         const { calendar } = PlanService.calendarFor(ctx.company.settings);
         const changes = baseline ? baselineChanges(inPlan(current), inPlan(proposed), calendar) : [];
         const policy = PlanService.policy(project, ctx.company.settings);
+        if (changes.length && !(await this.plans.canApprove(project.id))) return fail("needs_pm", `This changes the agreed plan (${changes.join("; ")}). Ask the project's PM to make it.`);
         if (changes.length && !decision) return ok({ saved: false, changes, policy });
         if (changes.length && decision?.kind === "change_request") return fail("change_request_coming", CR_COMING);
         if (changes.length && policy === "change_request") return fail("change_request_only", CR_ONLY);
@@ -760,6 +764,47 @@ export class PlanService {
         const plan = inPlan(found.current);
         const pending = found.current.items.filter((i) => i.review === "pending" && i.type !== "phase").length;
         return { approved: Boolean(baseline), items: new PlanGraph(plan.items, plan.dependencies, calendar).approvalCheck(found.project, await this.plans.requirements(projectId), pending).outstanding };
+    }
+
+    /**
+     * M05.09: changing the project's dates after a baseline doesn't move the baseline; it is handled like
+     * a plan change. Returns what changes (empty when there is no baseline or the dates are the same).
+     */
+    async projectDateChanges(projectId: string, after: { startDate: string | null; endDate: string | null }): Promise<string[]> {
+        const [project, baseline] = await Promise.all([this.projects.findById(projectId), this.plans.latestBaseline(projectId)]);
+        if (!project || !baseline) return [];
+        const fmtDate = (d: string | null) => d ?? "not set";
+        const out: string[] = [];
+        if ((project.startDate ?? null) !== (after.startDate ?? null)) out.push(`Project start: ${fmtDate(project.startDate)} to ${fmtDate(after.startDate)}`);
+        if ((project.endDate ?? null) !== (after.endDate ?? null)) out.push(`Project end: ${fmtDate(project.endDate)} to ${fmtDate(after.endDate)}`);
+        return out;
+    }
+
+    /** Apply now for new project dates: baseline v+1 with the record (the plan itself is unchanged), client users informed. */
+    async applyProjectDates(ctx: Ctx, projectId: string, changes: string[], decision: BaselineDecision): Promise<Result<{ version: number }>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        if (decision.kind === "change_request") return fail("change_request_coming", CR_COMING);
+        if (PlanService.policy(project, ctx.company.settings) === "change_request") return fail("change_request_only", CR_ONLY);
+        const plan = inPlan(await this.plans.load(projectId));
+        const { kind: _k, ...record } = decision;
+        const saved = await this.plans.saveBaseline(projectId, "apply_now", plan, { ...record, changes });
+        if (!saved.ok) return saved;
+        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "baseline_changed", { version: saved.data.version, changes, reason: record.reason, applied: "Applied by PM, agreed outside Hourswise" });
+        const clients = await this.audience.audience(projectId);
+        if (clients.length)
+            await this.notifications.notify(this.sender(ctx), {
+                type: "plan_changed",
+                recipients: clients,
+                projectId,
+                title: `The dates of ${project.name} changed`,
+                body: `${changes.join(". ")}. ${record.reason}`,
+                link: `/projects/${projectId}/plan`,
+                reason: "you are a client contact on this project",
+                inApp: true,
+                email: true,
+            });
+        return ok({ version: saved.data.version });
     }
 
     /** My work (M07.06 acceptance): what a person owns across their projects. */

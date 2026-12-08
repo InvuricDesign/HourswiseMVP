@@ -32,7 +32,8 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
                 projectName: project.project.name,
                 isPm: view.canManage,
                 canUpload: view.canUpload,
-                canWork: company.role !== "leadership",
+                canWork: company.role !== "leadership" && !project.project.archivedAt,
+                archived: !!project.project.archivedAt,
                 ai: ai.available ? { available: true } : { available: false, note: aiOffMessage(ai.reason, company.role === "admin") },
                 documents: view.documents.map((d) => {
                     const v = currentVersion(d);

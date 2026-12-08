@@ -23,6 +23,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
                 versions: versions.map((v) => ({ version: v.version, approvedAt: v.approvedAt })).reverse(),
                 clientPeople: (team?.members ?? []).filter((m) => m.role === "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email })),
                 hasDocuments: documents.documents.length > 0,
+                archived: !!documents.project.archivedAt,
             }}
         />
     );

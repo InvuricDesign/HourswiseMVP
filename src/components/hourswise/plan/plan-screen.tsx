@@ -43,6 +43,7 @@ export type PlanScreenData = Omit<PlanView, "baseline"> & {
     versions: { version: number; approvedAt: string }[];
     clientPeople: { userId: string; name: string }[];
     hasDocuments: boolean;
+    archived?: boolean;
 };
 
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not set");
@@ -325,7 +326,7 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
                     Draft with AI
                 </Button>
             )}
-            {data.canEdit && !data.baseline && work.length > 0 && (
+            {data.canApprove && !data.baseline && work.length > 0 && (
                 <Button size="sm" iconLeading={CheckCircle} onClick={() => setApproveOpen(true)}>
                     Approve plan
                 </Button>
@@ -340,7 +341,7 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
 
     return (
         <>
-            <ProjectHeader projectId={project.id} projectName={project.name} active="plan" actions={headerActions} />
+            <ProjectHeader projectId={project.id} projectName={project.name} active="plan" actions={headerActions} assistant={!preview} archived={data.archived} />
 
             <div className="flex min-h-0 flex-1">
                 <div className="flex min-w-0 flex-1 flex-col gap-4 px-4 pt-6 pb-10 lg:px-8">

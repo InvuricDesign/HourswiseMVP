@@ -166,6 +166,13 @@ const apply: BaselineDecision = { kind: "apply_now", reason: "Client asked to mo
         const blocked = await strict.service.updateItem(ctx, "p1", strict.repo.items[1].id, { startDate: "2027-02-08" }, apply);
         assert(!blocked.ok && blocked.error.code === "change_request_only", "with Always through a change request, Apply now is refused");
 
+        repo.approver = false;
+        const editor = await service.updateItem(ctx, "p1", msId, { startDate: "2027-05-04" }, apply);
+        assert(!editor.ok && editor.error.code === "needs_pm" && repo.items.find((i) => i.id === msId)!.startDate === "2027-04-27", "a Team Member allowed to edit can't change the agreed plan; nothing is saved");
+        const editorFree = await service.updateItem(ctx, "p1", repo.items.find((i) => i.title === "Task 2")!.id, { status: "in_progress" });
+        assert(editorFree.ok && editorFree.data.saved, "a Team Member allowed to edit makes free edits");
+        repo.approver = true;
+
         const cmp = await service.compare("p1", 1, 2, {});
         assert(cmp.ok && cmp.data.moved.length === 1 && cmp.data.moved[0].id === msId && cmp.data.moved[0].endDays === 5 && cmp.data.endDays === 5, "comparing v1 and v2 shows exactly that milestone, +5 working days, and the end date effect");
     }

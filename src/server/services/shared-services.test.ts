@@ -238,6 +238,8 @@ async function main() {
         purgeDeletedWorkspaces: async () => 0,
         purgeOldDrafts: async () => 0,
         purgeDeletedDocuments: async () => 0,
+        purgeDeletedProjects: async () => 0,
+        purgeOldAssistantMessages: async () => 0,
     };
     const runner = new JobRunner(jobs, emailQueue, sender, "https://app.hourswise.test", () => now);
     await runner.runAll();
