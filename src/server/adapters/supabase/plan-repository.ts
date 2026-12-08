@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
 import { requirementCode } from "@/server/domain/documents";
 import { type Baseline, type BaselineKind, type BaselineRecord, type PlanItem, type PlanSnapshot, normaliseItem } from "@/server/domain/plan";
+import { NEEDS_EVIDENCE_MESSAGE } from "@/server/domain/quality";
 import type { AssignedItem, BaselineSummary, NewPlanItem, OwnerChoice, PlanDraft, PlanRepository, PlanRequirement } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
@@ -172,6 +173,7 @@ export class SupabasePlanRepository implements PlanRepository {
         if (!Object.keys(row).length) return ok(null);
         const { error } = await this.db.from("plan_items").update(row).eq("id", itemId);
         if (error?.message.includes("owner_not_member")) return fail("not_member", "Pick someone on the project team, or invite them to the project first.");
+        if (error?.message.includes("needs_evidence")) return fail("needs_evidence", NEEDS_EVIDENCE_MESSAGE);
         return error ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 

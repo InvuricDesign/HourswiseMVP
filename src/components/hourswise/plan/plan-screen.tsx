@@ -64,6 +64,8 @@ export type PlanScreenData = Omit<PlanView, "baseline"> & {
     me?: string;
     /** Stale-Task Flag (Spec C M08.06): item id to its label. */
     stale?: Record<string, string>;
+    /** Spec D M16.02: evidence for Done, per item that needs or has it. */
+    evidence?: Record<string, import("@/server/domain/quality").EvidenceState>;
     /** Project members with this week's load, for Reassign (Spec C M09.03). */
     assignees?: import("@/server/services/capacity-service").Assignee[];
 };
@@ -905,6 +907,7 @@ export const PlanScreen = ({
                                 !data.archived && !preview && selected.review === null && (data.canApprove || (!!data.me && selected.ownerId === data.me))
                             }
                             stale={data.stale?.[selected.id] ?? null}
+                            evidence={data.evidence?.[selected.id] ?? null}
                             canNudge={!data.archived && !preview && data.canApprove}
                             onReassign={data.assignees?.length ? () => setReassigning([selected.id]) : undefined}
                             fieldErrors={fieldErrors}

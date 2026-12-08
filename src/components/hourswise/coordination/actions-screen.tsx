@@ -36,6 +36,7 @@ const SOURCE: Record<string, string> = {
     gaps: "From requirement gaps",
     change_request: "Change request",
     baseline: "Plan sent to the client",
+    sign_off: "Sign off sent to the client",
 };
 const RESPONSE: Record<string, string> = { approved: "Approved", acknowledged: "Acknowledged", rejected: "Rejected" };
 

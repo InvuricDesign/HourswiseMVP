@@ -36,6 +36,7 @@ import { ProjectSetup } from "@/components/hourswise/projects/project-setup";
 import { ProjectUnavailable } from "@/components/hourswise/projects/project-unavailable";
 import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
 import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
+import { QualityScreen } from "@/components/hourswise/quality/quality-screen";
 import { RegisterScreen } from "@/components/hourswise/risks/register-screen";
 import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
@@ -48,6 +49,7 @@ import { registerSample } from "./execution-samples";
 import { governanceSample, messagesSample, stakeholdersSample, windowSample } from "./governance-samples";
 import { baselinesSample, myWorkGroupsSample, myWorkSample, planApproved, planDraft, planEmpty, planLarge, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
+import { qualitySample } from "./quality-samples";
 import { varianceSample, workloadSample } from "./workload-samples";
 
 export type DevSamples = {
@@ -427,6 +429,13 @@ export function DevShell({
             <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample(true) }} preview />
         ),
         risks: <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview />,
+        quality: <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample()} tab="defects" preview />,
+        "quality-tests": <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample()} tab="tests" preview />,
+        "quality-demos": <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample()} tab="demos" preview />,
+        "quality-empty": <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample(true)} tab="defects" preview />,
+        "quality-tests-empty": (
+            <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample(true)} tab="tests" preview />
+        ),
         "risks-scan": (
             <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview scan={{ aiAvailable: true, latest: scanSample }} />
         ),

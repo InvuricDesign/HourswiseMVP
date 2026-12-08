@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { staleTaskAction } from "@/app/(app)/check-in-actions";
 import { Button } from "@/components/base/buttons/button";
 import { ProgressControl } from "@/components/hourswise/plan/progress-control";
+import { EvidencePill } from "@/components/hourswise/quality/quality-kit";
 import { workingDaysBetween } from "@/lib/plan-dates";
 import type { ChecklistEntry, PlanItem } from "@/server/domain/plan";
 import { cx } from "@/utils/cx";
@@ -41,6 +42,8 @@ type Props = {
     canUpdateProgress?: boolean;
     /** Stale-Task Flag (Spec C M08.06): "No update for 4 working days", or null. */
     stale?: string | null;
+    /** Spec D M16.02: Waiting for evidence, or its review state. */
+    evidence?: import("@/server/domain/quality").EvidenceState | null;
     /** PMs and Admins nudge the owner or mark the task still on track. */
     canNudge?: boolean;
     /** One-Click Reassignment (Spec C M09.03): opens the list with each member's load. */
@@ -325,6 +328,14 @@ export const ItemPanel = (p: Props) => {
                                 members={p.owners.map((o) => ({ userId: o.userId, name: o.name }))}
                             />
                             {!p.canUpdateProgress && !readOnly && <p className="mt-1 text-xs text-quaternary">Only the owner or the PM updates progress.</p>}
+                            {p.evidence && p.evidence !== "not_needed" && (
+                                <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-tertiary">
+                                    <EvidencePill state={p.evidence} />
+                                    <a href={`/projects/${p.projectId}/quality?tab=tests`} className="font-semibold text-brand-secondary hover:underline">
+                                        {p.evidence === "waiting" ? "Add evidence" : "See evidence"}
+                                    </a>
+                                </p>
+                            )}
                             {p.stale && <StaleFlag itemId={item.id} label={p.stale} canAct={!!p.canNudge} hasOwner={!!item.ownerId} />}
                         </div>
                         {item.type === "task" && (

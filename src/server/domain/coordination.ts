@@ -1,5 +1,5 @@
-import type { ClientKind, Question, SubjectType } from "@/server/domain/client-action";
 import { z } from "zod";
+import type { ClientKind, Question, SubjectType } from "@/server/domain/client-action";
 import { type PlanDependency, type PlanItem, WorkCalendar, toDay } from "@/server/domain/plan";
 
 /**
@@ -45,7 +45,7 @@ export type ActionItem = {
     ownerName: string | null;
     dueDate: string | null;
     status: ActionStatus;
-    source: "manual" | "meeting" | "task" | "risk" | "check_in" | "next_step" | "gaps" | "change_request" | "baseline";
+    source: "manual" | "meeting" | "task" | "risk" | "check_in" | "next_step" | "gaps" | "change_request" | "baseline" | "sign_off";
     logEntryId: string | null;
     planItemId: string | null;
     riskId: string | null;

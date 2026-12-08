@@ -185,7 +185,7 @@ Still open:
 - [ ] M11.04 and M14.03: reminder emails are built (Ankit, 8 Dec 2026) and go once the Supabase service role key is added; check them in a real week.
 - [ ] M14.02.S2: timeline zoom, and a link from a moved item to the change that moved it (the first agreed date shows faintly today).
 - [ ] M14.05.S1: attachments on an approval request (the summary and version show today).
-- [ ] M14.06.S1: reports and demos in the portal (M15.04, M16.03); the tab shows an empty state until then.
+- [ ] M14.06.S1: reports in the portal (M15.04). Demos and the client's defects show there since M16 (8 Dec 2026).
 - [ ] M14 human testing with a real client account: answering, uploading, reassigning and away dates are checked by unit tests and the database functions, not yet in the live database, because test client accounts can't be created from here.
 
 ### M13 Governance and communication
@@ -203,3 +203,13 @@ Still open:
 - [ ] M13.05: replies to emails sent from Hourswise arrive in the PM's inbox only; receiving them into Hourswise comes with integrations (Spec E).
 - [ ] M13.06: calendar busy times (Decision: integrations, Spec E).
 - [ ] M13 human testing: send a real escalation, message and meeting invite with the Resend key set, and check the client receives them.
+
+### M16 Quality and testing
+
+Built in Spec D Part 3 (8 Dec 2026). Still open:
+
+- [ ] M16.01: attachments on defects a client reports (the team can attach files to any defect).
+- [ ] M16.01 and M16.05: Critical and High open defects and sign offs feed deliverable readiness and closure; that check arrives with M17.
+- [ ] M16.03: demo videos larger than the plan's file size (up to 50 MB today) go as links; large uploads need resumable upload (engineer).
+- [ ] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check (plan step 4).
+- [ ] M16 human testing with a real client account: reporting a defect from a demo and from a sign off, leaving feedback, approving and rejecting a sign off. The database refusals for non client users are checked; client accounts can't be created from here.

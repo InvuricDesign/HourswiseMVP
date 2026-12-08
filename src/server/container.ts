@@ -15,6 +15,7 @@ import { SupabaseCoordinationRepository } from "@/server/adapters/supabase/coord
 import { SupabaseDocumentRepository } from "@/server/adapters/supabase/document-repository";
 import { SupabaseDocumentStorage } from "@/server/adapters/supabase/document-storage";
 import { SupabaseAvailabilityRepository, SupabaseProgressRepository, SupabaseRiskRepository } from "@/server/adapters/supabase/execution-repositories";
+import { SupabaseDigestSystemRepository, SupabaseGovernanceRepository } from "@/server/adapters/supabase/governance-repository";
 import { SupabaseHomeRepository } from "@/server/adapters/supabase/home-repository";
 import { SupabaseInsightRepository } from "@/server/adapters/supabase/insight-repository";
 import { SupabaseInvitationRepository, SupabaseJoinRequestRepository } from "@/server/adapters/supabase/invitation-repository";
@@ -24,7 +25,9 @@ import { SupabaseNotificationRepository } from "@/server/adapters/supabase/notif
 import { SupabaseSystemNotificationRepository } from "@/server/adapters/supabase/notification-repository";
 import { SupabaseClientRepository, SupabasePeopleRepository } from "@/server/adapters/supabase/people-repository";
 import { SupabasePlanRepository } from "@/server/adapters/supabase/plan-repository";
+import { SupabasePortalRepository } from "@/server/adapters/supabase/portal-repository";
 import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-repository";
+import { SupabasePortalQualityRepository, SupabaseQualityRepository } from "@/server/adapters/supabase/quality-repository";
 import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
 import { SupabaseReadingRepository } from "@/server/adapters/supabase/reading-repository";
 import { SupabaseWorkloadRepository } from "@/server/adapters/supabase/workload-repository";
@@ -40,14 +43,11 @@ import { ChangeService } from "@/server/services/change-service";
 import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
 import { ClientService } from "@/server/services/client-service";
 import { CoordinationService } from "@/server/services/coordination-service";
-import { SupabasePortalRepository } from "@/server/adapters/supabase/portal-repository";
-import { SupabaseDigestSystemRepository, SupabaseGovernanceRepository } from "@/server/adapters/supabase/governance-repository";
 import { DigestJobs, DigestLinks, DigestSubscriptions } from "@/server/services/digest-jobs";
-import { GovernanceService } from "@/server/services/governance-service";
-import { PortalService } from "@/server/services/portal-service";
 import { DocumentReader } from "@/server/services/document-reader";
 import { DocumentService } from "@/server/services/document-service";
 import { AvailabilityService, ProgressService, RiskService } from "@/server/services/execution-services";
+import { GovernanceService } from "@/server/services/governance-service";
 import { HealthService } from "@/server/services/health-service";
 import { HomeService } from "@/server/services/home-service";
 import { insightLoader } from "@/server/services/insight-loader";
@@ -57,8 +57,10 @@ import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
 import { PeopleService } from "@/server/services/people-service";
 import { PlanService } from "@/server/services/plan-service";
+import { PortalService } from "@/server/services/portal-service";
 import { ProjectInsightService } from "@/server/services/project-insight-service";
 import { ProjectService } from "@/server/services/project-service";
+import { PortalQualityService, QualityService } from "@/server/services/quality-service";
 import { ReadingService } from "@/server/services/reading-service";
 import { RiskScanService } from "@/server/services/risk-scan-service";
 import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
@@ -141,7 +143,8 @@ export const services = cache(async () => {
         ai,
         { addEntry: (ctx, projectId, e) => coordination.addEntry(ctx, projectId, e as never) },
     ).withPeopleLookups(
-        async (company, ids) => new Map((await availabilityRepo.availability(company.id, ids)).map((a) => [a.userId, { zone: a.timezone, workingDays: a.workingDays }])),
+        async (company, ids) =>
+            new Map((await availabilityRepo.availability(company.id, ids)).map((a) => [a.userId, { zone: a.timezone, workingDays: a.workingDays }])),
         async (company, ids, from) => {
             const out = new Map<string, Set<string>>();
             for (const l of await availabilityRepo.leave(company.id, { userIds: ids, from })) {
@@ -188,6 +191,37 @@ export const services = cache(async () => {
         docRepo,
         ai,
     );
+    const quality = new QualityService(new SupabaseQualityRepository(db), planRepo, projectRepo, storage, ai, notifications, history, {
+        clientUsers: (projectId) => coordination.clientUsers(projectId),
+        requestSignOff: (ctx, projectId, i) =>
+            coordination.requestResponse(ctx, projectId, {
+                kind: "approve",
+                subjectType: "sign_off",
+                subjectId: i.subjectId,
+                version: i.version,
+                title: i.title,
+                summary: i.summary,
+                recipients: i.recipients,
+                dueDate: i.dueDate,
+            }),
+        captureChange: async (ctx, projectId, i) => {
+            const r = await changes.capture(ctx, projectId, {
+                title: i.title,
+                description: i.description,
+                requestedByUser: i.requestedByUser,
+                requestedByName: null,
+                requestedOn: new Date().toISOString().slice(0, 10),
+                reason: null,
+                types: ["scope"],
+                source: "manual",
+                sourceDocumentId: null,
+                sourceLogEntryId: null,
+                itemIds: i.itemIds,
+                requirementIds: [],
+            });
+            return r.ok ? { ok: true as const, data: { id: r.data.id, number: r.data.number } } : r;
+        },
+    });
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
@@ -223,6 +257,8 @@ export const services = cache(async () => {
         changes,
         riskScan,
         portal: new PortalService(portalRepo, storage),
+        quality,
+        portalQuality: new PortalQualityService(new SupabasePortalQualityRepository(db), storage),
         governance,
         digests: new DigestSubscriptions(
             new DigestLinks(serverEnv.checkInLinkSecret),
