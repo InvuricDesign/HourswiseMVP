@@ -364,13 +364,13 @@ const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo a
         settingsReviewed: true,
         ...checklistState,
     });
-    // Check-ins arrive with Spec C, so the list can't be complete yet; force it to see the once only message.
+    // Check-ins are on by default (Spec C), so with everything else done the list is complete (close out C1).
     const done = await new HomeService({ ...homeRepo } as never, peopleRepo as never, clientRepo as never, limits as never, ai as never).view(admin, {
         isPm: false,
         canCreate: true,
         now,
     });
-    assert(done.checklist !== null && !done.checklist.justCompleted, "until daily check-ins exist, the checklist stays open on that item");
+    assert(done.checklist !== null && done.checklist.justCompleted, "M04.02: with check-ins on and everything done, You're all set shows once");
 
     const snooze = await svc.snooze(admin, "setup:p1", 3, false, new Date("2026-12-08T20:30:00Z"));
     assert(snooze.ok && snooze.data.until === "2026-12-09T18:30:00.000Z", "snooze until tomorrow in the workspace's time zone when the person has none");
@@ -415,6 +415,113 @@ const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo a
         (await svc.understand({ id: "u1" }, admin, "anything the flick folks need from us before friday", true)).intent.kind === "search",
         "AI too slow: search, nothing lost",
     );
+
+    /* ---------------- Close out (8 Dec 2026): C2, C3, C4, C5, C6 ---------------- */
+    const flickHealth = {
+        level: "off_track",
+        reasons: [{ text: "A red blocker on the critical path: Waiting for assets", itemId: "t1", level: "off_track" }],
+        basedOnOutdated: false,
+        startsIn: null,
+        progress: { planned: 50, actual: 40, forecastEnd: null, baselineEnd: null, daysAhead: -2 },
+        nextMilestones: [{ id: "m1", title: "Content freeze", date: "2026-12-04", ownerId: null, state: "late", baselineDate: "2026-12-02" }],
+        redItems: 1,
+        computedAt: "",
+    };
+    const lead: CompanyRecord = { ...admin, role: "leadership" };
+    const execRepo = {
+        risks: {
+            mine: async () => [
+                {
+                    id: "b1",
+                    projectId: "p2",
+                    type: "blocker",
+                    title: "Waiting for assets",
+                    status: "open",
+                    waitingOn: "client",
+                    openedAt: "2026-12-07T00:00:00Z",
+                    createdBy: "u7",
+                    ownerId: null,
+                    linkedItemIds: [],
+                    targetDate: null,
+                },
+            ],
+        },
+        availability: { leave: async () => [] },
+        plans: { loadMany: async () => new Map() },
+        escalations: async () => [
+            {
+                id: "e1",
+                projectId: "p2",
+                kind: "client",
+                actionItemId: "a1",
+                riskId: null,
+                recipients: ["x"],
+                message: "Assets overdue\nsecond line",
+                round: 2,
+                daysOverdue: 4,
+                sentBy: "u1",
+                sentAt: "2026-12-07T10:00:00Z",
+            },
+            {
+                id: "e2",
+                projectId: "p2",
+                kind: "internal",
+                actionItemId: "a1",
+                riskId: null,
+                recipients: ["x"],
+                message: "Internal",
+                round: 1,
+                daysOverdue: 4,
+                sentBy: "u1",
+                sentAt: "2026-12-07T10:00:00Z",
+            },
+        ],
+    };
+    const leadSvc = new HomeService(
+        homeRepo as never,
+        peopleRepo as never,
+        clientRepo as never,
+        limits as never,
+        ai as never,
+        {
+            forProjects: async () => new Map([["p2", flickHealth]]),
+        } as never,
+        execRepo as never,
+    );
+    const lv = await leadSvc.view(lead, { isPm: false, canCreate: false, now, userId: "u1" });
+    assert(
+        lv.attention.some((a) => a.key === "project_health:p2" && a.level === 2),
+        "C5 M04.03: Leadership sees projects off track or at risk",
+    );
+    assert(
+        lv.attention.some((a) => a.key === "milestone_missed:m1"),
+        "C5 M04.03: Leadership sees missed milestones",
+    );
+    assert(lv.escalations?.length === 1 && lv.escalations[0].projectName === "Done one", "C5 M13.03: Leadership sees escalations sent to clients this week");
+    const card = lv.portfolio.find((c) => c.id === "p2")!;
+    assert(
+        card.redItems === 1 && card.progress?.actual === 40 && card.progress.planned === 50,
+        "C3 M04.05: cards count red items and show progress against the baseline",
+    );
+    assert(lv.summaries.p2.blockers?.[0]?.title === "Waiting for assets", "C4 M04.01: the start box knows the open blockers");
+    const adminView = await leadSvc.view(admin, { isPm: false, canCreate: true, now, userId: "u1" });
+    assert(!adminView.attention.some((a) => a.type === "project_health") && adminView.escalations === null, "leadership items stay on Leadership's Home");
+    const memberCo: CompanyRecord = { ...admin, role: "member" };
+    const mv = await leadSvc.view(memberCo, { isPm: false, canCreate: false, now, userId: "u7", checkInDue: { dayLabel: "Tuesday", missed: false } });
+    assert(
+        mv.attention.some((a) => a.type === "checkin_due"),
+        "C6 M04.03: a Team Member sees today's check-in in Needs your attention",
+    );
+    const setup = (await import("../domain/project")).setupItems("p", "client", {
+        hasStart: true,
+        documents: 1,
+        team: 2,
+        clientPeople: 1,
+        hasBaseline: true,
+        marks: {},
+        checkInsOn: true,
+    });
+    assert(setup.find((i) => i.key === "checkins")!.done, "C2 M05.03: the Check-ins setup item ticks when check-ins are on");
 
     console.log(failed ? `\n${failed} home checks failed` : "\nall home checks passed");
 })();

@@ -30,6 +30,10 @@ export type HomeScreenProps = {
     hrefFor?: (href: string) => string;
     /** Design gallery: no actions run, no refresh. */
     preview?: boolean;
+    /** Today's check-in for this person (M04.04); null when none is due today. */
+    checkIn?: { dayLabel: string; due: boolean; missed: boolean; submitted: boolean } | null;
+    /** Internal Leadership: escalations sent to clients this week (M04.03, M13.03). */
+    escalations?: { id: string; projectId: string; projectName: string; message: string; sentAt: string; round: number }[] | null;
 };
 
 const HEALTH: Record<Health, { label: string; tone: "success" | "warning" | "neutral" | "muted"; dot: string }> = {
@@ -85,7 +89,16 @@ export const HomeScreen = (props: HomeScreenProps) => {
                 <SimpleCard
                     icon={CheckDone01}
                     title="Today's check-in"
-                    text="Your PM turns on daily check-ins for a project. When one is due, it opens right here and takes under 2 minutes."
+                    text={
+                        props.checkIn?.due
+                            ? props.checkIn.missed
+                                ? `Your check-in for ${props.checkIn.dayLabel} was missed. You can still answer it.`
+                                : `Your check-in for ${props.checkIn.dayLabel} is waiting. It takes under 2 minutes.`
+                            : props.checkIn?.submitted
+                              ? `Done for ${props.checkIn.dayLabel}. Thank you.`
+                              : "Your PM turns on daily check-ins for a project. When one is due, it shows here and takes under 2 minutes."
+                    }
+                    action={props.checkIn?.due ? { label: "Answer check-in", href: hrefFor("/check-in") } : undefined}
                 />
                 <SimpleCard
                     icon={Calendar}
@@ -119,7 +132,7 @@ export const HomeScreen = (props: HomeScreenProps) => {
                 leadershipCopy
             />,
         );
-        sections.push(<SimpleCard key="escalations" icon={Flag05} title="Recent escalations" text="Escalations sent to clients this week will show here." />);
+        sections.push(<RecentEscalations key="escalations" items={props.escalations ?? []} hrefFor={hrefFor} />);
     }
 
     return (
@@ -173,6 +186,38 @@ const SimpleCard = ({ icon: Icon, title, text, action }: { icon: typeof Clock; t
             <Button size="sm" color="secondary" href={action.href} className="self-start">
                 {action.label}
             </Button>
+        )}
+    </section>
+);
+
+/** Internal Leadership (M04.03, M13.03): escalations sent to clients in the last 7 days. */
+const RecentEscalations = ({ items, hrefFor }: { items: NonNullable<HomeScreenProps["escalations"]>; hrefFor: (href: string) => string }) => (
+    <section className="flex h-full flex-col gap-3 rounded-xl border border-secondary p-5" aria-label="Recent escalations">
+        <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-secondary text-fg-quaternary ring-1 ring-secondary">
+                <Flag05 className="size-4" />
+            </span>
+            <h2 className="font-display text-md font-semibold text-primary">Recent escalations</h2>
+        </div>
+        {items.length === 0 ? (
+            <p className="text-sm text-tertiary">No escalations were sent to clients this week.</p>
+        ) : (
+            <ul className="flex flex-col gap-2.5">
+                {items.slice(0, 6).map((e) => (
+                    <li key={e.id} className="text-sm">
+                        <a
+                            href={hrefFor(`/projects/${e.projectId}/team/actions`)}
+                            className="font-semibold text-primary hover:text-brand-secondary hover:underline"
+                        >
+                            {e.projectName}
+                        </a>
+                        <span className="block truncate text-tertiary">{e.message.split("\n")[0]}</span>
+                        <span className="block text-xs text-quaternary">
+                            {e.round > 1 ? `Round ${e.round}, ` : ""}sent {ago(e.sentAt)}
+                        </span>
+                    </li>
+                ))}
+            </ul>
         )}
     </section>
 );
@@ -497,7 +542,11 @@ const Portfolio = ({
                                     <dt className="text-quaternary">Red items</dt>
                                     <dd className="text-secondary">{c.redItems}</dd>
                                     <dt className="text-quaternary">Progress</dt>
-                                    <dd className="text-secondary">{c.health === "no_data" ? "Needs an approved plan" : "On baseline"}</dd>
+                                    <dd className="text-secondary">
+                                        {c.health === "no_data" || !c.progress || c.progress.actual === null
+                                            ? "Needs an approved plan"
+                                            : `${c.progress.actual}% done${c.progress.planned !== null ? `, ${c.progress.planned}% planned` : ""}`}
+                                    </dd>
                                 </dl>
                                 <span className="mt-auto text-xs text-quaternary">Updated {ago(c.updatedAt)}</span>
                             </a>

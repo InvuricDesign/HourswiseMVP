@@ -329,6 +329,8 @@ export type SetupFacts = {
     clientPeople: number;
     hasBaseline: boolean;
     marks: SetupMarks;
+    /** Check-ins on for the project (its own setting, else the workspace default). */
+    checkInsOn?: boolean;
 };
 
 export type SetupItem = {
@@ -390,9 +392,8 @@ export function setupItems(projectId: string, kind: ProjectKind, f: SetupFacts):
             key: "checkins",
             title: "Check-ins",
             description: "Turn check-ins on, or mark that this project doesn't use them.",
-            done: Boolean(f.marks.no_checkins),
-            // Turning check-ins on arrives with Spec C (M09); until then the item can only be marked.
-            action: null,
+            done: Boolean(f.checkInsOn) || Boolean(f.marks.no_checkins),
+            action: { label: "Turn on check-ins", href: `${base}/edit#check-ins` },
             markLabel: "Not using check-ins",
         },
     ];

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { currentZoneName } from "@/lib/time-zones";
 import { todayIn } from "@/lib/time-zones";
 import { dueDuringLeave, leaveLabel } from "@/server/domain/availability";
-import type { CompanyRecord } from "@/server/domain/company";
+import { type CompanyRecord, WorkspaceConfig } from "@/server/domain/company";
 import { readHealthSettings } from "@/server/domain/health";
 import {
     ATTENTION_SHOWN,
@@ -55,6 +55,8 @@ export type PortfolioCard = {
     pmNames: string[];
     nextMilestone: { title: string; date: string } | null;
     redItems: number;
+    /** Percent done against the baseline and percent planned by today (M04.05); null without a baseline. */
+    progress: { actual: number | null; planned: number | null } | null;
     updatedAt: string;
     mine: boolean;
     status: string;
@@ -71,6 +73,8 @@ export type HomeView = {
     projects: { id: string; name: string }[];
     clients: { id: string; name: string }[];
     summaries: Record<string, ProjectSummary>;
+    /** Internal Leadership: escalations sent to clients in the last 7 days (M04.03, M13.03); null for other roles. */
+    escalations: { id: string; projectId: string; projectName: string; message: string; sentAt: string; round: number }[] | null;
 };
 
 /** What the start box can say about a project without the Project Assistant (Spec B, M05.07). */
@@ -81,6 +85,8 @@ export type ProjectSummary = {
     setupLeft: number;
     teamSize: number;
     pmNames: string[];
+    /** Open blockers the person can see (start box "What's blocked on X?", M04.01); null when the register can't be read. */
+    blockers?: { id: string; title: string; waitingOn: string | null; openedAt: string }[] | null;
 };
 
 const PLAN_NEAR = 0.8;
@@ -95,6 +101,7 @@ const setupLeft = (p: HomeProject) =>
             clientPeople: p.clientPeople,
             hasBaseline: p.hasBaseline,
             marks: p.setupMarks,
+            checkInsOn: p.checkInsOn,
         }),
     );
 
@@ -123,6 +130,8 @@ export class HomeService {
             capacity?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
             /** Spec C Part 4: overdue action items and coordination gaps. */
             coordination?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
+            /** Spec D M13: escalations sent since a time, for Internal Leadership's Home. */
+            escalations?(projectIds: string[], since: string): Promise<import("@/server/ports").EscalationRecord[]>;
             /** Spec C Part 5: deferred change requests whose revisit date has come (M11.03). */
             changes?: {
                 deferredDue(
@@ -144,7 +153,9 @@ export class HomeService {
             this.execution.risks.mine(company.id),
             led.length ? this.execution.availability.leave(company.id, { from: today, to: addDaysIso(today, 30) }) : Promise.resolve([]),
         ]);
-        const relevant = open.filter((r) => byId.has(r.projectId) && (r.ownerId === userId || byId.get(r.projectId)!.myRole === "pm"));
+        const relevant = open.filter(
+            (r) => byId.has(r.projectId) && (r.ownerId === userId || r.createdBy === userId || byId.get(r.projectId)!.myRole === "pm"),
+        );
         const ci = this.execution.checkIns;
         const planIds = [
             ...new Set([...relevant.filter((r) => r.type === "blocker").map((r) => r.projectId), ...(leave.length || ci ? led.map((p) => p.id) : [])]),
@@ -172,6 +183,21 @@ export class HomeService {
                     action: { label: "Open", href: `/projects/${projectId}/risks?item=${b.id}` },
                     level: 2,
                 });
+            // Team Member version (M04.03): blockers I raised that are still open, before they turn red.
+            if (p.myRole !== "pm")
+                for (const b of assessed.filter((x) => !x.red && x.createdBy === userId))
+                    out.push({
+                        key: `blocker_mine:${b.id}`,
+                        type: "blocker_new",
+                        title: `Your blocker is still open: ${b.title}`,
+                        detail:
+                            b.waitingOn === "client" ? "Waiting on the client." : b.waitingOn === "teammate" ? "Waiting on a teammate." : "The PM can see it.",
+                        projectId,
+                        projectName: p.name,
+                        since: b.openedAt,
+                        action: { label: "Open", href: `/projects/${projectId}/risks?item=${b.id}` },
+                        level: 1,
+                    });
             // New blockers on projects I lead, before they turn red (a check-in blocker waiting on the client, J9).
             if (p.myRole === "pm")
                 for (const b of assessed.filter((x) => !x.red && x.daysOpen <= 2 && x.status === "open"))
@@ -377,7 +403,18 @@ export class HomeService {
         return v.attention.filter((a) => a.projectId === projectId && a.type !== "setup");
     }
 
-    async view(company: CompanyRecord, opts: { isPm: boolean; canCreate: boolean; showChecklist?: boolean; now?: Date; userId?: string }): Promise<HomeView> {
+    async view(
+        company: CompanyRecord,
+        opts: {
+            isPm: boolean;
+            canCreate: boolean;
+            showChecklist?: boolean;
+            now?: Date;
+            userId?: string;
+            /** Today's check-in when it still waits for an answer (M04.03 Team Member version). */
+            checkInDue?: { dayLabel: string; missed: boolean } | null;
+        },
+    ): Promise<HomeView> {
         const now = opts.now ?? new Date();
         const role: HomeRole = company.role === "member" ? (opts.isPm ? "pm" : "member") : company.role;
         const isAdmin = role === "admin";
@@ -440,14 +477,84 @@ export class HomeService {
                 level: reached ? 2 : 1,
             });
         }
+        const openRisks = this.execution ? await this.execution.risks.mine(company.id).catch(() => null) : null;
+        const open = projects.filter((p) => p.status !== "closed");
+        const baselined = open.filter((p) => p.hasBaseline);
+        const computed = this.health && baselined.length ? await this.health.forProjects(baselined, company).catch(() => null) : null;
         items.push(...(await this.executionItems(company, projects, opts.userId ?? null).catch(() => [])));
+        if (opts.checkInDue)
+            items.push({
+                key: `checkin_due:${opts.checkInDue.dayLabel}`,
+                type: "checkin_due",
+                title: opts.checkInDue.missed
+                    ? `Your check-in for ${opts.checkInDue.dayLabel} was missed`
+                    : `Your check-in for ${opts.checkInDue.dayLabel} is waiting`,
+                detail: opts.checkInDue.missed ? "You can still answer it." : "It takes under 2 minutes.",
+                projectId: null,
+                projectName: null,
+                since: now.toISOString(),
+                action: { label: "Answer check-in", href: "/check-in" },
+                level: opts.checkInDue.missed ? 2 : 1,
+            });
+        // Internal Leadership (M04.03): projects off track or at risk, and missed milestones, across the portfolio.
+        if (role === "leadership")
+            for (const p of open) {
+                const h = computed?.get(p.id);
+                if (!h) continue;
+                if (h.level === "off_track" || h.level === "at_risk")
+                    items.push({
+                        key: `project_health:${p.id}`,
+                        type: "project_health",
+                        title: `${p.name} is ${h.level === "off_track" ? "off track" : "at risk"}`,
+                        detail: h.reasons[0]?.text ?? null,
+                        projectId: p.id,
+                        projectName: p.name,
+                        since: p.updatedAt,
+                        action: { label: "Open", href: `/projects/${p.id}` },
+                        level: h.level === "off_track" ? 2 : 1,
+                    });
+                for (const m of h.nextMilestones.filter((x) => x.state === "late"))
+                    items.push({
+                        key: `milestone_missed:${m.id}`,
+                        type: "milestone_missed",
+                        title: `Milestone missed: ${m.title}`,
+                        detail: `Was due ${m.date}${m.baselineDate && m.baselineDate !== m.date ? `, agreed for ${m.baselineDate}` : ""}.`,
+                        projectId: p.id,
+                        projectName: p.name,
+                        since: m.date,
+                        action: { label: "Open the plan", href: `/projects/${p.id}/plan?item=${m.id}` },
+                        level: 2,
+                    });
+            }
         const attention = arrangeAttention(items, snoozes, now);
+        const names = new Map(projects.map((p) => [p.id, p.name]));
+        const escalations =
+            role === "leadership" && this.execution?.escalations
+                ? (
+                      await this.execution
+                          .escalations(
+                              open.map((p) => p.id),
+                              new Date(now.getTime() - 7 * 86_400_000).toISOString(),
+                          )
+                          .catch(() => [])
+                  )
+                      .filter((e) => e.kind === "client")
+                      .map((e) => ({
+                          id: e.id,
+                          projectId: e.projectId,
+                          projectName: names.get(e.projectId) ?? "",
+                          message: e.message,
+                          sentAt: e.sentAt,
+                          round: e.round,
+                      }))
+                : null;
 
         // Getting started (M04.02): per person; hidden, done and seen, or shown again from the Help menu.
         let checklist: HomeView["checklist"] = null;
         if (facts) {
             const firstPm = projects.find((p) => p.myRole === "pm" || isAdmin);
-            const list = checklistFor(role, { ...facts, checkInsOn: false }, firstPm?.id ?? null);
+            const checkInsOn = WorkspaceConfig.fromStored(company.settings).checkIns.enabled || projects.some((p) => p.checkInsOn);
+            const list = checklistFor(role, { ...facts, checkInsOn }, firstPm?.id ?? null);
             if (list) {
                 const allDone = list.every((i) => i.done);
                 if (opts.showChecklist) {
@@ -463,9 +570,6 @@ export class HomeService {
             }
         }
 
-        const open = projects.filter((p) => p.status !== "closed");
-        const baselined = open.filter((p) => p.hasBaseline);
-        const computed = this.health && baselined.length ? await this.health.forProjects(baselined, company).catch(() => null) : null;
         const portfolio = sortWorstFirst(
             open.map((p) => ({
                 id: p.id,
@@ -474,7 +578,8 @@ export class HomeService {
                 health: healthOf(p, computed?.get(p.id)?.level ?? null),
                 pmNames: p.pmNames,
                 nextMilestone: p.nextMilestone,
-                redItems: 0,
+                redItems: computed?.get(p.id)?.redItems ?? 0,
+                progress: computed?.get(p.id) ? { actual: computed.get(p.id)!.progress.actual, planned: computed.get(p.id)!.progress.planned } : null,
                 updatedAt: p.updatedAt,
                 mine: p.myRole === "pm" || p.myRole === "member",
                 status: p.status,
@@ -491,6 +596,11 @@ export class HomeService {
                     setupLeft: setupLeft(p).length,
                     teamSize: p.memberCount,
                     pmNames: p.pmNames,
+                    blockers: openRisks
+                        ? openRisks
+                              .filter((r) => r.projectId === p.id && r.type === "blocker")
+                              .map((r) => ({ id: r.id, title: r.title, waitingOn: r.waitingOn, openedAt: r.openedAt }))
+                        : null,
                 },
             ]),
         );
@@ -512,6 +622,7 @@ export class HomeService {
             projects: projects.map((p) => ({ id: p.id, name: p.name })),
             clients: clients.filter((c) => !c.archivedAt).map((c) => ({ id: c.id, name: c.name })),
             summaries,
+            escalations,
         };
     }
 

@@ -682,8 +682,17 @@ export interface PeopleRepository {
     ): Promise<AccessOutcome<{ user_id: string }>>;
     setRole(companyId: string, userId: string, role: WorkspaceRole): Promise<AccessOutcome<{ from: string; to: string }>>;
     setActive(companyId: string, userId: string, active: boolean): Promise<AccessOutcome>;
-    footprint(companyId: string, userId: string): Promise<{ projectId: string; projectName: string; role: string; onlyPm: boolean }[]>;
-    remove(companyId: string, userId: string, newPms: Record<string, string>): Promise<AccessOutcome<{ new_pms: number }>>;
+    footprint(
+        companyId: string,
+        userId: string,
+    ): Promise<{ projectId: string; projectName: string; role: string; onlyPm: boolean; openTasks: number; openActions: number }[]>;
+    /** newOwners: per project, who takes the person's open tasks and actions; a project left out leaves them unassigned. */
+    remove(
+        companyId: string,
+        userId: string,
+        newPms: Record<string, string>,
+        newOwners?: Record<string, string>,
+    ): Promise<AccessOutcome<{ new_pms: number; tasks_moved: number; tasks_unassigned: number }>>;
     touch(companyId: string): Promise<void>;
     isPm(companyId: string): Promise<boolean>;
     team(projectId: string): Promise<Team | null>;

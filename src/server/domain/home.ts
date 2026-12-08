@@ -24,6 +24,8 @@ export type HomeProject = {
     clientPeople: number;
     setupMarks: { no_documents?: boolean; no_checkins?: boolean };
     healthSettings?: unknown;
+    /** Check-ins on for the project (setup item, M05.03). */
+    checkInsOn?: boolean;
 };
 
 /* ------------------------------------ Health ------------------------------------ */
@@ -48,6 +50,8 @@ export function sortWorstFirst<T extends { health: Health; updatedAt: string }>(
 /** M04.03 item types, in the order they are listed. */
 export const ATTENTION_TYPES = [
     "escalation",
+    "project_health",
+    "milestone_missed",
     "red_blocker",
     "blocker_new",
     "request_rejected",
@@ -55,6 +59,7 @@ export const ATTENTION_TYPES = [
     "client_waiting",
     "checkins_missed",
     "checkin_question",
+    "checkin_due",
     "action_overdue",
     "change_deferred",
     "coordination_gap",

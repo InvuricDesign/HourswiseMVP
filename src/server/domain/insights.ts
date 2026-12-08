@@ -11,7 +11,13 @@ import type { SetupItem } from "@/server/domain/project";
  * never a document read again, and only what the viewer may see (budget left out for those who can't).
  */
 
-export type Fact = { id: string; text: string; source: string; link: string | null; kind: "project" | "health" | "plan" | "document" | "gap" | "setup" };
+export type Fact = {
+    id: string;
+    text: string;
+    source: string;
+    link: string | null;
+    kind: "project" | "health" | "plan" | "document" | "gap" | "setup" | "register" | "decision" | "action";
+};
 export type Brief = { facts: Fact[]; hash: string };
 
 export type BriefInput = {
@@ -37,6 +43,12 @@ export type BriefInput = {
     gaps: Gap[];
     setup: SetupItem[];
     today: string;
+    /** Open risks, issues and blockers (Spec C M10). */
+    register?: { id: string; type: "risk" | "issue" | "blocker"; title: string; owner: string | null; waitingOn: string | null; targetDate: string | null }[];
+    /** Decisions from the project log, newest first (Spec C M09.01). */
+    decisions?: { id: string; title: string; occurredOn: string; decidedBy: string | null }[];
+    /** Open actions, the team's and the client's (Spec C M09.02, Spec D M14). */
+    actions?: { id: string; title: string; owner: string | null; dueDate: string | null; forClient: boolean; status: string }[];
 };
 
 const MAX_FACTS = 260;
@@ -83,6 +95,28 @@ export function buildBrief(input: BriefInput): Brief {
             base,
         );
     if (input.healthNote) add("health", `PM's note on health: ${input.healthNote}`, "Project health", base);
+
+    for (const r of input.register ?? [])
+        add(
+            "register",
+            `Open ${r.type}: ${r.title}${r.owner ? `, owner ${r.owner}` : ""}${r.waitingOn ? `, waiting on the ${r.waitingOn}` : ""}${r.targetDate ? `, target ${r.targetDate}` : ""}.`,
+            `Risks: ${r.title}`,
+            `${base}/risks?item=${r.id}`,
+        );
+    for (const a of input.actions ?? [])
+        add(
+            "action",
+            `Open ${a.forClient ? "client action" : "action"}: ${a.title}${a.owner ? `, owner ${a.owner}` : ", no owner"}${a.dueDate ? `, due ${a.dueDate}` : ""}${a.status === "waiting" ? ", waiting for the team to confirm" : ""}.`,
+            `Actions: ${a.title}`,
+            `${base}/team/actions?action=${a.id}`,
+        );
+    for (const d of (input.decisions ?? []).slice(0, 30))
+        add(
+            "decision",
+            `Decision on ${d.occurredOn}: ${d.title}${d.decidedBy ? ` (decided by ${d.decidedBy})` : ""}.`,
+            `Decision log: ${d.title}`,
+            `${base}/communication`,
+        );
 
     const phases = new Map(input.plan.filter((i) => i.type === "phase").map((i) => [i.id, i.title]));
     const work = input.plan.filter((i) => i.type !== "phase").sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""));

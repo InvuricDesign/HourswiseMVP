@@ -372,14 +372,33 @@ export class PeopleService {
         return ok(null);
     }
 
-    footprint(companyId: string, userId: string) {
-        return this.people.footprint(companyId, userId);
+    /** What a person leaves behind (M03.07): projects, open tasks and actions, and who on each project could take them. */
+    async footprint(companyId: string, userId: string) {
+        const rows = await this.people.footprint(companyId, userId);
+        return Promise.all(
+            rows.map(async (r) => {
+                if (!r.openTasks && !r.openActions) return { ...r, owners: [] as { userId: string; name: string }[] };
+                const team = await this.people.team(r.projectId).catch(() => null);
+                const owners = (team?.members ?? [])
+                    .filter((m) => m.role !== "client" && m.active && m.userId !== userId)
+                    .map((m) => ({ userId: m.userId, name: m.name ?? m.email }));
+                return { ...r, owners };
+            }),
+        );
     }
 
     /** Remove (Admin) or leave (the person): a new PM is required for each project they lead alone. */
-    async remove(user: AuthUser, company: CompanyRecord, userId: string, newPms: Record<string, string>): Promise<Result<{ newPms: number }>> {
-        const clean = Object.fromEntries(Object.entries(newPms ?? {}).filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && /^[0-9a-f-]{36}$/i.test(v)));
-        const r = await this.people.remove(company.id, userId, clean);
+    async remove(
+        user: AuthUser,
+        company: CompanyRecord,
+        userId: string,
+        newPms: Record<string, string>,
+        newOwners: Record<string, string> = {},
+    ): Promise<Result<{ newPms: number; tasksMoved: number; tasksUnassigned: number }>> {
+        const ids = (o: Record<string, string>) =>
+            Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && /^[0-9a-f-]{36}$/i.test(v)));
+        const clean = ids(newPms);
+        const r = await this.people.remove(company.id, userId, clean, ids(newOwners));
         if (!r.ok) {
             if (r.reason === "needs_pm") {
                 const names = ((r.data?.projects as { name: string }[] | undefined) ?? []).map((p) => p.name);
@@ -394,7 +413,7 @@ export class PeopleService {
             { status: "active" },
             { status: userId === user.id ? "left" : "removed" },
         );
-        return ok({ newPms: r.data.new_pms });
+        return ok({ newPms: r.data.new_pms, tasksMoved: r.data.tasks_moved ?? 0, tasksUnassigned: r.data.tasks_unassigned ?? 0 });
     }
 
     touch(companyId: string) {

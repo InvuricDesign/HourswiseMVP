@@ -29,7 +29,15 @@ export type StartContext = {
     chips: { label: string; text: string }[];
     summaries: Record<
         string,
-        { status: string; dates: string | null; nextMilestone: { title: string; date: string } | null; setupLeft: number; teamSize: number; pmNames: string[] }
+        {
+            status: string;
+            dates: string | null;
+            nextMilestone: { title: string; date: string } | null;
+            setupLeft: number;
+            teamSize: number;
+            pmNames: string[];
+            blockers?: { id: string; title: string; waitingOn: string | null; openedAt: string }[] | null;
+        }
     >;
 };
 
@@ -309,11 +317,32 @@ const AnswerCard = ({
             </a>
         );
         if (intent.topic === "blocked") {
-            body = (
-                <p>
-                    No blockers are recorded on {intent.project.name}. Blockers are tracked once risks and issues arrive. {link}
-                </p>
-            );
+            const blockers = s?.blockers ?? null;
+            body =
+                blockers && blockers.length > 0 ? (
+                    <div className="flex flex-col gap-1">
+                        <p className="font-semibold text-primary">
+                            {blockers.length} open {blockers.length === 1 ? "blocker" : "blockers"} on {intent.project.name}
+                        </p>
+                        <ul className="flex flex-col gap-0.5">
+                            {blockers.slice(0, 5).map((b) => (
+                                <li key={b.id}>
+                                    <a href={hrefFor(`/projects/${intent.project.id}/risks?item=${b.id}`)} className="text-brand-secondary hover:underline">
+                                        {b.title}
+                                    </a>
+                                    {b.waitingOn === "client" ? ", waiting on the client" : b.waitingOn === "teammate" ? ", waiting on a teammate" : ""}
+                                </li>
+                            ))}
+                        </ul>
+                        {blockers.length > 5 && <p>And {blockers.length - 5} more.</p>}
+                        <p>{link}</p>
+                    </div>
+                ) : (
+                    <p>
+                        {blockers ? `Nothing is blocked on ${intent.project.name}.` : `We couldn't read the blockers on ${intent.project.name} right now.`}{" "}
+                        {link}
+                    </p>
+                );
         } else if (intent.topic === "due") {
             body = (
                 <p>

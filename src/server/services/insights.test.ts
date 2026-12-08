@@ -117,6 +117,19 @@ function setup(opts: { aiOn?: boolean; answer?: unknown; text?: string; data?: I
     /* ----------------------------- The brief ----------------------------- */
     {
         const brief = buildBrief(input());
+        const wider = buildBrief(
+            input({
+                register: [{ id: "r1", type: "blocker", title: "Waiting for assets", owner: "Priya", waitingOn: "client", targetDate: null }],
+                actions: [{ id: "a1", title: "Send brand files", owner: "the client", dueDate: "2026-12-10", forClient: true, status: "open" }],
+                decisions: [{ id: "d1", title: "Launch moves to February", occurredOn: "2026-12-05", decidedBy: "Paul" }],
+            }),
+        );
+        assert(
+            wider.facts.some((f) => f.kind === "register" && f.link?.includes("/risks?item=r1")) &&
+                wider.facts.some((f) => f.kind === "action" && f.text.includes("client action")) &&
+                wider.facts.some((f) => f.kind === "decision" && f.text.includes("Launch moves to February")),
+            "C10 M05.06, M05.07: the brief includes the risk register, client and team actions, and the decision log, each with a link",
+        );
         assert(
             brief.facts.some((f) => f.text.includes("Booking screen") && f.link === "/projects/p1/plan?item=t1"),
             "plan items are facts with a link to the item",

@@ -387,6 +387,7 @@ export const services = cache(async () => {
             capacity: workload,
             coordination,
             changes,
+            escalations: (ids, since) => governanceRepo.escalations(ids, since),
         }),
         projects,
         plans,
@@ -416,7 +417,11 @@ export const services = cache(async () => {
         workload,
         variance: new VarianceService(planRepo, progressRepo),
         availability: new AvailabilityService(availabilityRepo, planRepo, notifications),
-        insights: new ProjectInsightService(ai, new SupabaseInsightRepository(db), insightLoader({ projects, plans, health, documents, docRepo })),
+        insights: new ProjectInsightService(
+            ai,
+            new SupabaseInsightRepository(db),
+            insightLoader({ projects, plans, health, documents, docRepo, risks: riskRepo, log: coordinationRepo }),
+        ),
     };
 });
 

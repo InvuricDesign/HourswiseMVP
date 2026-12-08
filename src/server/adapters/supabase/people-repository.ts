@@ -125,16 +125,25 @@ export class SupabasePeopleRepository implements PeopleRepository {
 
     async footprint(companyId: string, userId: string) {
         const { data } = await this.db.rpc("member_footprint", { p_company: companyId, p_user: userId });
-        return ((data ?? []) as { project_id: string; project_name: string; project_role: string; only_pm: boolean }[]).map((r) => ({
+        return (
+            (data ?? []) as { project_id: string; project_name: string; project_role: string; only_pm: boolean; open_tasks: number; open_actions: number }[]
+        ).map((r) => ({
             projectId: r.project_id,
             projectName: r.project_name,
             role: r.project_role,
             onlyPm: r.only_pm,
+            openTasks: Number(r.open_tasks) || 0,
+            openActions: Number(r.open_actions) || 0,
         }));
     }
 
-    remove(companyId: string, userId: string, newPms: Record<string, string>) {
-        return call<{ new_pms: number }>(this.db, "remove_member", { p_company: companyId, p_user: userId, p_new_pms: newPms });
+    remove(companyId: string, userId: string, newPms: Record<string, string>, newOwners: Record<string, string> = {}) {
+        return call<{ new_pms: number; tasks_moved: number; tasks_unassigned: number }>(this.db, "remove_member", {
+            p_company: companyId,
+            p_user: userId,
+            p_new_pms: newPms,
+            p_new_owners: newOwners,
+        });
     }
 
     async touch(companyId: string) {

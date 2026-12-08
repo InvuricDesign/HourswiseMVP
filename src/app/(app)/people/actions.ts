@@ -96,12 +96,19 @@ export async function footprintAction(userId: string) {
     return services.people.footprint(company.id, userId);
 }
 
-export async function removeMemberAction(userId: string, newPms: Record<string, string>): Promise<ActionResult> {
+export async function removeMemberAction(userId: string, newPms: Record<string, string>, newOwners: Record<string, string> = {}): Promise<ActionResult> {
     if (!isUuid(userId)) return { ok: false, message: "We couldn't find that person." };
     const { user, company, services } = await requireWorkspace();
-    const r = await services.people.remove(user, company, userId, newPms ?? {});
+    const r = await services.people.remove(user, company, userId, newPms ?? {}, newOwners ?? {});
     revalidatePath("/people");
-    return answer(r, "Removed. Their name stays on everything they did.");
+    if (!r.ok) return answer(r);
+    const moved = r.data.tasksMoved;
+    const left = r.data.tasksUnassigned;
+    const tasks = [
+        moved ? `${moved} open ${moved === 1 ? "task was" : "tasks were"} handed over` : null,
+        left ? `${left} ${left === 1 ? "is" : "are"} now Unassigned and show in Needs your attention` : null,
+    ].filter(Boolean);
+    return { ok: true, message: `Removed. Their name stays on everything they did.${tasks.length ? ` ${tasks.join("; ")}.` : ""}` };
 }
 
 /** M03.07: leave a workspace yourself (not as its last Admin). */
