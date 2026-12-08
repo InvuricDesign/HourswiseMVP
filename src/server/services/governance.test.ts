@@ -15,6 +15,7 @@ import {
     governanceChanges,
     leadershipDigest,
     meetingSlots,
+    reminderDue,
     resolveGovernance,
     signatureOf,
     teamDigest,
@@ -42,6 +43,8 @@ const defaults: GovernanceDefaults = {
         clientExecutives: { mode: "off", day: "fri" },
     },
     escalationDays: 3,
+    escalateOnlyBlocking: true,
+    reminders: { beforeDays: 1, onDue: true, overdue: true },
     planChanges: "pm_decides",
     budgetVisibility: "admins",
 };
@@ -119,9 +122,10 @@ const project = (over: Partial<DigestProject> = {}): DigestProject => ({
     ],
     blockers: [{ id: "b1", title: "Waiting for API keys", linkedItemIds: ["t1"], red: true }],
     clientActions: [
-        { id: "a1", title: "Brand assets", ownerId: "charito", ownerName: "Charito", dueDate: "2026-12-04", status: "open", daysOverdue: 5 },
-        { id: "a2", title: "Test accounts", ownerId: "charito", ownerName: "Charito", dueDate: "2026-12-15", status: "open", daysOverdue: 0 },
+        { id: "a1", title: "Brand assets", ownerId: "charito", ownerName: "Charito", dueDate: "2026-12-04", status: "open", daysOverdue: 5, blocking: true },
+        { id: "a2", title: "Test accounts", ownerId: "charito", ownerName: "Charito", dueDate: "2026-12-15", status: "open", daysOverdue: 0, blocking: false },
     ],
+    escalation: { days: 3, onlyBlocking: true },
     changes: [{ id: "c1", code: "CR-02", title: "Apple Pay", status: "applied", clientVisible: true, at: "2026-12-10T10:00:00Z", itemIds: ["t2"] }],
     escalations: [{ title: "Brand assets overdue", at: "2026-12-09T10:00:00Z", to: "Paul" }],
     daySummary: "AI: two tasks moved",
@@ -172,9 +176,20 @@ assert(
 );
 const exec = executiveDigest({ today: TODAY, projects: [project()], vendorName: "Invuric" });
 assert(
-    exec.sections[0].lines[0].text === "Needs attention; next: Designs signed off, 19 Dec; overdue on your side: Charito (1)",
-    "M13.02 executive: one line per project with overdue client actions by owner",
+    exec.sections[0].lines[0].text === "Needs attention; next: Designs signed off, 19 Dec; holding up the work: Charito (1)",
+    "M13.02 executive: one line per project, naming who holds up the work",
 );
+const notBlocking = executiveDigest({
+    today: TODAY,
+    projects: [project({ clientActions: project().clientActions.map((a) => ({ ...a, blocking: false })) })],
+    vendorName: "Invuric",
+});
+assert(
+    !notBlocking.sections[0].lines[0].text.includes("Charito"),
+    "Ankit 8 Dec: an overdue item that isn't holding up work stays between the PM and the owner",
+);
+const early = executiveDigest({ today: TODAY, projects: [project({ escalation: { days: 6, onlyBlocking: true } })], vendorName: "Invuric" });
+assert(!early.sections[0].lines[0].text.includes("Charito"), "and executives hear nothing before the project's escalation threshold");
 assert(signatureOf({ a: 1 }) !== signatureOf({ a: 2 }), "different facts give different signatures");
 
 /* ------------------------------ M13.03 escalation ------------------------------ */
@@ -212,6 +227,23 @@ assert(
         message.includes("holding up Design"),
     "M13.03: the template names the item, owner, days, blocked work and the round",
 );
+
+/* ------------------------------ Client reminders (Ankit, 8 Dec 2026) ------------------------------ */
+
+const rules = { beforeDays: 1, onDue: true, overdue: true };
+const none = new Set<"before" | "due" | "overdue">();
+const open = { dueDate: "2026-12-14", status: "open" };
+assert(reminderDue(open, "2026-12-11", cal, rules, none) === "before", "a reminder the working day before (Friday for a Monday due date)");
+assert(reminderDue(open, "2026-12-10", cal, rules, none) === null, "not earlier than asked");
+assert(reminderDue(open, "2026-12-14", cal, rules, none) === "due", "a reminder on the due date");
+assert(
+    reminderDue(open, "2026-12-15", cal, rules, none) === "overdue" && reminderDue(open, "2026-12-16", cal, rules, none) === null,
+    "one overdue reminder on the first working day after, then escalation takes over",
+);
+assert(reminderDue(open, "2026-12-14", cal, rules, new Set(["due"])) === null, "each reminder goes once");
+assert(reminderDue(open, "2026-12-11", cal, { beforeDays: 0, onDue: false, overdue: false }, none) === null, "reminders can be turned off");
+assert(reminderDue({ ...open, status: "waiting" }, "2026-12-14", cal, rules, none) === null, "no reminder once the client has answered");
+assert(reminderDue({ dueDate: "2026-12-26", status: "open" }, "2026-12-25", cal, rules, none) === null, "no reminders on a holiday");
 
 /* ------------------------------ M13.06 meeting slots ------------------------------ */
 
@@ -359,6 +391,7 @@ assert(w[0].overlap?.[0] === 14 * 60 + 30 && w[0].overlap?.[1] === 18 * 60, "Kol
     );
     assert(!dueDigests(ws(), at("2026-12-10T10:40:00Z")).some((d) => d.audience === "clientProjectMembers"), "no weekly digest on other days");
 
+    const claims: { id: string; kind: "before" | "due" | "overdue" }[] = [];
     const runs: { userId: string; audience: string; scope: string; period: string; signature: string; sent: boolean }[] = [];
     const queued: { toEmail: string; subject: string; html: string }[] = [];
     const system = {
@@ -381,6 +414,16 @@ assert(w[0].overlap?.[0] === 14 * 60 + 30 && w[0].overlap?.[1] === 18 * 60, "Kol
         },
         unsubscribe: async () => true,
         resubscribe: async () => true,
+        openClientActions: async () => [
+            { id: "r1", projectId: "p1", title: "Test accounts", ownerId: "charito", dueDate: "2026-12-14", status: "open" },
+            { id: "r2", projectId: "p1", title: "Someone else's", ownerId: "nobody", dueDate: "2026-12-14", status: "open" },
+        ],
+        remindersSent: async () => new Map(claims.map((c) => [c.id, new Set([c.kind])])),
+        claimReminder: async (_c: string, id: string, kind: "before" | "due" | "overdue") => {
+            if (claims.some((c) => c.id === id && c.kind === kind)) return false;
+            claims.push({ id, kind });
+            return true;
+        },
     };
     const p = project();
     const facts = {
@@ -444,6 +487,11 @@ assert(w[0].overlap?.[0] === 14 * 60 + 30 && w[0].overlap?.[1] === 18 * 60, "Kol
         !toCharito!.html.includes("Internal") && toCharito!.html.includes("/digests/unsubscribe/"),
         "it has no internal reasons and carries an unsubscribe link",
     );
+    assert(
+        queued.some((q) => q.toEmail === "charito@y.io" && q.subject === "Reminder: Test accounts is due Monday 14 December"),
+        "Ankit 8 Dec: Charito gets a reminder the working day before her action is due",
+    );
+    assert(claims.length === 1, "only the owner is reminded, once");
     const before = queued.length;
     await job.run();
     assert(queued.length === before, "the same period is never sent twice");

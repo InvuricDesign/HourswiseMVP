@@ -126,7 +126,7 @@ export class CoordinationService {
             forProjects(
                 company: CompanyRecord,
                 projectIds: string[],
-            ): Promise<Map<string, { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] } }>>;
+            ): Promise<Map<string, { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] }; onlyBlocking: boolean }>>;
         } | null = null,
     ) {}
 
@@ -895,7 +895,7 @@ export class CoordinationService {
     async attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> {
         const out: AttentionItem[] = [];
         const today = todayIn(company.timezone ?? null);
-        type Rule = { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] } };
+        type Rule = { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] }; onlyBlocking: boolean };
         const rules: Map<string, Rule> = this.rules
             ? await this.rules
                   .forProjects(
@@ -934,7 +934,7 @@ export class CoordinationService {
                     level: 1,
                 });
             // Overdue client actions (M04.03 type 4). At the threshold the PM is prompted to escalate (M13.03, type 1).
-            const rule = rules.get(p.id) ?? { threshold: 3, holidays: [], escalateTo: { mode: "executives" as const, userIds: [] } };
+            const rule = rules.get(p.id) ?? { threshold: 3, holidays: [], escalateTo: { mode: "executives" as const, userIds: [] }, onlyBlocking: true };
             const cal = this.clientCalendar(company, rule.holidays);
             const clientOverdue = actions.filter(
                 (a) => a.forClient && a.status === "open" && a.dueDate && a.dueDate < today && !(a.kind === "acknowledge" || a.kind === "approve"),
@@ -943,7 +943,8 @@ export class CoordinationService {
             const execs = clientOverdue.length && this.portal ? (await this.portal.people(p.id)).filter((x) => x.role === "executive") : [];
             const names = new Map(people.map((x) => [x.userId, x.name]));
             for (const a of clientOverdue) {
-                const prompt = escalationPrompt(
+                // Only items holding up work prompt an escalation, unless the project says every overdue item does (Ankit, 8 Dec 2026).
+                const prompt = (!rule.onlyBlocking || !!a.riskId) && escalationPrompt(
                     { id: a.id, dueDate: a.dueDate, status: a.status, escalatedAt: a.escalatedAt ?? null, round: a.escalationRound ?? 0 },
                     today,
                     cal,

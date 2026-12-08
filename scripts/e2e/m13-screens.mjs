@@ -80,6 +80,11 @@ check(
 await page.getByRole("button", { name: "New message" }).click();
 await dialog().getByLabel("Paul Grant").check();
 await dialog().getByRole("button", { name: "Draft from project data" }).click();
+await page
+    .waitForFunction(() => (document.querySelector('[role=dialog] textarea[aria-label="Message"]')?.value ?? "").includes("Flick Connect"), null, {
+        timeout: 5000,
+    })
+    .catch(() => null);
 check((await dialog().getByLabel("Message").inputValue()).includes("Flick Connect"), "M13.05: a draft from project data");
 check(
     await seen(dialog().getByText("Going to the client: the draft uses only what clients can see.")),

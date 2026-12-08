@@ -45,6 +45,8 @@ export const GovernanceTab = ({ projectId, view, preview = false }: { projectId:
     const [days, setDays] = useState(g.escalationDays);
     const [escalateTo, setEscalateTo] = useState(g.escalateTo);
     const [paused, setPaused] = useState(g.paused);
+    const [onlyBlocking, setOnlyBlocking] = useState(g.escalateOnlyBlocking);
+    const [reminders, setReminders] = useState(g.reminders);
     const [plan, setPlan] = useState<PlanChangePolicy | "">(view.planChangesOverride ?? "");
     const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
@@ -62,6 +64,8 @@ export const GovernanceTab = ({ projectId, view, preview = false }: { projectId:
             if (days !== view.defaults.escalationDays) override.escalationDays = days;
             if (escalateTo.mode === "chosen") override.escalateTo = escalateTo;
             if (paused) override.paused = true;
+            if (onlyBlocking !== view.defaults.escalateOnlyBlocking) override.escalateOnlyBlocking = onlyBlocking;
+            if (JSON.stringify(reminders) !== JSON.stringify(view.defaults.reminders)) override.reminders = reminders;
             const r = await saveGovernanceAction(projectId, override, plan || null).catch(() => unreachable);
             setMsg({ tone: r.ok ? "success" : "error", text: r.message ?? "Saved." });
             if (r.ok) router.refresh();
@@ -183,6 +187,13 @@ export const GovernanceTab = ({ projectId, view, preview = false }: { projectId:
                     />
                     <span className="w-32 text-tertiary">working days{days === view.defaults.escalationDays ? " (default)" : ""}</span>
                 </label>
+                <Toggle
+                    label="Only when it holds up our work"
+                    hint="Prompt only for overdue client actions linked to a blocker. You can still escalate anything overdue from Team, Actions."
+                    isSelected={onlyBlocking}
+                    isDisabled={locked}
+                    onChange={setOnlyBlocking}
+                />
                 {view.kind === "client" && (
                     <fieldset className="flex flex-col gap-2 text-sm">
                         <legend className="mb-1 text-secondary">Escalate to</legend>
@@ -232,6 +243,49 @@ export const GovernanceTab = ({ projectId, view, preview = false }: { projectId:
                     </fieldset>
                 )}
             </section>
+
+            {view.kind === "client" && (
+                <section className="flex hw-rise flex-col gap-3 rounded-xl border border-secondary p-5" aria-labelledby="reminders">
+                    <div>
+                        <h2 id="reminders" className="font-display text-md font-semibold text-primary">
+                            Client reminders
+                        </h2>
+                        <p className="text-sm text-tertiary">
+                            Emails to the client user who owns an action, at the start of their working day. Only the owner gets them.
+                        </p>
+                    </div>
+                    <label className="flex flex-wrap items-center gap-3 text-sm text-secondary">
+                        <span className="min-w-48 flex-1">Before it is due</span>
+                        <select
+                            aria-label="Reminder before it is due"
+                            className={select}
+                            disabled={locked}
+                            value={reminders.beforeDays}
+                            onChange={(e) => setReminders({ ...reminders, beforeDays: Number(e.target.value) })}
+                        >
+                            <option value={0}>No reminder</option>
+                            {[1, 2, 3, 5].map((d) => (
+                                <option key={d} value={d}>
+                                    {d} working day{d === 1 ? "" : "s"} before
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <Toggle
+                        label="On the due date"
+                        isSelected={reminders.onDue}
+                        isDisabled={locked}
+                        onChange={(onDue) => setReminders({ ...reminders, onDue })}
+                    />
+                    <Toggle
+                        label="Once when it becomes overdue"
+                        hint="After that, the escalation rule above takes over."
+                        isSelected={reminders.overdue}
+                        isDisabled={locked}
+                        onChange={(overdue) => setReminders({ ...reminders, overdue })}
+                    />
+                </section>
+            )}
 
             {view.kind === "client" && (
                 <section className="flex hw-rise flex-col gap-3 rounded-xl border border-secondary p-5" aria-labelledby="approval">

@@ -410,6 +410,44 @@ export class SupabaseDigestSystemRepository implements DigestSystemRepository {
         return !error;
     }
 
+    async openClientActions(companyId: string) {
+        const { data } = await this.db
+            .from("action_items")
+            .select("id, project_id, title, owner_id, due_date, status, projects!inner(company_id, archived_at, deleted_at)")
+            .eq("projects.company_id", companyId)
+            .is("projects.archived_at", null)
+            .is("projects.deleted_at", null)
+            .eq("for_client", true)
+            .eq("status", "open")
+            .not("due_date", "is", null)
+            .not("owner_id", "is", null)
+            .limit(2000);
+        return ((data ?? []) as Row[]).map((r) => ({
+            id: r.id as string,
+            projectId: r.project_id as string,
+            title: r.title as string,
+            ownerId: r.owner_id as string,
+            dueDate: r.due_date as string,
+            status: r.status as string,
+        }));
+    }
+
+    async remindersSent(actionIds: string[]) {
+        const out = new Map<string, Set<"before" | "due" | "overdue">>();
+        if (!actionIds.length) return out;
+        const { data } = await this.db.from("client_reminders").select("action_item_id, kind").in("action_item_id", actionIds);
+        for (const r of (data ?? []) as Row[])
+            (out.get(r.action_item_id as string) ?? out.set(r.action_item_id as string, new Set()).get(r.action_item_id as string)!).add(
+                r.kind as "before" | "due" | "overdue",
+            );
+        return out;
+    }
+
+    async claimReminder(companyId: string, actionId: string, kind: "before" | "due" | "overdue") {
+        const { error } = await this.db.from("client_reminders").insert({ company_id: companyId, action_item_id: actionId, kind });
+        return !error;
+    }
+
     async resubscribe(companyId: string, userId: string) {
         const { error } = await this.db.from("digest_unsubscribes").delete().eq("company_id", companyId).eq("user_id", userId);
         return !error;

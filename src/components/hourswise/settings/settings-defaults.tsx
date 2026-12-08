@@ -1,6 +1,5 @@
 "use client";
 
-import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS } from "@/server/domain/project";
 import { useState, useTransition } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Download01, Plus, Stars02, Trash01 } from "@untitledui/icons";
 import {
@@ -11,7 +10,6 @@ import {
     saveProjectPolicyAction,
     setAiAction,
 } from "@/app/(app)/settings/actions";
-import { PLAN_CHANGE_LABELS } from "@/server/domain/company";
 import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/modal";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
@@ -19,6 +17,8 @@ import { NativeSelect } from "@/components/base/select/select-native";
 import { Toggle } from "@/components/base/toggle/toggle";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Choice, DAYS, DayPicker, FieldError, SaveBar, Section, timeOptions, useTabForm } from "@/components/hourswise/settings/settings-kit";
+import { PLAN_CHANGE_LABELS } from "@/server/domain/company";
+import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS } from "@/server/domain/project";
 import { cx } from "@/utils/cx";
 
 /** Check-ins, Governance, AI, Projects, Plan and usage, Danger zone tabs (Spec A, M02.03 to M02.07). */
@@ -140,6 +140,8 @@ type Digest = { mode: "off" | "daily" | "weekly"; day: string };
 export type GovernanceValues = {
     digests: { teamMembers: Digest; clientProjectMembers: Digest; leadership: Digest; clientExecutives: Digest };
     escalationDays: number;
+    escalateOnlyBlocking?: boolean;
+    reminders?: { beforeDays: number; onDue: boolean; overdue: boolean };
     planChanges: "pm_decides" | "change_request" | "inform_only";
     budgetVisibility: "admins" | "pms" | "team";
 };
@@ -158,7 +160,10 @@ export const GovernanceTab = ({ initial }: { initial: GovernanceValues }) => {
         form.set((x) => ({ ...x, digests: { ...x.digests, [k]: { ...x.digests[k], ...d } } }));
 
     return (
-        <Section title="Governance defaults" description="How every new project keeps clients and leadership informed. Existing projects keep their own rules.">
+        <Section
+            title="Governance defaults"
+            description="How every project keeps clients and leadership informed. A PM can change any of these for their project; everything else follows this page."
+        >
             <div className="divide-y divide-secondary rounded-xl border border-secondary">
                 {AUDIENCES.map((a) => (
                     <div key={a.key} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
@@ -206,19 +211,63 @@ export const GovernanceTab = ({ initial }: { initial: GovernanceValues }) => {
                     options={[1, 2, 3, 4, 5, 7, 10, 15].map((d) => ({ value: String(d), label: `${d} working ${d === 1 ? "day" : "days"}` }))}
                 />
             </div>
+            <Toggle
+                label="Prompt escalation only when it holds up work"
+                hint="Executives hear about overdue client actions linked to a blocker. PMs can still escalate anything overdue by hand."
+                isSelected={v.escalateOnlyBlocking ?? true}
+                onChange={(on) => form.set((x) => ({ ...x, escalateOnlyBlocking: on }))}
+            />
+            <div className="flex flex-col gap-3 rounded-xl border border-secondary p-4">
+                <p className="text-sm font-medium text-primary">Client reminders</p>
+                <p className="text-sm text-tertiary">Emails to the client user who owns an action, at the start of their working day.</p>
+                <div className="max-w-xs">
+                    <NativeSelect
+                        label="Before it is due"
+                        value={String((v.reminders ?? { beforeDays: 1 }).beforeDays)}
+                        onChange={(e) =>
+                            form.set((x) => ({
+                                ...x,
+                                reminders: { ...(x.reminders ?? { beforeDays: 1, onDue: true, overdue: true }), beforeDays: Number(e.target.value) },
+                            }))
+                        }
+                        options={[0, 1, 2, 3, 5].map((d) => ({
+                            value: String(d),
+                            label: d === 0 ? "No reminder" : `${d} working ${d === 1 ? "day" : "days"} before`,
+                        }))}
+                    />
+                </div>
+                <Toggle
+                    label="On the due date"
+                    isSelected={(v.reminders ?? { onDue: true }).onDue}
+                    onChange={(onDue) => form.set((x) => ({ ...x, reminders: { ...(x.reminders ?? { beforeDays: 1, onDue: true, overdue: true }), onDue } }))}
+                />
+                <Toggle
+                    label="Once when it becomes overdue"
+                    isSelected={(v.reminders ?? { overdue: true }).overdue}
+                    onChange={(overdue) =>
+                        form.set((x) => ({ ...x, reminders: { ...(x.reminders ?? { beforeDays: 1, onDue: true, overdue: true }), overdue } }))
+                    }
+                />
+            </div>
             <div className="max-w-md">
                 <NativeSelect
                     label="Client approval for plan changes"
                     hint={PLAN_CHANGE_LABELS[v.planChanges ?? "pm_decides"].hint + " PMs can override it per project."}
                     value={v.planChanges ?? "pm_decides"}
                     onChange={(e) => form.set((x) => ({ ...x, planChanges: e.target.value as GovernanceValues["planChanges"] }))}
-                    options={(Object.keys(PLAN_CHANGE_LABELS) as GovernanceValues["planChanges"][]).map((k) => ({ value: k, label: PLAN_CHANGE_LABELS[k].label }))}
+                    options={(Object.keys(PLAN_CHANGE_LABELS) as GovernanceValues["planChanges"][]).map((k) => ({
+                        value: k,
+                        label: PLAN_CHANGE_LABELS[k].label,
+                    }))}
                 />
             </div>
             <div className="max-w-md">
                 <NativeSelect
                     label="Who sees project budgets"
-                    hint={BUDGET_VISIBILITY_LABELS[v.budgetVisibility ?? "admins"].hint + " Admins and Leadership always do; client users never do. PMs can tighten or widen it per project."}
+                    hint={
+                        BUDGET_VISIBILITY_LABELS[v.budgetVisibility ?? "admins"].hint +
+                        " Admins and Leadership always do; client users never do. PMs can tighten or widen it per project."
+                    }
                     value={v.budgetVisibility ?? "admins"}
                     onChange={(e) => form.set((x) => ({ ...x, budgetVisibility: e.target.value as GovernanceValues["budgetVisibility"] }))}
                     options={BUDGET_VISIBILITY.map((k) => ({ value: k, label: BUDGET_VISIBILITY_LABELS[k].label }))}

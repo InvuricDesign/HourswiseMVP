@@ -84,6 +84,7 @@ export async function loadDigestFacts(
         endDate: string | null;
         healthSettings?: unknown;
         statusHidden: boolean;
+        escalation?: { days: number; onlyBlocking: boolean };
     }[],
     now: number,
 ): Promise<DigestProject[]> {
@@ -140,7 +141,9 @@ export async function loadDigestFacts(
                     dueDate: a.dueDate,
                     status: a.status,
                     daysOverdue: a.status === "open" ? workingDaysOverdue(a.dueDate, today, cal) : 0,
+                    blocking: !!a.riskId,
                 })),
+            escalation: p.escalation ?? { days: 3, onlyBlocking: true },
             changes: changes
                 .filter((c) => c.projectId === p.id)
                 .map((c) => ({
@@ -171,7 +174,13 @@ export type Person = { userId: string; name: string; email: string | null; side:
 export type GovernanceView = {
     governance: ProjectGovernance;
     /** The workspace defaults, so the screen can mark overrides and offer the default (M02.04). */
-    defaults: { digests: ProjectGovernance["digests"]; escalationDays: number; planChanges: ProjectGovernance["planChanges"] };
+    defaults: {
+        digests: ProjectGovernance["digests"];
+        escalationDays: number;
+        escalateOnlyBlocking: boolean;
+        reminders: ProjectGovernance["reminders"];
+        planChanges: ProjectGovernance["planChanges"];
+    };
     planChangesOverride: ProjectGovernance["planChanges"] | null;
     canManage: boolean;
     kind: "client" | "internal";
@@ -330,10 +339,10 @@ export class GovernanceService {
     async rulesFor(company: CompanyRecord, projectIds: string[]) {
         const defaults = WorkspaceConfig.fromStored(company.settings).governance;
         const [holidays, stored] = await Promise.all([this.repo.clientHolidays(projectIds), Promise.all(projectIds.map((id) => this.repo.governance(id)))]);
-        const out = new Map<string, { threshold: number; holidays: string[]; escalateTo: ProjectGovernance["escalateTo"] }>();
+        const out = new Map<string, { threshold: number; holidays: string[]; escalateTo: ProjectGovernance["escalateTo"]; onlyBlocking: boolean }>();
         projectIds.forEach((id, i) => {
             const g = resolveGovernance(stored[i]?.stored ?? {}, defaults, stored[i]?.planChanges ?? null);
-            out.set(id, { threshold: g.escalationDays, holidays: holidays.get(id) ?? [], escalateTo: g.escalateTo });
+            out.set(id, { threshold: g.escalationDays, holidays: holidays.get(id) ?? [], escalateTo: g.escalateTo, onlyBlocking: g.escalateOnlyBlocking });
         });
         return out;
     }
@@ -359,7 +368,13 @@ export class GovernanceService {
         ];
         return {
             governance,
-            defaults: { digests: defaults.digests, escalationDays: defaults.escalationDays, planChanges: defaults.planChanges },
+            defaults: {
+                digests: defaults.digests,
+                escalationDays: defaults.escalationDays,
+                escalateOnlyBlocking: defaults.escalateOnlyBlocking ?? true,
+                reminders: defaults.reminders ?? { beforeDays: 1, onDue: true, overdue: true },
+                planChanges: defaults.planChanges,
+            },
             planChangesOverride: stored.planChanges,
             canManage: canManage && !project.archivedAt,
             kind: project.kind,
@@ -404,10 +419,12 @@ export class GovernanceService {
         const project = await this.project(projectId);
         if (!project) return fail("not_found", NOT_FOUND);
         if (!(await this.plans.canApprove(projectId))) return fail("not_pm", PM_ONLY);
+        const stored = await this.repo.governance(projectId);
+        const g = resolveGovernance(stored?.stored ?? {}, WorkspaceConfig.fromStored(company.settings).governance, stored?.planChanges ?? null);
         const [facts] = await loadDigestFacts(
             this.facts,
             { settings: company.settings, timezone: company.timezone ?? null },
-            [{ ...project, statusHidden: project.clientStatusHidden }],
+            [{ ...project, statusHidden: project.clientStatusHidden, escalation: { days: g.escalationDays, onlyBlocking: g.escalateOnlyBlocking } }],
             this.now(),
         );
         const today = todayIn(company.timezone ?? null);
@@ -912,6 +929,8 @@ function pruneOverride(o: GovernanceOverride): Record<string, unknown> {
     if (o.escalationDays !== undefined) out.escalationDays = o.escalationDays;
     if (o.escalateTo) out.escalateTo = o.escalateTo;
     if (o.paused !== undefined) out.paused = o.paused;
+    if (o.escalateOnlyBlocking !== undefined) out.escalateOnlyBlocking = o.escalateOnlyBlocking;
+    if (o.reminders) out.reminders = o.reminders;
     return out;
 }
 

@@ -392,7 +392,7 @@ One Settings page with these tabs:
 
 **Acceptance criteria**
 
-- Given changed defaults, when a new project is created, then its governance rules match them; existing projects keep theirs.
+- Given changed defaults, when a new project is created, then its governance rules match them; existing projects follow the change for every setting their PM has not overridden (Ankit, 8 Dec 2026, matching the M02 rule above; the earlier "existing projects keep theirs" contradicted it).
 
 ### M02.05 AI settings
 

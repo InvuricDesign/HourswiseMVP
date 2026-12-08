@@ -32,6 +32,8 @@ export const governanceOverrideSchema = z.object({
         .refine((v) => v.mode === "executives" || v.userIds.length > 0, { message: "Pick at least one client user to escalate to.", path: ["userIds"] })
         .optional(),
     paused: z.boolean().optional(),
+    escalateOnlyBlocking: z.boolean().optional(),
+    reminders: z.object({ beforeDays: z.number().int().min(0).max(5), onDue: z.boolean(), overdue: z.boolean() }).optional(),
 });
 export type GovernanceOverride = z.infer<typeof governanceOverrideSchema>;
 
@@ -40,10 +42,16 @@ export type ProjectGovernance = {
     escalationDays: number;
     escalateTo: { mode: "executives" | "chosen"; userIds: string[] };
     paused: boolean;
+    /** Prompt to escalate only when the overdue client action blocks work (Ankit, 8 Dec 2026). */
+    escalateOnlyBlocking: boolean;
+    /** Reminder emails to the owner of a client action (Ankit, 8 Dec 2026). */
+    reminders: ClientReminders;
     planChanges: PlanChangePolicy;
     /** Which settings this project overrides (the screen marks them and offers "Use workspace default"). */
     overridden: string[];
 };
+
+export type ClientReminders = { beforeDays: number; onDue: boolean; overdue: boolean };
 
 export const AUDIENCE_LABELS: Record<DigestAudience, string> = {
     teamMembers: "Team Members",
@@ -66,12 +74,16 @@ export function resolveGovernance(stored: unknown, defaults: GovernanceDefaults,
     if (o.escalationDays !== undefined) overridden.push("escalationDays");
     if (o.escalateTo) overridden.push("escalateTo");
     if (o.paused !== undefined) overridden.push("paused");
+    if (o.escalateOnlyBlocking !== undefined) overridden.push("escalateOnlyBlocking");
+    if (o.reminders) overridden.push("reminders");
     if (planChanges) overridden.push("planChanges");
     return {
         digests,
         escalationDays: o.escalationDays ?? defaults.escalationDays,
         escalateTo: o.escalateTo ? { mode: o.escalateTo.mode, userIds: o.escalateTo.userIds } : { mode: "executives", userIds: [] },
         paused: o.paused ?? false,
+        escalateOnlyBlocking: o.escalateOnlyBlocking ?? defaults.escalateOnlyBlocking ?? true,
+        reminders: o.reminders ?? defaults.reminders ?? { beforeDays: 1, onDue: true, overdue: true },
         planChanges: planChanges ?? defaults.planChanges,
         overridden,
     };
@@ -89,6 +101,9 @@ export function governanceChanges(before: ProjectGovernance, after: ProjectGover
     if (before.escalateTo.mode !== after.escalateTo.mode || before.escalateTo.userIds.join() !== after.escalateTo.userIds.join())
         out.push("Escalate to changed");
     if (before.paused !== after.paused) out.push(after.paused ? "Digests paused" : "Digests resumed");
+    if (before.escalateOnlyBlocking !== after.escalateOnlyBlocking)
+        out.push(after.escalateOnlyBlocking ? "Escalation prompts only for items holding up work" : "Escalation prompts for every overdue item");
+    if (JSON.stringify(before.reminders) !== JSON.stringify(after.reminders)) out.push("Client reminders changed");
     if (before.planChanges !== after.planChanges) out.push("Client approval for plan changes changed");
     return out;
 }
@@ -145,6 +160,8 @@ export type DigestClientAction = {
     dueDate: string | null;
     status: string;
     daysOverdue: number;
+    /** Linked to a blocker: it is holding up the team's work. */
+    blocking: boolean;
 };
 
 /** Everything a digest may say about one project, loaded once and shaped per audience. */
@@ -160,6 +177,8 @@ export type DigestProject = {
     tasks: DigestTask[];
     blockers: { id: string; title: string; linkedItemIds: string[]; red: boolean }[];
     clientActions: DigestClientAction[];
+    /** The project's escalation rule (M13.01), which also decides what executives hear about. */
+    escalation: { days: number; onlyBlocking: boolean };
     /** Change requests moved in the last week. */
     changes: { id: string; code: string; title: string; status: string; clientVisible: boolean; at: string; itemIds: string[] }[];
     escalations: { title: string; at: string; to: string }[];
@@ -302,17 +321,24 @@ export function leadershipDigest(input: { today: string; projects: DigestProject
     return { ...d, empty: !input.projects.length };
 }
 
-/** Client Executive, weekly when turned on (M13.02): one line per project of their organisation. */
+/** Executives hear about overdue items only once they reach the project's escalation rule (Ankit, 8 Dec 2026). */
+const worthEscalating = (p: DigestProject, a: DigestClientAction) =>
+    a.status === "open" && a.daysOverdue >= p.escalation.days && (!p.escalation.onlyBlocking || a.blocking);
+
+/**
+ * Client Executive, weekly when turned on (M13.02): one line per project of their organisation. Overdue items appear
+ * only past the project's escalation rule, so day to day slips stay between the PM and the owner.
+ */
 export function executiveDigest(input: { today: string; projects: DigestProject[]; vendorName: string }): Digest {
     const sections: DigestSection[] = input.projects.map((p) => {
         const next = p.milestones.find((m) => m.date >= input.today);
-        const overdue = p.clientActions.filter((a) => a.status === "open" && a.daysOverdue > 0);
+        const overdue = p.clientActions.filter((a) => worthEscalating(p, a));
         const byOwner = new Map<string, number>();
         for (const a of overdue) byOwner.set(a.ownerName ?? "Unassigned", (byOwner.get(a.ownerName ?? "Unassigned") ?? 0) + 1);
         const parts = [
             p.client?.label ? p.client.label : null,
             next ? `next: ${next.title}, ${short(next.date)}` : null,
-            overdue.length ? `overdue on your side: ${[...byOwner].map(([n, c]) => `${n} (${c})`).join(", ")}` : null,
+            overdue.length ? `holding up the work: ${[...byOwner].map(([n, c]) => `${n} (${c})`).join(", ")}` : null,
         ].filter(Boolean) as string[];
         return {
             heading: p.name,
@@ -324,7 +350,7 @@ export function executiveDigest(input: { today: string; projects: DigestProject[
         p.id,
         p.client?.label ?? null,
         p.milestones[0]?.id ?? null,
-        p.clientActions.filter((a) => a.daysOverdue > 0).map((a) => a.id),
+        p.clientActions.filter((a) => worthEscalating(p, a)).map((a) => a.id),
     ]);
     return finish("clientExecutives", `Your projects with ${input.vendorName}`, `One line per project with ${input.vendorName}.`, sections, key);
 }
@@ -357,6 +383,42 @@ export function escalationPrompt(
     }
     const bucket = Math.floor((days - threshold) / ESCALATION_QUIET_DAYS);
     return { key: `escalation:${item.id}:r1:b${bucket}`, daysOverdue: days, round: 1 };
+}
+
+/* ------------------------------------ Client reminders (M13.02 with M14.03) ------------------------------------ */
+
+export type ReminderKind = "before" | "due" | "overdue";
+
+/**
+ * Which reminder, if any, the owner of a client action gets today (Ankit, 8 Dec 2026): a set number of working days
+ * before it is due, on the due date, and once on the first working day it is overdue. Escalation takes over after that.
+ * Each kind goes once per action (the caller keeps what was sent).
+ */
+export function reminderDue(
+    a: { dueDate: string | null; status: string },
+    today: string,
+    calendar: WorkCalendar,
+    rules: ClientReminders,
+    sent: ReadonlySet<ReminderKind>,
+): ReminderKind | null {
+    if (a.status !== "open" || !a.dueDate || !calendar.isWorkingDay(toDay(today))) return null;
+    const due = toDay(a.dueDate);
+    const now = toDay(today);
+    if (now > due) {
+        if (!rules.overdue || sent.has("overdue")) return null;
+        // Only on the first working day after the due date, never weeks later.
+        return calendar.workingDaysBetween(due + 1, now) === 1 ? "overdue" : null;
+    }
+    if (now === due) return rules.onDue && !sent.has("due") ? "due" : null;
+    if (rules.beforeDays > 0 && !sent.has("before") && calendar.workingDaysBetween(now + 1, due) <= rules.beforeDays) return "before";
+    return null;
+}
+
+export function reminderText(kind: ReminderKind, title: string, due: string, projectName: string): { subject: string; body: string } {
+    const day = new Date(`${due}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    if (kind === "before") return { subject: `Reminder: ${title} is due ${day}`, body: `${title} for ${projectName} is due on ${day}.` };
+    if (kind === "due") return { subject: `Due today: ${title}`, body: `${title} for ${projectName} is due today.` };
+    return { subject: `Overdue: ${title}`, body: `${title} for ${projectName} was due on ${day}. The team is waiting on it.` };
 }
 
 /** The message, from a template and never AI written, so it can go to the client without review (M13.03). */
