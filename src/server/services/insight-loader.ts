@@ -43,7 +43,7 @@ export function insightLoader(deps: {
                 budgetCurrency: p.budgetCurrency,
                 budgetNote: p.budgetNote,
             },
-            canSeeBudget: viewer.role !== "member" || plan.canApprove,
+            canSeeBudget: p.canSeeBudget,
             health,
             healthNote: p.healthNote?.text ?? null,
             plan: work,

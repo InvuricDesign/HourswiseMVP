@@ -13,6 +13,7 @@ import {
     comparisonSchema,
     isDocType,
 } from "@/server/domain/documents";
+import { mentionsMoney } from "@/server/domain/document-reading";
 import type { DocAnswer, DocumentRepository, NewGap, NewRequirement, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
@@ -35,7 +36,7 @@ type DocRow = {
     project_id: string;
     title: string;
     doc_type: string;
-    visibility: "internal" | "client";
+    visibility: "internal" | "client" | "restricted";
     from_client: boolean;
     created_by: string | null;
     created_at: string;
@@ -216,7 +217,7 @@ export class SupabaseDocumentRepository implements DocumentRepository {
         const { data, error } = await this.db.rpc("set_document_details", { p_document: documentId, p_title: title, p_type: docType });
         return answer(data, error);
     }
-    async setVisibility(documentId: string, visibility: "internal" | "client") {
+    async setVisibility(documentId: string, visibility: "internal" | "client" | "restricted") {
         const { data, error } = await this.db.rpc("set_document_visibility", { p_document: documentId, p_visibility: visibility });
         return answer(data, error);
     }
@@ -286,23 +287,27 @@ export class SupabaseDocumentRepository implements DocumentRepository {
     }
     async addGaps(projectId: string, companyId: string, createdBy: string, gaps: NewGap[]) {
         if (gaps.length === 0) return ok([]);
-        const { data, error } = await this.db
-            .from("project_gaps")
-            .insert(
-                gaps.map((g) => ({
-                    project_id: projectId,
-                    company_id: companyId,
-                    created_by: createdBy,
-                    gap_type: g.type,
-                    text: g.text.slice(0, 600),
-                    sources: g.sources,
-                    importance: g.importance,
-                    status: g.status,
-                    origin: g.origin,
-                    reading_id: g.readingId ?? null,
-                })),
-            )
-            .select("id");
+        const rows = gaps.map((g) => ({
+            project_id: projectId,
+            company_id: companyId,
+            created_by: createdBy,
+            gap_type: g.type,
+            text: g.text.slice(0, 600),
+            sources: g.sources,
+            importance: g.importance,
+            status: g.status,
+            origin: g.origin,
+            reading_id: g.readingId ?? null,
+        }));
+        // Money gaps are kept for budget holders only; the person adding one may not see it back, so it isn't read back.
+        const money = rows.filter((r) => mentionsMoney(r.text));
+        const plain = rows.filter((r) => !mentionsMoney(r.text));
+        if (money.length) {
+            const { error } = await this.db.from("project_gaps").insert(money);
+            if (error) return fail("save_failed", "We couldn't save the gaps. Try again.");
+        }
+        if (plain.length === 0) return ok([]);
+        const { data, error } = await this.db.from("project_gaps").insert(plain).select("id");
         return error || !data ? fail("save_failed", "We couldn't save the gaps. Try again.") : ok(data.map((d) => d.id as string));
     }
     async updateGap(gapId: string, patch: Parameters<DocumentRepository["updateGap"]>[1]) {
@@ -410,14 +415,23 @@ export class SupabaseDocumentRepository implements DocumentRepository {
     /* -------------------------------- Comparisons -------------------------------- */
 
     async comparison(fromVersion: string, toVersion: string): Promise<Comparison | null> {
-        const { data } = await this.db.from("document_comparisons").select("result").eq("from_version", fromVersion).eq("to_version", toVersion).maybeSingle();
+        const [{ data }, money] = await Promise.all([
+            this.db.from("document_comparisons").select("result").eq("from_version", fromVersion).eq("to_version", toVersion).maybeSingle(),
+            this.db.from("comparison_budgets").select("differences").eq("from_version", fromVersion).eq("to_version", toVersion).maybeSingle(),
+        ]);
         const parsed = data ? comparisonSchema.safeParse(data.result) : null;
-        return parsed?.success ? parsed.data : null;
+        if (!parsed?.success) return null;
+        // Money differences come back only to people who see the budget.
+        const extra = comparisonSchema.safeParse({ differences: (money.data?.differences as unknown[]) ?? [] });
+        return { differences: [...parsed.data.differences, ...(extra.success ? extra.data.differences : [])] };
     }
     async saveComparison(fromVersion: string, toVersion: string, projectId: string, companyId: string, createdBy: string, result: Comparison) {
+        const money = result.differences.filter((d) => d.area === "budget");
         const { error } = await this.db
             .from("document_comparisons")
-            .upsert({ from_version: fromVersion, to_version: toVersion, project_id: projectId, company_id: companyId, created_by: createdBy, result });
+            .upsert({ from_version: fromVersion, to_version: toVersion, project_id: projectId, company_id: companyId, created_by: createdBy, result: { differences: result.differences.filter((d) => d.area !== "budget") } });
+        if (!error && money.length)
+            await this.db.from("comparison_budgets").insert({ from_version: fromVersion, to_version: toVersion, project_id: projectId, company_id: companyId, differences: money });
         return error ? fail("save_failed", "We couldn't keep the comparison.") : ok(null);
     }
 }

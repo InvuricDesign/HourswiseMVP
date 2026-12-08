@@ -434,3 +434,17 @@ export function suggestDocType(fileName: string): "sow" | "prd" | "proposal" | "
     if (/minutes|meeting|notes/.test(n)) return "meeting_notes";
     return "other";
 }
+
+/* ------------------------------ Budget visibility (8 Dec 2026) ------------------------------ */
+
+/** Money words: the same check as the database's mentions_money, used to keep money gaps with the budget. */
+const MONEY = /(budget|\bfees?\b|pric(e|es|ing)|\bcosts?\b|payment|invoic|rate card|retainer|\$|€|£|₹|\b(usd|eur|gbp|inr|aud|cad|sgd|nzd)\b)/i;
+export const mentionsMoney = (text: string | null | undefined) => MONEY.test(text ?? "");
+
+/** Splits what a reading says about money (budgets, money gaps) from the rest: money is stored where only budget holders read it. */
+export function splitMoney(reading: Reading): { reading: Reading; budgets: Reading["budgets"]; gaps: Reading["gaps"] } {
+    const gaps = reading.gaps.filter((g) => mentionsMoney(g.text));
+    return { reading: { ...reading, budgets: [], gaps: reading.gaps.filter((g) => !mentionsMoney(g.text)) }, budgets: reading.budgets, gaps };
+}
+
+export const withoutMoney = (reading: Reading): Reading => splitMoney(reading).reading;

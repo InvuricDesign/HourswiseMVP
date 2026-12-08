@@ -4,6 +4,15 @@ import { isCurrency } from "@/lib/currencies";
 export type ProjectKind = "client" | "internal";
 export type ProjectStatus = "setup" | "planning" | "active" | "on_hold" | "closed";
 
+/** Who sees a project's budget, besides Admins and Internal Leadership (who always do). Client users never do. */
+export const BUDGET_VISIBILITY = ["admins", "pms", "team"] as const;
+export type BudgetVisibility = (typeof BUDGET_VISIBILITY)[number];
+export const BUDGET_VISIBILITY_LABELS: Record<BudgetVisibility, { label: string; hint: string }> = {
+    admins: { label: "Admins and Leadership only", hint: "PMs and Team Members never see the budget, the budget read from documents, or restricted documents." },
+    pms: { label: "Admins, Leadership and the project's PMs", hint: "The project's PMs see the budget too. Team Members don't." },
+    team: { label: "Everyone on the project team", hint: "Every internal person on the project sees the budget. Client users never do." },
+};
+
 export type ProjectRecord = {
     id: string;
     companyId: string;
@@ -35,6 +44,10 @@ export type ProjectRecord = {
     healthNote: { text: string; by: string | null; at: string } | null;
     /** M05.05 thresholds, as stored; read with readHealthSettings. */
     healthSettings: unknown;
+    /** Who sees the budget on this project; null follows the workspace (budget visibility, 8 Dec 2026). */
+    budgetVisibility: BudgetVisibility | null;
+    /** Whether the person reading this record may see the budget. When false the budget fields are always null. */
+    canSeeBudget: boolean;
     source: "manual" | "documents";
     createdAt: string;
     updatedAt: string;
@@ -42,7 +55,7 @@ export type ProjectRecord = {
 
 export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
 
-export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders" | "planChanges" | "healthNote" | "healthSettings"> & {
+export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders" | "planChanges" | "healthNote" | "healthSettings" | "budgetVisibility" | "canSeeBudget"> & {
     createdBy: string;
 };
 

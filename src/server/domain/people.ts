@@ -204,6 +204,7 @@ export function footprintSummary(projects: { role: string; onlyPm: boolean }[]) 
 /** Plain messages for the reasons the database gives (never a code on screen). */
 export const ACCESS_MESSAGES: Record<string, string> = {
     not_allowed: "You don't have permission to do that.",
+    not_budget_holder: "Only people who see this project's budget can restrict a document or lift the restriction.",
     not_pm: "Only the project's PM can change that.",
     not_yours: "Only the person who uploaded it, or a PM of the project, can change or delete this document.",
     from_client: "The client gave this file, so it stays visible to them.",

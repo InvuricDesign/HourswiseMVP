@@ -1,5 +1,6 @@
 "use client";
 
+import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS } from "@/server/domain/project";
 import { useState, useTransition } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Download01, Plus, Stars02, Trash01 } from "@untitledui/icons";
 import {
@@ -140,6 +141,7 @@ export type GovernanceValues = {
     digests: { teamMembers: Digest; clientProjectMembers: Digest; leadership: Digest; clientExecutives: Digest };
     escalationDays: number;
     planChanges: "pm_decides" | "change_request" | "inform_only";
+    budgetVisibility: "admins" | "pms" | "team";
 };
 
 const AUDIENCES: { key: keyof GovernanceValues["digests"]; label: string; hint?: string }[] = [
@@ -211,6 +213,15 @@ export const GovernanceTab = ({ initial }: { initial: GovernanceValues }) => {
                     value={v.planChanges ?? "pm_decides"}
                     onChange={(e) => form.set((x) => ({ ...x, planChanges: e.target.value as GovernanceValues["planChanges"] }))}
                     options={(Object.keys(PLAN_CHANGE_LABELS) as GovernanceValues["planChanges"][]).map((k) => ({ value: k, label: PLAN_CHANGE_LABELS[k].label }))}
+                />
+            </div>
+            <div className="max-w-md">
+                <NativeSelect
+                    label="Who sees project budgets"
+                    hint={BUDGET_VISIBILITY_LABELS[v.budgetVisibility ?? "admins"].hint + " Admins and Leadership always do; client users never do. PMs can tighten or widen it per project."}
+                    value={v.budgetVisibility ?? "admins"}
+                    onChange={(e) => form.set((x) => ({ ...x, budgetVisibility: e.target.value as GovernanceValues["budgetVisibility"] }))}
+                    options={BUDGET_VISIBILITY.map((k) => ({ value: k, label: BUDGET_VISIBILITY_LABELS[k].label }))}
                 />
             </div>
             <SaveBar dirty={form.dirty} pending={form.pending} outcome={form.outcome} onSave={form.submit} onReset={form.reset} />

@@ -103,6 +103,9 @@ export function DevShell({
                 otherProjectNames={[]}
                 clientPeople={[]}
                 health={{ endSlipDays: 10, progressGapPoints: 10, stalePercent: 25 }}
+                canSeeBudget
+                budgetVisibility={null}
+                workspaceBudgetRule="admins"
                 initial={{ name: "Lew website", scopeSummary: "", startDate: "2027-01-04", endDate: "2027-03-26", timezone: "Asia/Kolkata", clientTimezone: "", budgetAmount: "12000", budgetCurrency: "USD", budgetNote: "", deliverables: ["Sitemap"] }}
             />
         ),

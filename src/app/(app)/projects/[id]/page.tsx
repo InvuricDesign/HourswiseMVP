@@ -67,7 +67,7 @@ export default async function ProjectPage({
                 steps: steps ?? { steps: [], byAi: false, outOfDate: false, createdAt: null, ai: { available: false, message: null } },
                 attention: attention.map((a) => ({ key: a.key, title: a.title, detail: a.detail, action: a.action })),
                 canManage,
-                canSeeBudget: company.role !== "member" || leadsIt,
+                canSeeBudget: p.canSeeBudget,
                 archivedAt: p.archivedAt,
             }}
         />

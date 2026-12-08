@@ -61,8 +61,8 @@ export type SaveDraftResult = { ok: true; savedAt: string } | { ok: false; messa
 /** Autosave while the PM types. */
 export async function saveDraftAction(draftId: string, step: SetupStep, values: SetupValues): Promise<SaveDraftResult> {
     if (!UUID.test(draftId) || !isSetupStep(step)) return { ok: false, message: "This draft can't be saved." };
-    const { services } = await requireWorkspace();
-    const saved = await services.projects.saveDraft(draftId, step, readSetupValues(values));
+    const { company, services } = await requireWorkspace();
+    const saved = await services.projects.saveDraft(draftId, step, readSetupValues(values), company.id);
     return saved.ok ? { ok: true, savedAt: new Date().toISOString() } : { ok: false, message: saved.error.message };
 }
 
@@ -91,7 +91,7 @@ export async function fillDraftAction(draftId: string, values: SetupValues): Pro
     const { user, company, services } = await requireWorkspace();
     if (!UUID.test(draftId)) return { ok: false, reason: "invalid", message: "This draft no longer exists." };
     // Save what's on screen first, so Fill sees every field the PM typed.
-    await services.projects.saveDraft(draftId, "documents", readSetupValues(values));
+    await services.projects.saveDraft(draftId, "documents", readSetupValues(values), company.id);
     const result = await services.projects.fillFromDocuments(user, company, draftId);
     return result.ok ? { ok: true, ...result.data } : { ok: false, reason: result.error.code, message: result.error.message };
 }
@@ -102,7 +102,7 @@ export type CreateResult = { ok: false; code: string; message: string; step?: Se
 export async function createFromDraftAction(draftId: string, values: SetupValues): Promise<CreateResult> {
     const { user, company, services } = await requireWorkspace();
     if (!UUID.test(draftId)) return { ok: false, code: "invalid", message: "This draft no longer exists." };
-    const saved = await services.projects.saveDraft(draftId, "review", readSetupValues(values));
+    const saved = await services.projects.saveDraft(draftId, "review", readSetupValues(values), company.id);
     if (!saved.ok) return { ok: false, code: saved.error.code, message: saved.error.message };
     const created = await services.projects.create(user, company, draftId);
     if (!created.ok) {

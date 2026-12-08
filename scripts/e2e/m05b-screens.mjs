@@ -39,12 +39,16 @@ check(!(await page.getByRole("button", { name: "Add a note on health" }).isVisib
 
 await go("project-settings");
 check(await page.getByRole("heading", { name: "Health rules" }).isVisible(), "settings has health rules");
+check(await page.getByRole("heading", { name: "Who sees the budget" }).isVisible(), "budget holders choose who sees the budget on this project");
 await page.getByRole("button", { name: "Delete" }).click();
 const del = page.getByRole("button", { name: "Delete project" });
 check(await del.isDisabled(), "delete stays off until the name is typed");
 await page.getByLabel("Type the project name to confirm").fill("Lew website");
 check(await del.isEnabled(), "typing the name enables delete");
 await page.screenshot({ path: `${out}-delete-dialog.png` });
+
+await page.goto(base + "settings&tab=governance", { waitUntil: "networkidle" });
+check(await page.getByLabel("Who sees project budgets").isVisible(), "the workspace default for budget visibility is in Settings, Governance");
 
 await go("projects-archived");
 check(await page.getByRole("heading", { name: "Recently deleted" }).isVisible(), "Admins see recently deleted with Restore");

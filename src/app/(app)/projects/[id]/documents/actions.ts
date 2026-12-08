@@ -49,8 +49,8 @@ export async function documentAudienceAction(projectId: string): Promise<string[
     return services.documents.audience(projectId);
 }
 
-export async function setVisibilityAction(projectId: string, documentId: string, visibility: "internal" | "client"): Promise<Done> {
-    if (!UUID.test(documentId) || (visibility !== "internal" && visibility !== "client")) return bad;
+export async function setVisibilityAction(projectId: string, documentId: string, visibility: "internal" | "client" | "restricted"): Promise<Done> {
+    if (!UUID.test(documentId) || (visibility !== "internal" && visibility !== "client" && visibility !== "restricted")) return bad;
     const { user, services } = await requireWorkspace();
     return done(projectId, await services.documents.setVisibility(user, documentId, visibility));
 }

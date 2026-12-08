@@ -32,6 +32,7 @@ export default async function DocumentDetailPage({ params }: { params: Promise<{
             read={doc.read}
             canWork={company.role !== "leadership"}
             isPm={view.canManage}
+            canRestrict={project.project.canSeeBudget}
             canUpload={view.canUpload}
             ai={ai.available ? { available: true } : { available: false, note: aiOffMessage(ai.reason, company.role === "admin") }}
             preview={{ kind: previewKind, url: url && url.ok ? url.data : null, text: text ? text.slice(0, 60_000) : null }}

@@ -112,6 +112,11 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
   rule candidates (`stepCandidates`) that AI only ranks and words. Per person rows: `project_ai_summaries`, `project_next_steps`, `assistant_messages`.
 - Lifecycle (M05.10): archived and deleted projects fail `can_manage_project` / `can_work_on_project` / `can_edit_plan`, so they are
   read only in the database. Archive, restore, delete and restore deleted are RPCs; JobRunner purges after 30 days with files.
+- Budget visibility (8 Dec 2026): `can_see_budget(project)` decides (Admins and Leadership always; else the project's
+  `budget_visibility` or the workspace `governance.budgetVisibility`, default 'admins'). Money lives only in budget tables:
+  `project_budgets` (never `projects`), `reading_budgets` (`splitMoney` on save; readings refuse budgets), `comparison_budgets`;
+  money gaps carry `about_budget`. Documents may be `restricted` (budget holders only, file included). `ProjectRecord.canSeeBudget`
+  tells screens and AI; never infer it from the role.
 - Plan permission: `project_members.can_edit_plan` (Team page switch, `set_plan_editor`); only `canApprove` (PM, Admin) changes the baseline.
 - Rich text (scope summary) is Markdown, rendered by `components/hourswise/markdown.tsx` as React elements (never HTML strings).
 - Needs your attention (M04.03): each item has a stable key and a level; `arrangeAttention` orders by type and hides snoozed or

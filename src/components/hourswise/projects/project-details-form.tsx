@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { archiveAction, deleteProjectAction, saveDetailsAction, saveHealthSettingsAction } from "@/app/(app)/projects/[id]/edit/actions";
+import { archiveAction, deleteProjectAction, saveDetailsAction, saveHealthSettingsAction, setBudgetVisibilityAction } from "@/app/(app)/projects/[id]/edit/actions";
+import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS, type BudgetVisibility } from "@/server/domain/project";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
@@ -22,7 +23,9 @@ export const ProjectDetailsForm = ({
     otherProjectNames,
     clientPeople = [],
     preview = false,
+    showBudget = true,
 }: {
+    showBudget?: boolean;
     projectId: string;
     kind: "client" | "internal";
     clientName: string | null;
@@ -73,6 +76,7 @@ export const ProjectDetailsForm = ({
                 workingHours={workingHours}
                 otherProjectNames={otherProjectNames}
                 clientName={clientName}
+                showBudget={showBudget}
             />
             <div className="flex justify-end gap-3 border-t border-secondary pt-6">
                 <Button color="secondary" href={`/projects/${projectId}`}>
@@ -144,6 +148,55 @@ export const HealthSettingsForm = ({ projectId, initial, preview = false }: { pr
                     Save health rules
                 </Button>
             </div>
+        </Section>
+    );
+};
+
+/** Who sees this project's budget (8 Dec 2026). Only people who already see it can change it. */
+export const BudgetAccessForm = ({ projectId, value, workspaceDefault, preview = false }: { projectId: string; value: BudgetVisibility | null; workspaceDefault: BudgetVisibility; preview?: boolean }) => {
+    const [v, setV] = useState<string>(value ?? "");
+    const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+    const [pending, start] = useTransition();
+    const shown = (v || workspaceDefault) as BudgetVisibility;
+    return (
+        <Section id="budget-access" title="Who sees the budget" description="Admins and Leadership always see it. Client users never do. This also decides who sees restricted documents.">
+            {msg && (
+                <div className="mb-3">
+                    <FormAlert tone={msg.tone}>{msg.text}</FormAlert>
+                </div>
+            )}
+            <div className="flex flex-wrap items-end gap-3">
+                <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
+                    <span className="font-medium text-secondary">On this project</span>
+                    <select
+                        value={v}
+                        onChange={(e) => setV(e.target.value)}
+                        className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand"
+                    >
+                        <option value="">Workspace default ({BUDGET_VISIBILITY_LABELS[workspaceDefault].label})</option>
+                        {BUDGET_VISIBILITY.map((k) => (
+                            <option key={k} value={k}>
+                                {BUDGET_VISIBILITY_LABELS[k].label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <Button
+                    size="md"
+                    color="secondary"
+                    isLoading={pending}
+                    onClick={() =>
+                        start(async () => {
+                            if (preview) return setMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
+                            const r = await setBudgetVisibilityAction(projectId, v || null).catch(() => unreachable);
+                            setMsg(r.ok ? { tone: "success", text: "Saved." } : { tone: "error", text: "message" in r ? r.message : "Try again." });
+                        })
+                    }
+                >
+                    Save
+                </Button>
+            </div>
+            <p className="mt-2 text-sm text-tertiary">{BUDGET_VISIBILITY_LABELS[shown].hint}</p>
         </Section>
     );
 };

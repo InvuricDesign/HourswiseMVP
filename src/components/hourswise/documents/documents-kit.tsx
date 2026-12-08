@@ -10,7 +10,7 @@ export type DocRow = {
     id: string;
     title: string;
     docType: DocType;
-    visibility: "internal" | "client";
+    visibility: "internal" | "client" | "restricted";
     fromClient: boolean;
     version: number;
     versionId: string;

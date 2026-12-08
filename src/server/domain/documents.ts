@@ -39,7 +39,7 @@ export type ProjectDocument = {
     projectId: string;
     title: string;
     docType: DocType;
-    visibility: "internal" | "client";
+    visibility: "internal" | "client" | "restricted";
     fromClient: boolean;
     createdBy: string | null;
     createdAt: string;
