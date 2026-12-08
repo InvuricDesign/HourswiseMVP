@@ -8,7 +8,7 @@ import { requireWorkspace } from "@/server/session";
 
 /** Settings is for Workspace Admins only (Spec A M02, Product Definition 6). */
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-    const { company, services } = await requireWorkspace();
+    const { user, company, services } = await requireWorkspace();
     if (company.role !== "admin") redirect("/home");
     // Getting started: "Review workspace settings" ticks itself once the Admin opens Settings (M04.02).
     after(() =>
@@ -17,7 +17,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             () => undefined,
         ),
     );
-    const [{ tab }, o] = await Promise.all([searchParams, services.admin.overview(company)]);
+    const [{ tab }, o, plan] = await Promise.all([searchParams, services.admin.overview(company), services.billing.view({ user, company })]);
 
     return (
         <PageFrame title="Settings" description={`Workspace settings for ${o.company.name}. New projects start with these defaults.`}>
@@ -39,7 +39,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     projects: o.config.projects,
                     members: o.members.map((m) => ({ userId: m.userId, name: m.name ?? m.email, role: m.role })),
                     ai: o.ai,
-                    plan: o.plan ? { planName: o.plan.planName, items: o.plan.items } : null,
+                    plan,
                     options: { countries: countryOptions(), industries: [...INDUSTRIES], sizeBands: [...SIZE_BANDS] },
                 }}
             />

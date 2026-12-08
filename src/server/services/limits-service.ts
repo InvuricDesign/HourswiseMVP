@@ -1,4 +1,4 @@
-import { type LimitKey, isAllowed, limitMessage } from "@/server/domain/limits";
+import { type CreditSettings, type LimitKey, isAllowed, limitMessage, limitOptions } from "@/server/domain/limits";
 import type { LimitsRepository } from "@/server/ports";
 
 export type LimitCheck = {
@@ -7,7 +7,7 @@ export type LimitCheck = {
     limit: number | null;
     used: number;
     planName: string;
-    /** Plain message for the person when not allowed. */
+    /** Plain message for the person when not allowed: what the limit is, what is used, and the options (M19.03). */
     message: string | null;
 };
 
@@ -37,7 +37,7 @@ export class LimitsService {
             limit,
             used,
             planName: plan.planName,
-            message: allowed || limit === null ? null : limitMessage(key, used, limit, plan.planName),
+            message: allowed || limit === null ? null : `${limitMessage(key, used, limit, plan.planName)} ${limitOptions(key)}`,
         };
     }
 
@@ -54,5 +54,12 @@ export class LimitsService {
 
     plan(companyId: string) {
         return this.repo.planFor(companyId);
+    }
+
+    /** AI credit weights, cached for the request. */
+    private settings: Promise<CreditSettings | null> | null = null;
+    creditSettings(): Promise<CreditSettings | null> {
+        this.settings ??= this.repo.creditSettings ? this.repo.creditSettings().catch(() => null) : Promise.resolve(null);
+        return this.settings;
     }
 }

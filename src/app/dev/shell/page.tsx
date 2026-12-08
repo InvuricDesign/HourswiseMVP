@@ -4,6 +4,7 @@ import { countryOptions } from "@/lib/countries";
 import { WorkspaceConfig } from "@/server/domain/company";
 import { checklistFor, greetingLine, startChips } from "@/server/domain/home";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
+import { planUsageSample } from "./billing-samples";
 import { type DevSamples, DevShell } from "./dev-shell";
 
 /** Design review gallery (development only, blocked in production by the proxy). */
@@ -35,15 +36,7 @@ export default async function DevShellPage({ searchParams }: { searchParams: Pro
                 { feature: "plan_draft", credits: 3.5, runs: 2 },
             ],
         },
-        plan: {
-            planName: "Free",
-            items: [
-                { key: "active_projects", limit: 3, used: 1 },
-                { key: "ai_credits_per_month", limit: 100, used: 12.5 },
-                { key: "internal_seats", limit: 5, used: 3 },
-                { key: "file_size_mb", limit: 25, used: 0 },
-            ],
-        },
+        plan: planUsageSample(section === "settings-near"),
         options: { countries: countryOptions(), industries: [...INDUSTRIES], sizeBands: [...SIZE_BANDS] },
     };
     const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString();

@@ -245,7 +245,7 @@ export class WorkloadService {
                 message: "Nothing to fix: nobody on this project is over 100% in the next 8 weeks, or no move fits within the same role and the plan's slack.",
             });
         const res = await this.ai.askJSON(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "resource_recommendations", inputRef: projectId },
+            { companyId: ctx.company.id, userId: ctx.user.id, feature: "resource_recommendations", inputRef: projectId, projectId },
             {
                 system: SUGGEST_SYSTEM,
                 prompt: `Candidates:\n${list.map((c, n) => `[${n + 1}] ${candidateText(c)} Effect: ${candidateEffect(c)}.`).join("\n")}`,

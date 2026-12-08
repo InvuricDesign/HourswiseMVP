@@ -110,11 +110,11 @@ export class PeopleService {
         if (valid.length > 50) return fail("too_many", "Invite up to 50 people at a time.", { emails: "Invite up to 50 people at a time." });
         if (company.role === "leadership") return fail("not_allowed", accessMessage("not_allowed"));
 
-        // Seats are a plan setting, unlimited for now; checked on every invite so a limit can be added later.
+        // Team members are a plan limit (M19.01), unlimited on Free; checked on every invite.
         const states = await this.people.emailStates(company.id, valid);
         const newcomers = valid.filter((e) => !["member"].includes(states.get(e)?.state ?? "new")).length;
         if (newcomers > 0) {
-            const seats = await this.limits.check(company.id, "internal_seats", newcomers);
+            const seats = await this.limits.check(company.id, "internal_members", newcomers);
             if (!seats.allowed) return fail("limit", seats.message ?? "Your plan has no seats left.");
         }
 
@@ -216,6 +216,10 @@ export class PeopleService {
         if (!acknowledgedDomain && emailOutsideClientDomain(d.email, client.domain)) {
             return fail("domain_warning", `This email isn't from ${client.domain}. Continue?`);
         }
+
+        // Client users are a plan limit (M19.01), unlimited on Free; checked on every client invite.
+        const room = await this.limits.check(company.id, "client_users", 1);
+        if (!room.allowed) return fail("limit", room.message ?? "Your plan has no room for more client users.");
 
         const { token, hash } = makeInviteToken();
         const r = await this.people.sendInvitation({

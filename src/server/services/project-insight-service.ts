@@ -89,7 +89,7 @@ export class ProjectInsightService {
             last ? `\nLast summary (${last.createdAt.slice(0, 10)}):\n${last.content}` : "",
         ].join("\n");
         const res = await this.ai.askText(
-            { companyId: viewer.company.id, userId: viewer.userId, feature: "project_summary", inputRef: projectId },
+            { companyId: viewer.company.id, userId: viewer.userId, feature: "project_summary", inputRef: projectId, projectId },
             { system: SUMMARY_SYSTEM, prompt, maxTokens: 700, timeoutMs: 60_000 },
         );
         if (!res.ok) return fail(res.reason, res.message);
@@ -119,7 +119,7 @@ export class ProjectInsightService {
         const since = new Date(this.now().getTime() - THIRTY_DAYS).toISOString();
         const history = (await this.store.messages(projectId, viewer.userId, since)).filter((m) => m.id !== asked.data.id).slice(-6);
         const res = await this.ai.askJSON(
-            { companyId: viewer.company.id, userId: viewer.userId, feature: "project_assistant", inputRef: `${projectId}:${q}` },
+            { companyId: viewer.company.id, userId: viewer.userId, feature: "project_assistant", inputRef: `${projectId}:${q}`, projectId },
             {
                 system: ASSISTANT_SYSTEM,
                 prompt: [
@@ -184,7 +184,7 @@ export class ProjectInsightService {
             return ok((await this.nextSteps(projectId, viewer))!);
         }
         const res = await this.ai.askJSON(
-            { companyId: viewer.company.id, userId: viewer.userId, feature: "project_next_steps", inputRef: projectId },
+            { companyId: viewer.company.id, userId: viewer.userId, feature: "project_next_steps", inputRef: projectId, projectId },
             {
                 system: NEXT_STEPS_SYSTEM,
                 prompt: [

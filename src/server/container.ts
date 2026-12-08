@@ -7,6 +7,7 @@ import { ResendEmailSender } from "@/server/adapters/email/resend-email-sender";
 import { ImmediateEmailQueue } from "@/server/adapters/memory/immediate-email-queue";
 import { SupabaseAIRunRepository } from "@/server/adapters/supabase/ai-run-repository";
 import { SupabaseAuthGateway } from "@/server/adapters/supabase/auth-gateway";
+import { SupabaseBillingRepository } from "@/server/adapters/supabase/billing-repository";
 import { SupabaseChangeHistoryRepository } from "@/server/adapters/supabase/change-history-repository";
 import { SupabaseChangeRepository, SupabaseRiskScanRepository } from "@/server/adapters/supabase/change-repository";
 import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
@@ -42,6 +43,7 @@ import { serverEnv } from "@/server/env";
 import type { EmailQueue, EmailSender } from "@/server/ports";
 import { AIService } from "@/server/services/ai-service";
 import { AuthService } from "@/server/services/auth-service";
+import { BillingService } from "@/server/services/billing-service";
 import { VarianceService, WorkloadService } from "@/server/services/capacity-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
 import { ChangeService } from "@/server/services/change-service";
@@ -60,6 +62,7 @@ import { HomeService } from "@/server/services/home-service";
 import { insightLoader } from "@/server/services/insight-loader";
 import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
+import { LimitedStorage } from "@/server/services/limited-storage";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
 import { PatternService } from "@/server/services/pattern-service";
@@ -89,13 +92,13 @@ export const services = cache(async () => {
     const authGateway = new SupabaseAuthGateway(db);
     const limiter = new SupabaseRateLimiter(db);
     const companies = new SupabaseCompanyRepository(db);
-    const storage = new SupabaseDocumentStorage(db);
+    // Shared services (Product Definition 11): one limits service, one AI service, one notification service.
+    const limits = new LimitsService(new SupabaseLimitsRepository(db));
+    const storage = new LimitedStorage(new SupabaseDocumentStorage(db), limits);
     const reader = new DocumentReader(storage);
     const projectRepo = new SupabaseProjectRepository(db);
     const planRepo = new SupabasePlanRepository(db);
 
-    // Shared services (Product Definition 11): one limits service, one AI service, one notification service.
-    const limits = new LimitsService(new SupabaseLimitsRepository(db));
     const ai = new AIService(new AnthropicAIProvider(serverEnv.anthropicApiKey, serverEnv.anthropicModel), new SupabaseAIRunRepository(db), limits);
     const notifications = new NotificationService(new SupabaseNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl);
     const history = new ChangeHistoryService(new SupabaseChangeHistoryRepository(db));
@@ -358,9 +361,16 @@ export const services = cache(async () => {
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
     });
 
+    const billing = new BillingService(new SupabaseBillingRepository(db), limits, emailSender(), {
+        address: serverEnv.supportEmail,
+        fromName: "Hourswise",
+        siteUrl: serverEnv.siteUrl,
+    });
+
     return {
         auth,
         limits,
+        billing,
         ai,
         notifications,
         history,

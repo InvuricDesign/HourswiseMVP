@@ -19,6 +19,7 @@ export class SupabaseAIRunRepository implements AIRunRepository {
             duration_ms: Math.round(run.durationMs),
             outcome: run.outcome,
             reason: run.reason,
+            project_id: run.projectId ?? null,
         });
     }
 }

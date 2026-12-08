@@ -302,7 +302,7 @@ const limits = {
         aiEnabled: true,
         items: [
             { key: "active_projects", limit: 2, used: 2 },
-            { key: "internal_seats", limit: null, used: 3 },
+            { key: "internal_members", limit: null, used: 3 },
             { key: "ai_credits_per_month", limit: 100, used: 10 },
         ],
     }),

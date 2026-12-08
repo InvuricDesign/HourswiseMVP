@@ -162,7 +162,7 @@ const history = { recordEvent: async (...a: unknown[]) => void calls.history.pus
 const limits = {
     check: async () => ({
         allowed: seatsAllowed,
-        key: "internal_seats",
+        key: "internal_members",
         limit: seatsAllowed ? null : 3,
         used: 3,
         planName: "Free",

@@ -545,7 +545,7 @@ export class DocumentService {
         const status = await this.ai.status(company.id);
         if (!status.available) return ok(manual());
         const answer = await this.ai.askJSON(
-            { companyId: company.id, userId: user.id, feature: DOC_FEATURE.questions, inputRef: `${projectId}:${[...gapIds].sort().join(",")}` },
+            { companyId: company.id, userId: user.id, feature: DOC_FEATURE.questions, inputRef: `${projectId}:${[...gapIds].sort().join(",")}`, projectId },
             {
                 system: QUESTIONS_SYSTEM,
                 prompt: `Write one question per gap. Use each gap's id as gapId.\n\n${gaps.map((g) => JSON.stringify({ gapId: g.id, type: g.type, gap: g.text, sources: g.sources })).join("\n")}`,

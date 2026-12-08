@@ -324,7 +324,7 @@ export const AiTab = ({
                 />
                 {message && <FormAlert tone={message.ok ? "success" : "error"}>{message.text}</FormAlert>}
             </Section>
-            <Section title="Usage this month">
+            <Section title="Usage this period">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="rounded-xl bg-secondary p-4">
                         <p className="text-sm text-tertiary">AI credits used</p>
@@ -340,7 +340,7 @@ export const AiTab = ({
                 <div className="flex flex-col gap-2">
                     <p className="text-sm font-medium text-secondary">Most used</p>
                     {topFeatures.length === 0 ? (
-                        <p className="text-sm text-tertiary">No AI used yet this month.</p>
+                        <p className="text-sm text-tertiary">No AI used yet this period.</p>
                     ) : (
                         <ul className="divide-y divide-secondary rounded-xl border border-secondary">
                             {topFeatures.map((f) => (
@@ -462,52 +462,6 @@ export const ProjectsTab = ({ initial, members }: { initial: ProjectPolicyValues
         </div>
     );
 };
-
-/* ------------------------------ Plan and usage ------------------------------ */
-
-const LIMIT_NAMES: Record<string, string> = {
-    active_projects: "Active projects",
-    ai_credits_per_month: "AI credits this month",
-    internal_seats: "People",
-    file_size_mb: "Largest file (MB)",
-};
-
-export const PlanTab = ({ plan }: { plan: { planName: string; items: { key: string; limit: number | null; used: number }[] } | null }) => (
-    <Section
-        title={plan ? `${plan.planName} plan` : "Plan"}
-        description="Upgrades and plan changes arrive later. To upgrade now, use Request an upgrade in the Help menu."
-    >
-        {!plan ? (
-            <p className="text-sm text-tertiary">We couldn't load your plan. Refresh to try again.</p>
-        ) : (
-            <ul className="divide-y divide-secondary rounded-xl border border-secondary">
-                {plan.items
-                    .filter((i) => LIMIT_NAMES[i.key])
-                    .map((i) => {
-                        const share = i.limit ? Math.min(1, i.used / i.limit) : 0;
-                        return (
-                            <li key={i.key} className="flex flex-col gap-2 px-4 py-3">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-primary">{LIMIT_NAMES[i.key]}</span>
-                                    <span className="text-tertiary">
-                                        {i.key === "file_size_mb" ? (i.limit ?? "No limit") : `${Number(i.used.toFixed(2))} of ${i.limit ?? "no limit"}`}
-                                    </span>
-                                </div>
-                                {i.limit !== null && i.key !== "file_size_mb" && (
-                                    <div className="h-1.5 overflow-hidden rounded-full bg-tertiary">
-                                        <div
-                                            className={cx("h-full rounded-full", share >= 1 ? "bg-error-solid" : "bg-brand-solid")}
-                                            style={{ width: `${share * 100}%` }}
-                                        />
-                                    </div>
-                                )}
-                            </li>
-                        );
-                    })}
-            </ul>
-        )}
-    </Section>
-);
 
 /* -------------------------------- Danger zone -------------------------------- */
 

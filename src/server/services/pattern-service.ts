@@ -44,7 +44,7 @@ export class PatternService {
         let wording = await this.repo.wording(projectId, result.signature);
         if (!wording && word && (await this.ai.status(ctx.company.id)).available) {
             const r = await this.ai.askJSON(
-                { companyId: ctx.company.id, userId: ctx.user.id, feature: "insight_wording", inputRef: `${projectId}:${result.signature}` },
+                { companyId: ctx.company.id, userId: ctx.user.id, feature: "insight_wording", inputRef: `${projectId}:${result.signature}`, projectId },
                 {
                     system: WORDING_SYSTEM,
                     prompt: result.insights.map((i) => `${i.key}: ${i.title}. ${i.headline}`).join("\n"),

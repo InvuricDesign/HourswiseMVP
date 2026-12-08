@@ -203,7 +203,7 @@ export class ClosureService {
             })
             .join("\n\n");
         const result = await this.ai.askJSON(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "closure_requirements", inputRef: projectId },
+            { companyId: ctx.company.id, userId: ctx.user.id, feature: "closure_requirements", inputRef: projectId, projectId },
             { system: VERIFY_SYSTEM, prompt, schema: verdictSchema, maxTokens: 3000 },
         );
         if (!result.ok) return fail("ai_unavailable", `${result.message} You can mark each requirement verified yourself.`);
@@ -261,7 +261,7 @@ export class ClosureService {
         const client = summaryDraft(f, "client");
         const result = (await this.ai.status(ctx.company.id)).available
             ? await this.ai.askJSON(
-                  { companyId: ctx.company.id, userId: ctx.user.id, feature: "closure_summary", inputRef: projectId },
+                  { companyId: ctx.company.id, userId: ctx.user.id, feature: "closure_summary", inputRef: projectId, projectId },
                   { system: SUMMARY_SYSTEM, prompt: `INTERNAL FACTS\n${internal}\n\nCLIENT FACTS\n${client}`, schema: summarySchema, maxTokens: 2500 },
               )
             : null;
@@ -372,7 +372,7 @@ export class ClosureService {
         const plain = handoverDraft(await this.handoverFacts(ctx, projectId, false));
         const result = (await this.ai.status(ctx.company.id)).available
             ? await this.ai.askJSON(
-                  { companyId: ctx.company.id, userId: ctx.user.id, feature: "handover_notes", inputRef: projectId },
+                  { companyId: ctx.company.id, userId: ctx.user.id, feature: "handover_notes", inputRef: projectId, projectId },
                   { system: NOTES_SYSTEM, prompt: plain, schema: notesSchema, maxTokens: 1200 },
               )
             : null;

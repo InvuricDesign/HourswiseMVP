@@ -13,6 +13,8 @@ export type ShellTopBar = {
     /** Support address for Contact support and Request an upgrade; items are off without it. */
     supportEmail: string | null;
     workspaceName: string;
+    /** Admins and PMs send Request an upgrade in the app (M19.03); others email support. */
+    canRequestUpgrade?: boolean;
     hrefFor: (href: string) => string;
 };
 
