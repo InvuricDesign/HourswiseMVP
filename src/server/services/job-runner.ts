@@ -11,7 +11,8 @@ const SKIPPED = "Skipped: SUPABASE_SERVICE_ROLE_KEY is not set.";
  * 1. Send grouped emails whose 15 minute window has closed.
  * 2. Email system notifications that asked for it (join requests, requests for a new invite).
  * 3. Remove accounts never verified within 7 days (Spec A, M01.02).
- * Later modules add check in reminders, overdue client actions and digests here.
+ * 4. Check-ins: send at each person's time, remind, mark missed, end of day summaries (Spec C M08).
+ * Later modules add overdue client actions and digests here.
  */
 export class JobRunner {
     constructor(
@@ -20,12 +21,16 @@ export class JobRunner {
         private readonly sender: EmailSender,
         private readonly siteUrl: string,
         private readonly now: () => number = Date.now,
+        /** Check-ins (Spec C M08): send, remind, mark missed, end of day summaries. */
+        private readonly checkIns: { runAll(): Promise<JobReport[]> } | null = null,
     ) {}
 
     async runAll(): Promise<JobReport[]> {
         // System notification emails first, so they can go out in this same run.
         const systemEmails = await this.emailSystemNotifications();
-        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts(), await this.purgeDeletedDocuments(), await this.purgeDeletedProjects(), await this.purgeOldAssistantMessages()];
+        // Check-ins queue their emails first, so they go out in this same run.
+        const checkIns = this.checkIns ? await this.checkIns.runAll().catch((e) => [{ job: "check_ins", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` }]) : [];
+        return [systemEmails, ...checkIns, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts(), await this.purgeDeletedDocuments(), await this.purgeDeletedProjects(), await this.purgeOldAssistantMessages()];
     }
 
     async sendDueEmails(): Promise<JobReport> {

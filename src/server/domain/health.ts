@@ -21,8 +21,12 @@ export type HealthSettings = {
     stalePercent: number;
     /** A blocker turns red after this many working days open (Spec C M10.02). */
     redBlockerDays: number;
+    /** A task in progress is Stale after this many working days without an update (Spec C M08.06). */
+    staleDays: number;
+    /** A task still Not started this many working days after its start is flagged (Spec C M08.06). */
+    notStartedDays: number;
 };
-export const DEFAULT_HEALTH_SETTINGS: HealthSettings = { endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2 };
+export const DEFAULT_HEALTH_SETTINGS: HealthSettings = { endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2, staleDays: 3, notStartedDays: 1 };
 
 export function readHealthSettings(raw: unknown): HealthSettings {
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -32,6 +36,8 @@ export function readHealthSettings(raw: unknown): HealthSettings {
         progressGapPoints: n(o.progressGapPoints, 1, 100, DEFAULT_HEALTH_SETTINGS.progressGapPoints),
         stalePercent: n(o.stalePercent, 1, 100, DEFAULT_HEALTH_SETTINGS.stalePercent),
         redBlockerDays: n(o.redBlockerDays, 0, 60, DEFAULT_HEALTH_SETTINGS.redBlockerDays),
+        staleDays: n(o.staleDays, 1, 30, DEFAULT_HEALTH_SETTINGS.staleDays),
+        notStartedDays: n(o.notStartedDays, 1, 30, DEFAULT_HEALTH_SETTINGS.notStartedDays),
     };
 }
 

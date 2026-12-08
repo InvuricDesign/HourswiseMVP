@@ -35,6 +35,9 @@ import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
+import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
+import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
+import { SupabaseSystemNotificationRepository } from "@/server/adapters/supabase/notification-repository";
 import { PeopleService } from "@/server/services/people-service";
 import { HealthService } from "@/server/services/health-service";
 import { insightLoader } from "@/server/services/insight-loader";
@@ -85,7 +88,9 @@ export const services = cache(async () => {
     const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo);
     const riskRepo = new SupabaseRiskRepository(db);
     const availabilityRepo = new SupabaseAvailabilityRepository(db);
-    const health = new HealthService(planRepo, riskRepo);
+    const checkInRepo = new SupabaseCheckInRepository(db);
+    const health = new HealthService(planRepo, riskRepo, checkInRepo);
+    const checkIns = new CheckInService(checkInRepo, notifications, history, new CheckInLinks(serverEnv.checkInLinkSecret), systemCheckIns());
     const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
@@ -103,12 +108,13 @@ export const services = cache(async () => {
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         people,
         clients,
-        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, { risks: riskRepo, availability: availabilityRepo, plans: planRepo }),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, { risks: riskRepo, availability: availabilityRepo, plans: planRepo, checkIns: checkInRepo }),
         projects,
         plans,
         health,
         documents,
         risks,
+        checkIns,
         progress: new ProgressService(new SupabaseProgressRepository(db), risks, notifications),
         availability: new AvailabilityService(availabilityRepo, planRepo, notifications),
         insights: new ProjectInsightService(ai, new SupabaseInsightRepository(db), insightLoader({ projects, plans, health, documents, docRepo })),
@@ -130,8 +136,18 @@ function emailQueue(): EmailQueue {
     return db ? new SupabaseEmailQueue(db) : new ImmediateEmailQueue();
 }
 
+/** The server's own access for check-ins: the email link and scheduled jobs (privileged client), or none. */
+function systemCheckIns() {
+    const db = getServiceSupabase();
+    if (!db) return null;
+    return { repo: new SupabaseCheckInRepository(db), notifications: new NotificationService(new SupabaseSystemNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl) };
+}
+
 /** Scheduled jobs run outside any person's request, with the privileged client (or are skipped). */
 export function jobRunner() {
     const db = getServiceSupabase();
-    return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailQueue(), emailSender(), serverEnv.siteUrl);
+    const system = systemCheckIns();
+    const ai = db ? new AIService(new AnthropicAIProvider(serverEnv.anthropicApiKey, serverEnv.anthropicModel), new SupabaseAIRunRepository(db), new LimitsService(new SupabaseLimitsRepository(db))) : null;
+    const checkIns = system ? new CheckInJobs(system.repo, system.notifications, new CheckInLinks(serverEnv.checkInLinkSecret), ai) : null;
+    return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailQueue(), emailSender(), serverEnv.siteUrl, Date.now, checkIns);
 }

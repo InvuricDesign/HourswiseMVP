@@ -47,6 +47,8 @@ export type PlanScreenData = Omit<PlanView, "baseline"> & {
     archived?: boolean;
     /** The viewer: an item's owner updates its progress even without plan edit permission (M08.01). */
     me?: string;
+    /** Stale-Task Flag (Spec C M08.06): item id to its label. */
+    stale?: Record<string, string>;
 };
 
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not set");
@@ -652,6 +654,8 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
                             slack={data.slack[selected.id]}
                             readOnly={readOnly}
                             canUpdateProgress={!data.archived && !preview && selected.review === null && (data.canApprove || (!!data.me && selected.ownerId === data.me))}
+                            stale={data.stale?.[selected.id] ?? null}
+                            canNudge={!data.archived && !preview && data.canApprove}
                             fieldErrors={fieldErrors}
                             onClose={() => (setSelectedId(null), setFieldErrors({}))}
                             onSave={(patch) => save(selected.id, patch)}

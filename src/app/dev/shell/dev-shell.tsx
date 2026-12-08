@@ -27,6 +27,9 @@ import { BaselinesScreen } from "@/components/hourswise/plan/baselines-screen";
 import { PlanScreen } from "@/components/hourswise/plan/plan-screen";
 import { DecisionDialog } from "@/components/hourswise/plan/plan-dialogs";
 import { MyWorkList } from "@/components/hourswise/my-work";
+import { AppCheckIn, LinkCheckIn } from "@/components/hourswise/check-ins/check-in-screen";
+import { ProgressScreen } from "@/components/hourswise/check-ins/progress-screen";
+import { checkInSample, checkInSettingsSample, feedSample, responsesSample } from "./check-in-samples";
 import { baselinesSample, myWorkSample, planApproved, planLarge, planDraft, planEmpty, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 
@@ -105,10 +108,11 @@ export function DevShell({
                 workingHours={{ start: "09:00", end: "18:00" }}
                 otherProjectNames={[]}
                 clientPeople={[]}
-                health={{ endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2 }}
+                health={{ endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2, staleDays: 3, notStartedDays: 1 }}
                 canSeeBudget
                 budgetVisibility={null}
                 workspaceBudgetRule="admins"
+                checkIns={checkInSettingsSample}
                 initial={{ name: "Lew website", scopeSummary: "", startDate: "2027-01-04", endDate: "2027-03-26", timezone: "Asia/Kolkata", clientTimezone: "", budgetAmount: "12000", budgetCurrency: "USD", budgetNote: "", deliverables: ["Sitemap"] }}
             />
         ),
@@ -152,7 +156,28 @@ export function DevShell({
         project: overviewSample("new"),
         "project-running": overviewSample("running"),
         "project-archived": overviewSample("archived"),
-        "my-work": <MyWorkList items={myWorkSample} today="2026-12-08" preview />,
+        "my-work": <MyWorkList items={myWorkSample} today="2026-12-08" preview stale={{ [myWorkSample[2].id]: "No update for 4 working days" }} checkIn={{ dayLabel: "Tuesday", missed: false }} />,
+        "check-in": (
+            <PageFrame title="Check-in" hideHeading>
+                <AppCheckIn view={checkInSample()} preview />
+            </PageFrame>
+        ),
+        "check-in-submitted": (
+            <PageFrame title="Check-in" hideHeading>
+                <AppCheckIn view={checkInSample({ status: "submitted", submittedAt: new Date().toISOString() })} preview />
+            </PageFrame>
+        ),
+        "check-in-empty": (
+            <PageFrame title="Check-in" hideHeading>
+                <AppCheckIn view={null} preview />
+            </PageFrame>
+        ),
+        "check-in-link": <LinkCheckIn token="sample" view={checkInSample({ viaLink: true })} preview />,
+        "check-in-closed": <LinkCheckIn token="sample" view={null} preview />,
+        progress: <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "feed", feed: feedSample(), filter: { personId: null, type: null } }} preview />,
+        "progress-empty": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "feed", feed: feedSample(true), filter: { personId: null, type: null } }} preview />,
+        "progress-check-ins": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample() }} preview />,
+        "progress-check-ins-empty": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample(true) }} preview />,
         risks: <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview />,
         "risks-item": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} initialItem="r1" preview />,
         "risks-empty": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample(true)} preview />,

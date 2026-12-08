@@ -49,7 +49,7 @@ export async function saveDetailsAction(projectId: string, payload: unknown, dec
     return { ok: true };
 }
 
-const thresholds = z.object({ endSlipDays: z.number(), progressGapPoints: z.number(), stalePercent: z.number(), redBlockerDays: z.number().default(2) });
+const thresholds = z.object({ endSlipDays: z.number(), progressGapPoints: z.number(), stalePercent: z.number(), redBlockerDays: z.number().default(2), staleDays: z.number().default(3), notStartedDays: z.number().default(1) });
 
 export async function saveHealthSettingsAction(projectId: string, value: unknown): Promise<SettingsResult> {
     if (!UUID.test(projectId)) return bad;

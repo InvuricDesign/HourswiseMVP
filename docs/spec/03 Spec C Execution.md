@@ -243,6 +243,17 @@ This module keeps an honest, current picture of progress without the PM chasing 
 - A blocker turns red after the number of working days set in Project settings, Health rules (default 2).
 - Leave is managed on the Availability and leave page (account menu). Admins manage anyone's; PMs manage the people on projects they lead. When leave covers due work, each affected project's PMs get a notification and a Needs your attention item naming the tasks, with Reassign.
 
+### Part 2 build notes (8 December 2026)
+
+- Check-in timing is workspace wide (Ankit, 8 Dec 2026): send time, days and reminder delay come from Settings, Check-ins, in each person's own time zone. Per project the PM chooses on or off, who is left out, and the questions (each project section of the combined check-in shows that project's questions). This settles the clash between "one check-in per person per day" and "PMs can override every setting per project" (Spec A M02.03).
+- Check-in settings live in Project settings (Daily check-ins); a project without its own settings follows the workspace default.
+- The email link is derived from the check-in with a server secret and only its hash is stored, so a reminder carries the same link. It answers or edits only that check-in, until the next check-in is sent or the end of the person's next working day, whichever comes first.
+- A blocker reported in a check-in names the task, what blocks it, who or what it waits on, and how serious it is (default Medium). It reaches the PM by notification and as a "New blocker" item in Needs your attention until it is 2 working days old (then the red blocker rule takes over).
+- Ask your PM reaches the PM as a notification and a Needs your attention item.
+- Only a progress change or Still on track restarts the stale clock. A check-in that leaves a task as it was does not, so work that sits still for days is still flagged. The stale and not started thresholds are Health rules in Project settings (defaults 3 and 1 working days).
+- The end of day summary is written at the end of the workspace's working hours in the project's time zone, once per working day, only when something moved. It shows on the Progress feed and as a notification; the daily digest arrives with Spec D M13.02.
+- Scheduled jobs (sending, reminders, Missed, summaries) need the service role key and run every 2 minutes with the app; a production timer is needed at deploy.
+
 ### M08 decisions needed
 
 All confirmed by Ankit on 7 December 2026:

@@ -21,6 +21,7 @@ import type { AuthUser } from "@/server/domain/user";
 import type { NextStep } from "@/server/domain/insights";
 import type { RiskItem, RiskStatus } from "@/server/domain/risk";
 import type { Availability, LeaveEntry } from "@/server/domain/availability";
+import type { CheckInAnswer, CheckInPerson, CheckInProjectInput, CheckInQuestion, CheckInStatus, CheckInTaskInput, DaySummaryLine, FeedEntry, PlannedCheckIn } from "@/server/domain/check-in";
 import type { Result } from "@/server/result";
 
 /**
@@ -674,4 +675,102 @@ export interface AvailabilityRepository {
     canManagePerson(companyId: string, userId: string): Promise<boolean>;
     /** Projects the person works on, with their PMs (only for people the caller may manage). */
     projectsOf(companyId: string, userId: string): Promise<{ id: string; name: string; pmIds: string[] }[]>;
+}
+
+/* ----------------------------- Check-ins (Spec C, M08.02 to M08.06) ----------------------------- */
+
+export type CheckInRow = {
+    id: string;
+    companyId: string;
+    userId: string;
+    day: string;
+    status: CheckInStatus;
+    late: boolean;
+    noChange: boolean;
+    sentAt: string;
+    dueBy: string;
+    linkExpiresAt: string;
+    reminders: number;
+    lastRemindedAt: string | null;
+    submittedAt: string | null;
+    updatedAt: string | null;
+    closedAt: string | null;
+};
+
+/** One project's part of a check-in: what its PMs see. */
+export type CheckInPart = {
+    checkInId: string;
+    projectId: string;
+    projectName: string;
+    questions: CheckInQuestion[];
+    taskIds: string[];
+    answers: Record<string, string>;
+    askPm: string | null;
+    askPmAt: string | null;
+    blockerIds: string[];
+};
+
+export type CheckInTask = { id: string; projectId: string; title: string; type: string; status: string; percentComplete: number | null; endDate: string | null; ownerId: string | null; ownerName: string | null };
+
+export type CheckInSubmitOutcome = {
+    userId: string;
+    companyId: string;
+    first: boolean;
+    blockers: { id: string; projectId: string; title: string; waitingOn: string; itemTitle: string }[];
+    updated: { id: string; projectId: string; title: string; status: string }[];
+    asked: string[];
+};
+
+export type ItemActivity = { lastActivityAt: string; nudgedAt: string | null; resetNote: string | null };
+
+export type DaySummaryRecord = { projectId: string; day: string; lines: DaySummaryLine[] | null; byAi: boolean; entryCount: number; createdAt: string };
+
+/** Check-ins as the signed in person sees them (their own, or their projects' as PM). */
+export interface CheckInRepository {
+    /** The person's newest check-in in this workspace, with its parts. */
+    latestFor(companyId: string, userId: string): Promise<{ checkIn: CheckInRow; parts: CheckInPart[] } | null>;
+    tasks(ids: string[]): Promise<CheckInTask[]>;
+    submit(checkInId: string, answer: CheckInAnswer): Promise<Result<CheckInSubmitOutcome>>;
+    /** Each person's check-in for a project on a day (the Check-ins tab). */
+    forProject(projectId: string, day: string): Promise<{ checkIn: CheckInRow; part: CheckInPart }[]>;
+    /** Recent check-ins for these projects, for "missed twice in a row". */
+    recent(projectIds: string[], sinceDay: string): Promise<{ userId: string; projectId: string; day: string; status: CheckInStatus }[]>;
+    /** Questions for the PM from check-ins of the last week. */
+    questions(projectIds: string[], since: string): Promise<{ checkInId: string; projectId: string; userId: string; askPm: string; askPmAt: string }[]>;
+    noteReminder(checkInId: string): Promise<Result<{ userId: string; companyId: string; reminders: number }>>;
+    settings(projectId: string): Promise<unknown>;
+    saveSettings(projectId: string, settings: unknown): Promise<Result<{ before: unknown }>>;
+    staleAction(itemId: string, action: "nudge" | "on_track", note: string | null): Promise<Result<{ projectId: string; companyId: string; ownerId: string | null; title: string }>>;
+    /** Last progress or Still on track per open item, for the Stale-Task Flag. */
+    activity(projectIds: string[]): Promise<Map<string, ItemActivity>>;
+    /** Everything that moved on a project between two instants (M08.05). */
+    feed(projectId: string, fromIso: string, toIso: string): Promise<FeedEntry[]>;
+    daySummaries(projectId: string, days: string[]): Promise<DaySummaryRecord[]>;
+    names(ids: string[]): Promise<Map<string, string>>;
+    /** Internal people on each project, for "waiting on a teammate". */
+    teammates(projectIds: string[]): Promise<Map<string, { userId: string; name: string; role: "pm" | "member" }[]>>;
+}
+
+/** What the scheduled jobs read for one workspace. */
+export type CheckInWorkspace = {
+    company: { id: string; name: string; timezone: string | null; settings: unknown };
+    projects: (CheckInProjectInput & { timezone: string | null; healthSettings: unknown })[];
+    people: CheckInPerson[];
+    tasks: CheckInTaskInput[];
+    leave: LeaveEntry[];
+    existing: Map<string, Set<string>>;
+};
+
+/** The scheduled jobs' and the email link's access (the server's privileged client). */
+export interface CheckInSystemRepository extends Pick<CheckInRepository, "tasks" | "submit" | "feed" | "names" | "noteReminder" | "teammates"> {
+    readonly available: boolean;
+    workspaces(): Promise<CheckInWorkspace[]>;
+    create(companyId: string, plan: PlannedCheckIn, id: string, tokenHash: string): Promise<string | null>;
+    /** Pending check-ins that are not closed, with their workspace. */
+    pending(): Promise<CheckInRow[]>;
+    markMissed(ids: string[]): Promise<void>;
+    byToken(tokenHash: string): Promise<{ checkIn: CheckInRow; parts: CheckInPart[]; personName: string; companyName: string } | null>;
+    hasSummary(projectId: string, day: string): Promise<boolean>;
+    saveSummary(companyId: string, s: Omit<DaySummaryRecord, "createdAt">): Promise<boolean>;
+    projectPms(projectIds: string[]): Promise<Map<string, string[]>>;
 }
