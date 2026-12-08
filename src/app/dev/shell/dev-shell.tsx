@@ -16,7 +16,7 @@ import { GapsScreen } from "@/components/hourswise/coordination/gaps-screen";
 import { LogScreen } from "@/components/hourswise/coordination/log-screen";
 import { DocumentPage } from "@/components/hourswise/documents/document-page";
 import { DocumentsScreen } from "@/components/hourswise/documents/documents-screen";
-import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEmpty, ReportsEmpty } from "@/components/hourswise/empty-screens";
+import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEmpty } from "@/components/hourswise/empty-screens";
 import { CommunicationTabs } from "@/components/hourswise/governance/communication-tabs";
 import { GovernanceTab } from "@/components/hourswise/governance/governance-tab";
 import { MessagesTab } from "@/components/hourswise/governance/messages-tab";
@@ -37,6 +37,9 @@ import { ProjectUnavailable } from "@/components/hourswise/projects/project-unav
 import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
 import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
 import { QualityScreen } from "@/components/hourswise/quality/quality-screen";
+import { ReportEditor } from "@/components/hourswise/reports/report-editor";
+import { ReportsScreen } from "@/components/hourswise/reports/reports-screen";
+import { WorkspaceReports } from "@/components/hourswise/reports/workspace-reports";
 import { RegisterScreen } from "@/components/hourswise/risks/register-screen";
 import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
@@ -50,6 +53,7 @@ import { governanceSample, messagesSample, stakeholdersSample, windowSample } fr
 import { baselinesSample, myWorkGroupsSample, myWorkSample, planApproved, planDraft, planEmpty, planLarge, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 import { qualitySample } from "./quality-samples";
+import { reportViewSample, reportsListSample, workspaceReportsSample, workspaceTemplatesSample } from "./report-samples";
 import { varianceSample, workloadSample } from "./workload-samples";
 
 export type DevSamples = {
@@ -561,7 +565,25 @@ export function DevShell({
                 />
             </PageFrame>
         ),
-        reports: <ReportsEmpty hrefFor={hrefFor} />,
+        reports: (
+            <PageFrame title="Reports" hideHeading>
+                <WorkspaceReports reports={workspaceReportsSample()} templates={workspaceTemplatesSample()} isAdmin tab="reports" preview />
+            </PageFrame>
+        ),
+        "reports-empty": (
+            <PageFrame title="Reports" hideHeading>
+                <WorkspaceReports reports={[]} templates={workspaceTemplatesSample()} isAdmin tab="reports" preview />
+            </PageFrame>
+        ),
+        "reports-templates": (
+            <PageFrame title="Reports" hideHeading>
+                <WorkspaceReports reports={[]} templates={workspaceTemplatesSample()} isAdmin tab="templates" preview />
+            </PageFrame>
+        ),
+        "project-reports": <ReportsScreen projectId={P.flick} projectName="Flick Connect" archived={false} data={reportsListSample()} preview />,
+        "project-reports-empty": <ReportsScreen projectId={P.flick} projectName="Flick Connect" archived={false} data={reportsListSample(true)} preview />,
+        report: <ReportEditor projectId={P.flick} view={reportViewSample()} preview />,
+        "report-shared": <ReportEditor projectId={P.flick} view={reportViewSample(true)} preview />,
         integrations: <IntegrationsCatalog />,
         settings: (
             <PageFrame title="Settings" description="Workspace settings for Invuric Technologies. New projects start with these defaults.">

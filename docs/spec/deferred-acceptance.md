@@ -185,7 +185,7 @@ Still open:
 - [ ] M11.04 and M14.03: reminder emails are built (Ankit, 8 Dec 2026) and go once the Supabase service role key is added; check them in a real week.
 - [ ] M14.02.S2: timeline zoom, and a link from a moved item to the change that moved it (the first agreed date shows faintly today).
 - [ ] M14.05.S1: attachments on an approval request (the summary and version show today).
-- [ ] M14.06.S1: reports in the portal (M15.04). Demos and the client's defects show there since M16 (8 Dec 2026).
+- [x] M14.06.S1: reports, demos and the client's defects show on the portal's Reports and demos tab (M15, M16, 8 Dec 2026).
 - [ ] M14 human testing with a real client account: answering, uploading, reassigning and away dates are checked by unit tests and the database functions, not yet in the live database, because test client accounts can't be created from here.
 
 ### M13 Governance and communication
@@ -213,3 +213,13 @@ Built in Spec D Part 3 (8 Dec 2026). Still open:
 - [ ] M16.03: demo videos larger than the plan's file size (up to 50 MB today) go as links; large uploads need resumable upload (engineer).
 - [ ] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check (plan step 4).
 - [ ] M16 human testing with a real client account: reporting a defect from a demo and from a sign off, leaving feedback, approving and rejecting a sign off. The database refusals for non client users are checked; client accounts can't be created from here.
+
+### M15 Reporting and intelligence
+
+Part 1 (reports) built 8 Dec 2026. Still open:
+
+- [ ] M15.05 Insights: part 2.
+- [ ] M15.04: PDF emails to external contacts and report emails go once the Supabase service role key and Resend key are set; check a real one.
+- [ ] M15.02: the workspace logo in reports (the setting is stored; the PDF and screens show the workspace name).
+- [ ] M15.01: report narrative checked on the mock SOWs in the live AI check (plan step 4).
+- [ ] M15 human testing with a real client account: reading a shared report in the portal.

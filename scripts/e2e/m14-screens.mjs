@@ -84,7 +84,7 @@ check((await page.locator("[data-portal-document]").count()) === 2, "shared docu
 check(await seen(page.getByText("From your team")), "the client's own uploads are marked");
 await page.getByRole("link", { name: "Reports and demos" }).click();
 await page.waitForLoadState("networkidle");
-check(await seen(page.getByText("No reports shared yet")), "reports and demos explain what will show there");
+check(await seen(page.getByRole("region", { name: "Reports" })), "shared reports and demos show there");
 await page.getByRole("link", { name: "Changes" }).click();
 await page.waitForLoadState("networkidle");
 check(await seen(page.getByText("Sent for your approval")), "M14.08: change status is in client words");

@@ -535,6 +535,19 @@ All confirmed by Ankit on 7 December 2026.
 4. Template audiences (Ankit, 8 December 2026): Weekly client status and Milestone report are client reports; Weekly internal status and Monthly steering are internal.
 5. PMs and Admins create and share reports (Ankit, 8 December 2026). Team Members and Leadership read shared reports; Leadership also sees insights across projects.
 
+### M15 build notes, part 1: reports (8 December 2026)
+
+How the build reads the spec where it was silent. Change any of these and the matching code changes too.
+
+- **Where it lives.** A Reports section on every project (list, New report, the report page with Verify, Share, PDF and versions) and the workspace Reports page (reports across projects, and the Templates tab Admins edit). Clients read shared reports on the portal's Reports and demos tab.
+- **Templates.** The four templates are written the first time anyone in a workspace opens reports. Admins change name, audience, intro text, logo on or off, and which sections show in what order. A PM saves a copy for one project from New report. Monthly steering starts without Work and Client actions; Milestone report starts without Progress, Risks and Decisions.
+- **What a section holds.** Status and reasons; progress against plan with a planned against done chart; milestones done in the period and the next five; work completed in the period and planned for the next two weeks; risks and blockers; changes in the period; pending client actions; decisions in the period; testing per deliverable (M16). Client reports leave out tasks, internal risks (only client visible blockers), changes not shared with the client, internal decisions and anything about money.
+- **Data is saved when generated.** What you checked is what is shared. Refresh rebuilds the data and keeps your paragraphs; it clears Mark verified.
+- **Verify.** Lists stale items, missed check-ins in the period, AI text not reviewed and sections that changed since generated. Stale, missed and changed can be accepted as they are; AI text must be kept or edited. Any edit after Mark verified clears it.
+- **Share.** Client reports need Mark verified and no unreviewed AI text. Internal reports go to project members only and can be shared unverified, labelled Not verified. External contacts come from Stakeholders and need an email; they get a PDF built in the app (a plain layout, standard fonts). Members and client users get the bell and an email.
+- **Versions.** A shared report is frozen. Make a new version copies it as a draft (version 2, 3 and so on) to refresh, edit and share again.
+- **AI.** Draft narrative writes the summary and one paragraph per section from that section's lines only (feature `report_narrative`). It never overwrites a paragraph the PM wrote.
+
 ## M16 Quality and Testing
 
 This module covers journey stage 09 (testing and final review), which had no task flow in the original SOW. It keeps defects, test plans, evidence of completion and the client's sign off in one place, so "done" means proven done.

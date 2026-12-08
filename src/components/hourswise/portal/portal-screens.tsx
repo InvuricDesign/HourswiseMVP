@@ -10,9 +10,10 @@ import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { ActionCard, ago, area, input, longDate, shortDate } from "@/components/hourswise/portal/portal-kit";
 import { PortalQualitySection } from "@/components/hourswise/portal/portal-quality";
+import { PortalReports } from "@/components/hourswise/portal/portal-reports";
 import { GhostProjectCard } from "@/components/hourswise/previews";
 import { type PortalPlanItem, portalChangeStatus } from "@/server/domain/client-action";
-import type { PortalDefect, PortalDemo } from "@/server/ports";
+import type { PortalDefect, PortalDemo, PortalReport } from "@/server/ports";
 import type { PortalMe } from "@/server/ports";
 import type { PortalHome, PortalProjectView } from "@/server/services/portal-service";
 import { cx } from "@/utils/cx";
@@ -158,10 +159,13 @@ export const PortalProjectScreen = ({
     base,
     homeHref = "/portal",
     quality,
+    reports = [],
 }: {
     homeHref?: string;
     /** Demos shared with the viewer and defects their organisation reported (Spec D M16), loaded for the Reports tab. */
     quality?: { demos: PortalDemo[]; defects: PortalDefect[] };
+    /** Shared client reports sent to the viewer (Spec D M15.04). */
+    reports?: PortalReport[];
     view: PortalProjectView;
     tab: PortalTab;
     today: string;
@@ -235,7 +239,11 @@ export const PortalProjectScreen = ({
             {tab === "documents" && <DocumentsTab docs={p.documents} readOnly={readOnly} />}
             {tab === "reports" && (
                 <>
-                    <Empty icon={PresentationChart01} title="No reports shared yet" text="Reports the team shares with you will show here." />
+                    {reports.length === 0 ? (
+                        <Empty icon={PresentationChart01} title="No reports shared yet" text="Reports the team shares with you will show here." />
+                    ) : (
+                        <PortalReports reports={reports} />
+                    )}
                     <PortalQualitySection projectId={p.id} demos={quality?.demos ?? []} defects={quality?.defects ?? []} readOnly={readOnly} />
                 </>
             )}
