@@ -33,6 +33,7 @@ import {
 } from "@/server/domain/change";
 import type { CompanyRecord } from "@/server/domain/company";
 import { SUMMARY_LABELS, type SummaryPartView } from "@/server/domain/documents";
+import { plainText } from "@/server/domain/grounding";
 import { type PlanItem, type PlanSnapshot, inPlan } from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
@@ -199,12 +200,12 @@ const IMPACT_SYSTEM = [
 
 const CLIENT_SUMMARY_SYSTEM = [
     "Rewrite a change request summary for a client to read. Keep every date and amount exactly as given.",
-    "Plain, warm, short: what changes, why, the new dates, and the cost only if it is given. Never add internal details. No dashes.",
+    "Plain, warm, short: what changes, why, the new dates, and the cost only if it is given. Never add internal details. No dashes. Plain text, no Markdown.",
 ].join("\n");
 
 const BROADCAST_SYSTEM = [
     "Rewrite a short message telling a project team that a change was applied to the plan.",
-    "Keep every date, name and number exactly as given. Plain and short: what changed, why, the new key dates. No dashes.",
+    "Keep every date, name and number exactly as given. Plain and short: what changed, why, the new key dates. No dashes. Plain text, no Markdown.",
 ].join("\n");
 
 /**
@@ -679,7 +680,7 @@ export class ChangeService {
                     .filter(Boolean)
                     .join("\n\n"),
                 schema: impactDraftSchema,
-                maxTokens: 2500,
+                maxTokens: 4500,
             },
         );
         if (!res.ok) return fail(res.reason, res.message);
@@ -781,7 +782,7 @@ export class ChangeService {
             { system: CLIENT_SUMMARY_SYSTEM, prompt: text, maxTokens: 800 },
         );
         if (!res.ok) return fail(res.reason, `${res.message} The summary below was drafted without AI.`);
-        return ok({ text: res.data.trim().slice(0, 5000), ai: true });
+        return ok({ text: plainText(res.data).slice(0, 5000), ai: true });
     }
 
     async send(ctx: Ctx, id: string, input: z.infer<typeof sendSchema>): Promise<Result<null>> {
@@ -1031,7 +1032,7 @@ export class ChangeService {
                 },
                 { system: BROADCAST_SYSTEM, prompt: message, maxTokens: 700 },
             );
-            if (res.ok) message = res.data.trim().slice(0, 5000);
+            if (res.ok) message = plainText(res.data).slice(0, 5000);
             else aiNote = `${res.message} The message was drafted without AI.`;
         }
         return ok({ message, recipients, aiNote, sentAt: cr.broadcastAt });

@@ -1,6 +1,7 @@
 import { todayIn } from "@/lib/time-zones";
 import type { CompanyRecord } from "@/server/domain/company";
 import { WorkspaceConfig } from "@/server/domain/company";
+import { strayNumbers } from "@/server/domain/grounding";
 import type { AttentionItem } from "@/server/domain/home";
 import { PlanGraph, type PlanSnapshot, addDays, inPlan, workingDaysMoved } from "@/server/domain/plan";
 import type { AuthUser } from "@/server/domain/user";
@@ -250,14 +251,17 @@ export class WorkloadService {
                 system: SUGGEST_SYSTEM,
                 prompt: `Candidates:\n${list.map((c, n) => `[${n + 1}] ${candidateText(c)} Effect: ${candidateEffect(c)}.`).join("\n")}`,
                 schema: fixChoiceSchema,
-                maxTokens: 700,
+                maxTokens: 1500,
             },
         );
         if (!res.ok) return fail(res.reason, res.message);
+        const given = list.map((c) => `${candidateText(c)} ${candidateEffect(c)}`).join("\n");
         const seen = new Set<string>();
         const suggestions = res.data.picks
             .filter((p) => p.candidate >= 1 && p.candidate <= list.length)
             .map((p) => ({ c: list[p.candidate - 1], reason: p.reason.replace(/\s+[–—-]\s+/g, ", ") }))
+            // A reason with a number the candidates don't have (AI's own arithmetic) is left out; the fix and its effect stay.
+            .map(({ c, reason }) => ({ c, reason: strayNumbers(reason, given).length ? "" : reason }))
             .filter(({ c }) => (seen.has(c.itemId) ? false : (seen.add(c.itemId), true)))
             .slice(0, 5)
             .map(({ c, reason }) => ({ key: candidateKey(c), text: candidateText(c), reason, effect: candidateEffect(c), kind: c.kind, itemId: c.itemId }));

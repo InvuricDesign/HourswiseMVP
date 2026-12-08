@@ -36,6 +36,20 @@ const list = <T extends z.ZodTypeAny>(s: T, max: number) =>
                 .slice(0, max),
         z.array(z.custom<z.infer<T>>()),
     );
+const squash = (t: string) =>
+    t
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+/** A list of statements, each once: a statement AI repeats word for word is kept the first time only (M06.07). */
+const distinct = <T extends z.ZodType<{ text: string }>>(s: T, max: number) =>
+    list(s, max).transform((items) => {
+        const seen = new Set<string>();
+        return items.filter((i) => {
+            const k = squash((i as { text: string }).text);
+            return seen.has(k) ? false : (seen.add(k), true);
+        });
+    });
 
 /** A fact: { value, where, confidence }. A bare value, or "text"/"date" instead of "value", is accepted too. */
 const fact = <T extends z.ZodTypeAny>(value: T) =>
@@ -108,7 +122,7 @@ export const readingSchema = z.object({
         6,
     ),
     clientTimezone: nullable(fact(str(64).min(1))),
-    deliverables: list(z.object({ text: str(300).min(1), where }), 60),
+    deliverables: distinct(z.object({ text: str(300).min(1), where }), 60),
     milestones: list(z.object({ title: str(200).min(1), date: nullable(isoDate), where }), 40),
     people: list(
         z.object({
@@ -120,9 +134,9 @@ export const readingSchema = z.object({
         }),
         30,
     ),
-    requirements: list(z.object({ text: str(500).min(1), priority: nullable(z.enum(["must", "should", "could"])), where }), 120),
-    assumptions: list(z.object({ text: str(400).min(1), where }), 40),
-    exclusions: list(z.object({ text: str(400).min(1), where }), 40),
+    requirements: distinct(z.object({ text: str(500).min(1), priority: nullable(z.enum(["must", "should", "could"])), where }), 120),
+    assumptions: distinct(z.object({ text: str(400).min(1), where }), 40),
+    exclusions: distinct(z.object({ text: str(400).min(1), where }), 40),
     gaps: list(
         z.preprocess(
             (v) =>

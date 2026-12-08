@@ -162,6 +162,7 @@ const facts = (over: Partial<ClosureFacts> = {}): ClosureFacts => ({
         "M17.03: the client draft leaves internal facts out",
     );
     assert(internal.includes("Internal refactor") && internal.includes("Defects: 7 closed"), "M17.03: the internal draft has everything");
+    assert(/finished on .*, \d+ days? (late|early)|on time/.test(internal), "live AI check: the draft states how late or early, so AI never works it out");
     const notes = handoverDraft({
         documents: [{ title: "SOW", version: 2 }],
         decisions: [],

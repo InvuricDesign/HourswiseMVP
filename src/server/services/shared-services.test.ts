@@ -3,6 +3,7 @@
  * Runs with in-memory fakes of the ports (npm test). No network, no database.
  */
 import { z } from "zod";
+import { plainText, strayNumbers } from "../domain/grounding";
 import { creditsFor, effectiveLimits, isAllowed, limitMessage } from "../domain/limits";
 import type {
     AIProvider,
@@ -36,6 +37,16 @@ const assert = (c: boolean, m: string) => {
 };
 
 async function main() {
+    // Live AI check, 8 Dec 2026: AI wording must not add numbers, and text shown as written carries no Markdown.
+    assert(
+        strayNumbers("Moved to 21 Dec, about 65% for Rohan.", "M2: 2026-12-21 Rohan 190% to 115%").join() === "65",
+        "a number AI worked out itself is caught; date parts count as given",
+    );
+    assert(
+        plainText("**Why:** spring launch\n## New dates\n- M2: 21 Dec") === "Why: spring launch\nNew dates\n- M2: 21 Dec",
+        "Markdown emphasis and headings are removed, list lines stay",
+    );
+
     /* ---------------- limits (domain) ---------------- */
     const weights = { sizes: { small: 1, medium: 2, large: 5 }, default: "medium", features: { home_start_box: "small", plan_draft: "large" } };
     assert(

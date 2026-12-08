@@ -289,6 +289,7 @@ const run = (people: WorkloadPerson[], tasks: WorkloadTask[], weeks = [MON], lea
         task({ id: "big", projectId: "p1", ownerId: ROHAN, effortHours: 30 }),
         task({ id: null, projectId: null, projectName: null, title: null, visible: false, ownerId: ROHAN, effortHours: 20 }),
     ];
+    let aiReason = "Rohan drops to 65% once both picks are applied.";
     const svc = new WorkloadService(
         {
             items: async () =>
@@ -310,13 +311,19 @@ const run = (people: WorkloadPerson[], tasks: WorkloadTask[], weeks = [MON], lea
         plans,
         {
             status: async () => ({ available: true }),
-            askJSON: async () => ({ ok: true, data: { picks: [{ candidate: 1, reason: "Priya has room." }] } }),
+            askJSON: async () => ({ ok: true, data: { picks: [{ candidate: 1, reason: aiReason }] } }),
         } as never,
     );
     const members = [
         { userId: ROHAN, name: "Rohan" },
         { userId: PRIYA, name: "Priya" },
     ];
+    const own = await svc.suggest(ctx, "p1", members);
+    assert(
+        own.ok && own.data.suggestions.length === 1 && own.data.suggestions[0].reason === "",
+        "live AI check 8 Dec: a reason with a number AI worked out itself is left out; the fix and its effect stay",
+    );
+    aiReason = "Priya has room.";
     const sugg = await svc.suggest(ctx, "p1", members);
     assert(sugg.ok && sugg.data.suggestions.length === 1 && sugg.data.suggestions[0].kind === "reassign", "suggestions come from the rules, explained");
     if (sugg.ok && sugg.data.suggestions[0]) {

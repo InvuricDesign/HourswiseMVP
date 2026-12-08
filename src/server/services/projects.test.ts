@@ -143,6 +143,14 @@ assert(
     "AI output is checked, not trusted: a vague date is dropped, an odd amount becomes null, bad parts empty instead of failing the read",
 );
 
+// Live AI check, 8 Dec 2026: the long messy SOW came back with each requirement twice, word for word.
+const twice = readingSchema.parse({
+    isProjectDocument: true,
+    requirements: [{ text: "Agents can renew motor policies." }, { text: "Agents can renew motor policies" }, { text: "Customers track claims." }],
+    assumptions: [{ text: "Client supplies data." }, { text: "client supplies data" }],
+});
+assert(twice.requirements.length === 2 && twice.assumptions.length === 1, "a statement AI repeats word for word is kept once");
+
 // Real AI check, 8 Dec 2026: dates written as words and answers in a slightly different shape were dropped silently.
 assert(
     normaliseDate("5 January 2027") === "2027-01-05" &&

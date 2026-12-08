@@ -24,6 +24,7 @@ import {
     resolveGovernance,
     teamDigest,
 } from "@/server/domain/governance";
+import { plainText } from "@/server/domain/grounding";
 import type { HealthView } from "@/server/domain/health";
 import type { Team } from "@/server/domain/people";
 import { WorkCalendar, inPlan } from "@/server/domain/plan";
@@ -246,7 +247,7 @@ export const stakeholderSchema = z.object({
 });
 
 const DRAFT_SYSTEM =
-    "You draft short project emails for a project manager. Use only the facts given; never invent dates, numbers or names. Plain words, no dashes, no headings. Return only the email body.";
+    "You draft short project emails for a project manager. Use only the facts given; never invent dates, numbers or names. Plain words, no dashes, no headings, no Markdown. Return only the email body.";
 
 /**
  * Governance and communication (Spec D M13): project governance rules, digests' preview, escalation, stakeholders,
@@ -661,7 +662,7 @@ export class GovernanceService {
             },
         );
         if (!res.ok) return ok({ ...rule, ai: false, note: `${res.message} This draft was written without AI.` });
-        return ok({ subject: rule.subject, body: res.data.trim().slice(0, 20000), ai: true });
+        return ok({ subject: rule.subject, body: plainText(res.data).slice(0, 20000), ai: true });
     }
 
     /**

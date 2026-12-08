@@ -236,13 +236,21 @@ const day = (iso: string | null) =>
         : "not set";
 
 /** A plain draft from data, used when AI is off and as AI's only input. The client version leaves internal facts out. */
+/** Worked out here so AI never does the arithmetic (live AI check, 8 Dec 2026). */
+const timing = (planned: string | null, actual: string | null) => {
+    if (!planned || !actual) return "";
+    const days = Math.round((Date.parse(`${actual}T00:00:00Z`) - Date.parse(`${planned}T00:00:00Z`)) / 86_400_000);
+    if (!days) return ", on time";
+    return `, ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} ${days > 0 ? "late" : "early"}`;
+};
+
 export const summaryDraft = (f: SummaryFacts, audience: "internal" | "client") => {
     const client = audience === "client";
     const changes = client ? f.changesApplied.filter((c) => c.clientVisible) : f.changesApplied;
     const exceptions = client ? f.exceptions.filter((e) => e.clientFacing) : f.exceptions;
     return [
         `${f.projectName} is complete.${f.scope ? ` Scope: ${f.scope.split("\n")[0].slice(0, 300)}` : ""}`,
-        `Planned to finish on ${day(f.plannedEnd)}; finished on ${day(f.actualEnd)}.`,
+        `Planned to finish on ${day(f.plannedEnd)}; finished on ${day(f.actualEnd)}${timing(f.plannedEnd, f.actualEnd)}.`,
         `${f.deliverablesDone} of ${f.deliverablesTotal} deliverables and ${f.milestonesDone} of ${f.milestonesTotal} milestones were completed.`,
         changes.length
             ? `${changes.length} ${changes.length === 1 ? "change was" : "changes were"} agreed along the way: ${changes.map((c) => c.title).join("; ")}.`
