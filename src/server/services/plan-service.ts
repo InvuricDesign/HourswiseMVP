@@ -6,10 +6,10 @@ import {
     type BaselineRecord,
     type PlanComparison,
     type PlanDependency,
+    PlanGraph,
     type PlanItem,
     type PlanItemType,
     type PlanSnapshot,
-    PlanGraph,
     WorkCalendar,
     baselineChanges,
     comparePlans,
@@ -44,7 +44,10 @@ export const planItemInputSchema = z.object({
     priority: z.enum(["high", "normal", "low"]).default("normal"),
     effortHours: z.number().min(0, "Use 0 or more hours.").max(10000, "Use 10,000 hours or fewer.").nullable().default(null),
     clientVisible: z.boolean().optional(),
-    checklist: z.array(z.object({ text: z.string().trim().min(1).max(200), done: z.boolean() })).max(50).default([]),
+    checklist: z
+        .array(z.object({ text: z.string().trim().min(1).max(200), done: z.boolean() }))
+        .max(50)
+        .default([]),
     requirementIds: z.array(z.string().uuid()).max(100).default([]),
     /** Place it right after this item (inline add keeps the typing order). */
     afterId: z.string().uuid().nullable().optional(),
@@ -77,14 +80,20 @@ export const draftRequestSchema = z.object({
 export type DraftRequest = z.infer<typeof draftRequestSchema>;
 
 /** What a plan change needs from the PM before it is saved. */
-export type ChangeOutcome = { saved: true; flagged: number; message?: string; version?: number } | { saved: false; changes: string[]; policy: PlanChangePolicy };
+export type ChangeOutcome =
+    { saved: true; flagged: number; message?: string; version?: number } | { saved: false; changes: string[]; policy: PlanChangePolicy };
 
 /** The project summary for chosen documents (DocumentService.summaryFor). */
 export interface PlanSources {
     summaryFor(
         projectId: string,
         documentIds: readonly string[] | null,
-    ): Promise<{ parts: SummaryPartView[]; documents: { id: string; title: string; outcome: string | null }[]; chosenNotProject: boolean; readings: unknown[] }>;
+    ): Promise<{
+        parts: SummaryPartView[];
+        documents: { id: string; title: string; outcome: string | null }[];
+        chosenNotProject: boolean;
+        readings: unknown[];
+    }>;
 }
 
 /** Who gets told about a plan change: client users on the project (DocumentRepository.audience). */
@@ -130,7 +139,8 @@ export type PlanView = {
 const DEFAULT_DURATION: Record<Exclude<PlanItemType, "phase">, number> = { task: 4, deliverable: 4, milestone: 0 };
 const NOT_FOUND = "That item no longer exists. Refresh to see the latest plan.";
 const CR_COMING = "Change requests arrive with change control (Spec C). Choose Apply now if the client already agreed, or Undo.";
-const CR_ONLY = "This project sends every baseline change through a change request, which arrives with change control (Spec C). Undo for now, or ask an Admin to change the setting.";
+const CR_ONLY =
+    "This project sends every baseline change through a change request, which arrives with change control (Spec C). Undo for now, or ask an Admin to change the setting.";
 
 type Ctx = { user: AuthUser; company: CompanyRecord };
 
@@ -144,11 +154,21 @@ export class PlanService {
         private readonly history: ChangeHistoryService,
         private readonly notifications: PlanNotifier,
         private readonly audience: PlanAudience,
+        /** Apply now also records a Decision in the log (Spec C M09.01). */
+        private readonly decisions: {
+            recordAppliedChange(
+                ctx: Ctx,
+                projectId: string,
+                d: { changes: string[]; reason: string; agreedBy: string | null; agreedHow: string | null; agreedOn: string; version: number },
+            ): Promise<void>;
+        } | null = null,
     ) {}
 
     /** Working days from the workspace settings, as 0 (Mon) to 6 (Sun), and the company's holidays (M02.02). */
     static calendarFor(settings: unknown) {
-        const days = WorkspaceSettings.fromStored(settings).toJSON().workingDays.map((d) => WEEKDAYS.indexOf(d));
+        const days = WorkspaceSettings.fromStored(settings)
+            .toJSON()
+            .workingDays.map((d) => WEEKDAYS.indexOf(d));
         const holidays = (settings as { holidays?: unknown } | null)?.holidays;
         const list = Array.isArray(holidays) ? holidays.filter((h): h is string => typeof h === "string") : [];
         return { calendar: new WorkCalendar(days, list), workingDays: days, holidays: list };
@@ -163,7 +183,11 @@ export class PlanService {
     }
 
     async view(projectId: string, company: CompanyRecord): Promise<PlanView | null> {
-        const [project, canEdit, canApprove] = await Promise.all([this.projects.findById(projectId), this.plans.canEdit(projectId), this.plans.canApprove(projectId)]);
+        const [project, canEdit, canApprove] = await Promise.all([
+            this.projects.findById(projectId),
+            this.plans.canEdit(projectId),
+            this.plans.canApprove(projectId),
+        ]);
         if (!project) return null;
         const [snapshot, baseline, baselines, draft, ai, owners, requirements, summary] = await Promise.all([
             this.plans.load(projectId),
@@ -198,7 +222,7 @@ export class PlanService {
             workingDays,
             holidays,
             check: graph.approvalCheck(project, requirements, pending),
-            baseline: baseline ? { ...baseline, snapshot: undefined, bars } as PlanView["baseline"] : null,
+            baseline: baseline ? ({ ...baseline, snapshot: undefined, bars } as PlanView["baseline"]) : null,
             baselineCount: baselines.length,
             draft: draft ? { ...draft, pending } : null,
             changedSinceBaseline: baseline ? !samePlan(plan, inPlan(baseline.snapshot)) : false,
@@ -233,7 +257,8 @@ export class PlanService {
         const { calendar } = PlanService.calendarFor(ctx.company.settings);
         const changes = baseline ? baselineChanges(inPlan(current), inPlan(proposed), calendar) : [];
         const policy = PlanService.policy(project, ctx.company.settings);
-        if (changes.length && !(await this.plans.canApprove(project.id))) return fail("needs_pm", `This changes the agreed plan (${changes.join("; ")}). Ask the project's PM to make it.`);
+        if (changes.length && !(await this.plans.canApprove(project.id)))
+            return fail("needs_pm", `This changes the agreed plan (${changes.join("; ")}). Ask the project's PM to make it.`);
         if (changes.length && !decision) return ok({ saved: false, changes, policy });
         if (changes.length && decision?.kind === "change_request") return fail("change_request_coming", CR_COMING);
         if (changes.length && policy === "change_request") return fail("change_request_only", CR_ONLY);
@@ -248,15 +273,31 @@ export class PlanService {
         const { kind: _k, ...record } = decision;
         const saved = await this.plans.saveBaseline(project.id, "apply_now", after, { ...record, changes } satisfies Partial<BaselineRecord>);
         if (!saved.ok) return fail(saved.error.code, `The change is saved, but the new baseline isn't: ${saved.error.message}`);
-        await this.history.recordEvent({ companyId: project.companyId, projectId: project.id, changedBy: ctx.user.id }, "plan", project.id, "baseline_changed", {
-            version: saved.data.version,
-            changes,
-            reason: record.reason,
-            agreedBy: record.agreedByName ?? record.agreedByUser,
-            agreedHow: record.agreedHow,
-            agreedOn: record.agreedOn,
-            applied: "Applied by PM, agreed outside Hourswise",
-        });
+        await this.history.recordEvent(
+            { companyId: project.companyId, projectId: project.id, changedBy: ctx.user.id },
+            "plan",
+            project.id,
+            "baseline_changed",
+            {
+                version: saved.data.version,
+                changes,
+                reason: record.reason,
+                agreedBy: record.agreedByName ?? record.agreedByUser,
+                agreedHow: record.agreedHow,
+                agreedOn: record.agreedOn,
+                applied: "Applied by PM, agreed outside Hourswise",
+            },
+        );
+        await this.decisions
+            ?.recordAppliedChange(ctx, project.id, {
+                changes,
+                reason: record.reason,
+                agreedBy: record.agreedByName ?? null,
+                agreedHow: record.agreedHow ?? null,
+                agreedOn: record.agreedOn,
+                version: saved.data.version,
+            })
+            .catch(() => undefined);
         const clients = await this.audience.audience(project.id);
         if (clients.length) {
             await this.notifications.notify(this.sender(ctx), {
@@ -271,7 +312,12 @@ export class PlanService {
                 email: true,
             });
         }
-        return ok({ saved: true, flagged, version: saved.data.version, message: `Saved as baseline v${saved.data.version}. ${clients.length ? "Client users on the project were informed." : "There are no client users on the project to inform yet."}` });
+        return ok({
+            saved: true,
+            flagged,
+            version: saved.data.version,
+            message: `Saved as baseline v${saved.data.version}. ${clients.length ? "Client users on the project were informed." : "There are no client users on the project to inform yet."}`,
+        });
     }
 
     private async flaggedCount(projectId: string, calendar: WorkCalendar) {
@@ -286,7 +332,12 @@ export class PlanService {
 
     /* ----------------------------------- Items ----------------------------------- */
 
-    async addItem(ctx: Ctx, projectId: string, input: PlanItemInput, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { id?: string }>> {
+    async addItem(
+        ctx: Ctx,
+        projectId: string,
+        input: PlanItemInput,
+        decision: BaselineDecision | null = null,
+    ): Promise<Result<ChangeOutcome & { id?: string }>> {
         const found = await this.context(projectId);
         if (!found) return fail("not_found", "We couldn't find that project.");
         const { project, current } = found;
@@ -300,16 +351,26 @@ export class PlanService {
             // Start after the item it follows, or the last item in the phase, on a working day.
             const after = input.afterId ? current.items.find((i) => i.id === input.afterId) : null;
             const siblings = current.items.filter((i) => i.parentId === input.parentId && isScheduled(i));
-            const anchor = after && isScheduled(after) ? toDay(after.endDate) + 1 : siblings.length ? Math.max(...siblings.map((i) => toDay(i.endDate!))) + 1 : project.startDate ? toDay(project.startDate) : toDay(new Date().toISOString().slice(0, 10));
+            const anchor =
+                after && isScheduled(after)
+                    ? toDay(after.endDate) + 1
+                    : siblings.length
+                      ? Math.max(...siblings.map((i) => toDay(i.endDate!))) + 1
+                      : project.startDate
+                        ? toDay(project.startDate)
+                        : toDay(new Date().toISOString().slice(0, 10));
             const start = calendar.nextWorkingDay(anchor);
             startDate = startDate ?? fromDay(start);
             endDate = endDate ?? fromDay(calendar.addWorkingDays(toDay(startDate), DEFAULT_DURATION[input.type]));
         }
         if (input.type === "milestone") endDate = startDate;
-        if (startDate && endDate && endDate < startDate) return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
+        if (startDate && endDate && endDate < startDate)
+            return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
 
         // Position: right after `afterId` (typing order), else at the end of its phase.
-        const sameLevel = current.items.filter((i) => i.parentId === input.parentId && (input.type === "phase") === (i.type === "phase")).sort((a, b) => a.sortOrder - b.sortOrder);
+        const sameLevel = current.items
+            .filter((i) => i.parentId === input.parentId && (input.type === "phase") === (i.type === "phase"))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
         const afterIndex = input.afterId ? sameLevel.findIndex((i) => i.id === input.afterId) : -1;
         const order = afterIndex >= 0 ? sameLevel[afterIndex].sortOrder + 1 : (sameLevel.at(-1)?.sortOrder ?? 0) + 1;
         const bump = afterIndex >= 0 ? sameLevel.slice(afterIndex + 1).map((i, n) => ({ id: i.id, parentId: i.parentId, sortOrder: order + 1 + n })) : [];
@@ -349,7 +410,13 @@ export class PlanService {
         return r.ok ? ok({ ...r.data, id: newId }) : r;
     }
 
-    async updateItem(ctx: Ctx, projectId: string, itemId: string, patch: PlanItemPatch, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome>> {
+    async updateItem(
+        ctx: Ctx,
+        projectId: string,
+        itemId: string,
+        patch: PlanItemPatch,
+        decision: BaselineDecision | null = null,
+    ): Promise<Result<ChangeOutcome>> {
         const found = await this.context(projectId);
         if (!found) return fail("not_found", "We couldn't find that project.");
         const { project, current } = found;
@@ -359,12 +426,14 @@ export class PlanService {
         let end = patch.endDate !== undefined ? patch.endDate : before.endDate;
         if (before.type === "milestone") end = start;
         // End before start: a field message, and the item keeps its dates (M07.01 edge case).
-        if (start && end && end < start) return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
+        if (start && end && end < start)
+            return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
         if (patch.ownerId && before.type === "phase") return fail("invalid", "Phases don't have owners. Assign the work inside them.");
 
         const { requirementIds, ...fields } = patch;
         const changes: Partial<NewPlanItem> = { ...fields };
-        if (before.type !== "phase" && (patch.startDate !== undefined || patch.endDate !== undefined)) Object.assign(changes, { startDate: start, endDate: end });
+        if (before.type !== "phase" && (patch.startDate !== undefined || patch.endDate !== undefined))
+            Object.assign(changes, { startDate: start, endDate: end });
         if (patch.ownerId !== undefined && patch.ownerId) changes.ownerRole = null;
         if (before.type !== "task") delete changes.effortHours;
         const after: PlanItem = { ...before, ...changes, requirementIds: requirementIds ?? before.requirementIds };
@@ -377,8 +446,15 @@ export class PlanService {
                 const linked = await this.plans.setRequirementLinks(projectId, project.companyId, itemId, requirementIds);
                 if (!linked.ok) return linked;
             }
-            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, before as unknown as Record<string, unknown>, { ...changes, ...(requirementIds && { requirementIds }) });
-            if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id) await this.notifyOwner(ctx, project, itemId, after.title, patch.ownerId);
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: ctx.user.id },
+                "plan_item",
+                itemId,
+                before as unknown as Record<string, unknown>,
+                { ...changes, ...(requirementIds && { requirementIds }) },
+            );
+            if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id)
+                await this.notifyOwner(ctx, project, itemId, after.title, patch.ownerId);
             return ok(null);
         });
     }
@@ -397,13 +473,22 @@ export class PlanService {
         const owners = await this.plans.ownerChoices(projectId);
         const to = owners.find((o) => o.userId === toUserId);
         if (!to) return fail("invalid", "Pick someone on this project's team.");
-        const proposed = { ...current, items: current.items.map((i) => (ids.has(i.id) && i.type !== "phase" ? { ...i, ownerId: toUserId, ownerRole: null } : i)) };
+        const proposed = {
+            ...current,
+            items: current.items.map((i) => (ids.has(i.id) && i.type !== "phase" ? { ...i, ownerId: toUserId, ownerRole: null } : i)),
+        };
         const text = note?.trim().slice(0, 500) || null;
         const saved = await this.commit(ctx, project, current, proposed, null, async () => {
             for (const i of items) {
                 const r = await this.plans.updateItem(i.id, { ownerId: toUserId, ownerRole: null });
                 if (!r.ok) return r;
-                await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", i.id, { ownerId: i.ownerId }, { ownerId: toUserId });
+                await this.history.recordPatch(
+                    { companyId: project.companyId, projectId, changedBy: ctx.user.id },
+                    "plan_item",
+                    i.id,
+                    { ownerId: i.ownerId },
+                    { ownerId: toUserId },
+                );
             }
             return ok(null);
         });
@@ -467,13 +552,22 @@ export class PlanService {
         const isPhase = item.type === "phase";
         if (isPhase && target.parentId) return fail("invalid", "Phases can't sit inside other items.");
         if (!isPhase && current.items.find((i) => i.id === target.parentId)?.type !== "phase") return fail("invalid", "Move it into a phase.");
-        const siblings = current.items.filter((i) => i.id !== itemId && i.parentId === target.parentId && (i.type === "phase") === isPhase).sort((a, b) => a.sortOrder - b.sortOrder);
+        const siblings = current.items
+            .filter((i) => i.id !== itemId && i.parentId === target.parentId && (i.type === "phase") === isPhase)
+            .sort((a, b) => a.sortOrder - b.sortOrder);
         siblings.splice(Math.max(0, Math.min(target.index, siblings.length)), 0, item);
         const moves = siblings.map((i, n) => ({ id: i.id, parentId: target.parentId, sortOrder: n + 1 }));
         const proposed = { ...current, items: current.items.map((i) => (i.id === itemId ? { ...i, parentId: target.parentId } : i)) };
         return this.commit(ctx, project, current, proposed, null, async () => {
             const r = await this.plans.moveItems(moves);
-            if (r.ok && item.parentId !== target.parentId) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, { parentId: item.parentId }, { parentId: target.parentId });
+            if (r.ok && item.parentId !== target.parentId)
+                await this.history.recordPatch(
+                    { companyId: project.companyId, projectId, changedBy: ctx.user.id },
+                    "plan_item",
+                    itemId,
+                    { parentId: item.parentId },
+                    { parentId: target.parentId },
+                );
             return r;
         });
     }
@@ -482,14 +576,21 @@ export class PlanService {
      * Delete an item. A phase with items asks first (M07.01): move them to another phase,
      * or delete them with it (`children: "delete"`).
      */
-    async deleteItem(ctx: Ctx, projectId: string, itemId: string, children: { moveTo: string } | "delete" | null = null, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { childCount?: number }>> {
+    async deleteItem(
+        ctx: Ctx,
+        projectId: string,
+        itemId: string,
+        children: { moveTo: string } | "delete" | null = null,
+        decision: BaselineDecision | null = null,
+    ): Promise<Result<ChangeOutcome & { childCount?: number }>> {
         const found = await this.context(projectId);
         if (!found) return fail("not_found", "We couldn't find that project.");
         const { project, current } = found;
         const item = current.items.find((i) => i.id === itemId);
         if (!item) return ok({ saved: true, flagged: 0 });
         const kids = current.items.filter((i) => i.parentId === itemId);
-        if (kids.length && !children) return fail("has_items", `${item.title} has ${kids.length} item${kids.length > 1 ? "s" : ""}. Move them to another phase, or delete them with it.`);
+        if (kids.length && !children)
+            return fail("has_items", `${item.title} has ${kids.length} item${kids.length > 1 ? "s" : ""}. Move them to another phase, or delete them with it.`);
         const moveTo = children && children !== "delete" ? current.items.find((i) => i.id === children.moveTo && i.type === "phase" && i.id !== itemId) : null;
         if (children && children !== "delete" && !moveTo) return fail("invalid", "Pick another phase to move the items to.");
         const gone = new Set([itemId, ...(children === "delete" ? kids.map((k) => k.id) : [])]);
@@ -504,7 +605,12 @@ export class PlanService {
                 if (!moved.ok) return moved;
             }
             const r = await this.plans.deleteItems([...gone]);
-            if (r.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, "deleted", { title: item.title, type: item.type, with: gone.size - 1 });
+            if (r.ok)
+                await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, "deleted", {
+                    title: item.title,
+                    type: item.type,
+                    with: gone.size - 1,
+                });
             return r;
         });
     }
@@ -540,7 +646,12 @@ export class PlanService {
     }
 
     /** Shift dependents (M07.02): flagged items, and what depends on them, move later in one go. */
-    async shiftDependents(ctx: Ctx, projectId: string, fromId: string | null, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { shifted?: number }>> {
+    async shiftDependents(
+        ctx: Ctx,
+        projectId: string,
+        fromId: string | null,
+        decision: BaselineDecision | null = null,
+    ): Promise<Result<ChangeOutcome & { shifted?: number }>> {
         const found = await this.context(projectId);
         if (!found) return fail("not_found", "We couldn't find that project.");
         const { project, current } = found;
@@ -552,11 +663,18 @@ export class PlanService {
         const proposed = { ...current, items: current.items.map((i) => (byId.has(i.id) ? { ...i, ...byId.get(i.id)! } : i)) };
         const r = await this.commit(ctx, project, current, proposed, decision, async () => {
             const saved = await this.plans.updateDates(changes);
-            if (saved.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "dependents_shifted", { items: changes.length });
+            if (saved.ok)
+                await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "dependents_shifted", {
+                    items: changes.length,
+                });
             return saved;
         });
         if (!r.ok || !r.data.saved) return r;
-        return ok({ ...r.data, shifted: changes.length, message: r.data.message ?? `Moved ${changes.length} item${changes.length > 1 ? "s" : ""} later to keep the order of work.` });
+        return ok({
+            ...r.data,
+            shifted: changes.length,
+            message: r.data.message ?? `Moved ${changes.length} item${changes.length > 1 ? "s" : ""} later to keep the order of work.`,
+        });
     }
 
     /* ------------------------------ AI draft (M07.05) ------------------------------ */
@@ -566,11 +684,17 @@ export class PlanService {
      * documents), never reading a document again. Draft items are saved beside the current plan
      * with review "pending"; nothing joins the plan until the PM finishes the review.
      */
-    async draft(ctx: Ctx, projectId: string, request: DraftRequest, typical = false): Promise<Result<{ items: number; suggested: number; warnings: string[]; partial: string[] }>> {
+    async draft(
+        ctx: Ctx,
+        projectId: string,
+        request: DraftRequest,
+        typical = false,
+    ): Promise<Result<{ items: number; suggested: number; warnings: string[]; partial: string[] }>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const status = await this.ai.status(project.companyId);
-        if (!status.available) return fail("ai_unavailable", `${status.message.replace(/ You can continue manually\.$/, "")} Plan manually instead; nothing you typed is lost.`);
+        if (!status.available)
+            return fail("ai_unavailable", `${status.message.replace(/ You can continue manually\.$/, "")} Plan manually instead; nothing you typed is lost.`);
 
         const summary = typical ? null : await this.sources.summaryFor(projectId, request.documentIds);
         if (summary?.chosenNotProject) return fail("not_project", "These documents don't describe a project. Start from a typical plan, or plan manually?");
@@ -610,7 +734,9 @@ export class PlanService {
                     `Project: ${project.name}`,
                     project.kind === "internal" ? "Internal project" : project.clientName ? `Client: ${project.clientName}` : "",
                     `Start date: ${fromDay(startDay)}${project.endDate ? `. Project end date: ${project.endDate}` : ""}`,
-                    owners.length ? `Team roles available: ${[...new Set(owners.map((o) => (o.role === "pm" ? "Project manager" : "Team member")))].join(", ")}` : "",
+                    owners.length
+                        ? `Team roles available: ${[...new Set(owners.map((o) => (o.role === "pm" ? "Project manager" : "Team member")))].join(", ")}`
+                        : "",
                     requirements.length ? `REQUIREMENTS:\n${requirements.map((r) => `${r.code}: ${r.statement}`).join("\n")}` : "",
                     material ? `PROJECT SUMMARY:\n${material}` : "",
                     'Return {"phases":[{"title":"","items":[{"key":"d1","type":"task","title":"","basis":"document","source":"R03","start":0,"duration":3,"ownerRole":"","dependsOn":[],"assumptionRefs":[]}]}],"assumptions":[]}',
@@ -633,7 +759,9 @@ export class PlanService {
         const existing = await this.plans.load(projectId);
         let order = existing.items.reduce((m, i) => Math.max(m, i.sortOrder), 0) + 1;
         let lastEnd = startDay;
-        const partial: string[] = plan.dropped ? [`${plan.dropped} item${plan.dropped > 1 ? "s" : ""} came back without a name and ${plan.dropped > 1 ? "were" : "was"} left out.`] : [];
+        const partial: string[] = plan.dropped
+            ? [`${plan.dropped} item${plan.dropped > 1 ? "s" : ""} came back without a name and ${plan.dropped > 1 ? "were" : "was"} left out.`]
+            : [];
         plan.phases.forEach((phase, p) => {
             const phaseKey = `phase-${p}`;
             items.push({ ...draftItem("phase", phase.title, order++), key: phaseKey });
@@ -663,7 +791,12 @@ export class PlanService {
         });
         const work = items.filter((i) => i.type !== "phase");
         if (!work.length) return fail("ai_unavailable", "AI returned no usable items. You can retry or plan manually.");
-        if (!grounded) plan.assumptions.unshift(typical || !summary ? "This is a typical plan for this kind of project. Every item is Suggested." : "Nothing in the chosen documents described the work, so every item is Suggested.");
+        if (!grounded)
+            plan.assumptions.unshift(
+                typical || !summary
+                    ? "This is a typical plan for this kind of project. Every item is Suggested."
+                    : "Nothing in the chosen documents described the work, so every item is Suggested.",
+            );
         const warnings: string[] = [];
         if (endDay && lastEnd > endDay) {
             const over = calendar.index(lastEnd) - calendar.index(endDay);
@@ -687,7 +820,13 @@ export class PlanService {
                 }
             }
         await Promise.all(links.map((l) => this.plans.addDependency(projectId, project.companyId, l.predecessorId, l.successorId)));
-        const drafted = await this.plans.saveDraft(projectId, project.companyId, ctx.user.id, { assumptions: plan.assumptions.slice(0, 8), mode: request.mode, detail: request.detail, partial, warnings });
+        const drafted = await this.plans.saveDraft(projectId, project.companyId, ctx.user.id, {
+            assumptions: plan.assumptions.slice(0, 8),
+            mode: request.mode,
+            detail: request.detail,
+            partial,
+            warnings,
+        });
         if (!drafted.ok) return drafted;
         return ok({ items: work.length, suggested: work.filter((i) => i.basis === "suggested").length, warnings, partial });
     }
@@ -713,7 +852,11 @@ export class PlanService {
 
     async keepAll(projectId: string): Promise<Result<null>> {
         const snapshot = await this.plans.load(projectId);
-        return this.decide(projectId, snapshot.items.filter((i) => i.review === "pending").map((i) => i.id), "keep");
+        return this.decide(
+            projectId,
+            snapshot.items.filter((i) => i.review === "pending").map((i) => i.id),
+            "keep",
+        );
     }
 
     async markAssumption(projectId: string, index: number, state: "accepted" | "wrong" | null): Promise<Result<null>> {
@@ -729,14 +872,22 @@ export class PlanService {
         const [draft, snapshot] = await Promise.all([this.plans.findDraft(projectId), this.plans.load(projectId)]);
         const pending = snapshot.items.filter((i) => i.review === "pending" && i.type !== "phase");
         const kept = pending.filter((i) => draft?.decisions[i.id] === "keep").length;
-        return { kept, discarded: pending.length - kept, replaced: draft?.mode === "replace" ? snapshot.items.filter((i) => i.review === null && i.type !== "phase").length : 0 };
+        return {
+            kept,
+            discarded: pending.length - kept,
+            replaced: draft?.mode === "replace" ? snapshot.items.filter((i) => i.review === null && i.type !== "phase").length : 0,
+        };
     }
 
     /**
      * Finish review: kept items join the plan; removed and unreviewed items are discarded.
      * In Replace mode the previous plan is removed. A plan with a baseline goes through change control.
      */
-    async finishReview(ctx: Ctx, projectId: string, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { kept?: number; discarded?: number }>> {
+    async finishReview(
+        ctx: Ctx,
+        projectId: string,
+        decision: BaselineDecision | null = null,
+    ): Promise<Result<ChangeOutcome & { kept?: number; discarded?: number }>> {
         const found = await this.context(projectId);
         const draft = await this.plans.findDraft(projectId);
         if (!found || !draft) return fail("no_draft", "There's no draft to review. Refresh to see the latest plan.");
@@ -759,7 +910,13 @@ export class PlanService {
             const results = await Promise.all([...keep].map((id) => this.plans.updateItem(id, { review: null })));
             if (results.some((x) => !x.ok)) return fail("save_failed", "We couldn't save the review. Please try again.");
             await this.plans.deleteDraft(projectId);
-            await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id, viaAi: true }, "plan", projectId, "draft_reviewed", { kept: keptWork, discarded: discard.length, replaced: replaced.length });
+            await this.history.recordEvent(
+                { companyId: project.companyId, projectId, changedBy: ctx.user.id, viaAi: true },
+                "plan",
+                projectId,
+                "draft_reviewed",
+                { kept: keptWork, discarded: discard.length, replaced: replaced.length },
+            );
             return ok(null);
         });
         if (!r.ok || !r.data.saved) return r;
@@ -780,7 +937,13 @@ export class PlanService {
         const found = await this.context(projectId);
         if (!found) return fail("not_found", "We couldn't find that project.");
         let order = found.current.items.reduce((m, i) => Math.max(m, i.sortOrder), 0);
-        const items = clean.map((title, n) => ({ ...draftItem("phase", title, ++order), review: null, createdByAi: false, basis: "manual" as const, key: `phase-${n}` }));
+        const items = clean.map((title, n) => ({
+            ...draftItem("phase", title, ++order),
+            review: null,
+            createdByAi: false,
+            basis: "manual" as const,
+            key: `phase-${n}`,
+        }));
         const proposed = { ...found.current, items: [...found.current.items, ...items.map((i) => ({ ...i, id: i.key }))] };
         let ids: string[] = [];
         const r = await this.commit(ctx, found.project, found.current, proposed, null, async () => {
@@ -804,11 +967,15 @@ export class PlanService {
         const pending = current.items.filter((i) => i.review === "pending" && i.type !== "phase").length;
         const check = new PlanGraph(plan.items, plan.dependencies, calendar).approvalCheck(project, await this.plans.requirements(projectId), pending);
         if (check.mustFix.length) return fail("not_ready", check.mustFix.map((m) => m.text).join(" "));
-        if (await this.plans.latestBaseline(projectId)) return fail("approved", "The plan is already approved. Changes to the agreed plan are saved as new baselines when you make them.");
+        if (await this.plans.latestBaseline(projectId))
+            return fail("approved", "The plan is already approved. Changes to the agreed plan are saved as new baselines when you make them.");
         const saved = await this.plans.saveBaseline(projectId, "approval", plan);
         if (!saved.ok) return saved;
         if (project.status !== "active") await this.projects.setStatus(projectId, "active");
-        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "approved", { version: saved.data.version, outstanding: check.outstanding.map((o) => o.text) });
+        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "approved", {
+            version: saved.data.version,
+            outstanding: check.outstanding.map((o) => o.text),
+        });
         return ok({ version: saved.data.version, outstanding: check.outstanding.length });
     }
 
@@ -820,7 +987,11 @@ export class PlanService {
         const { calendar } = PlanService.calendarFor(settings);
         const plan = inPlan(found.current);
         const pending = found.current.items.filter((i) => i.review === "pending" && i.type !== "phase").length;
-        return { approved: Boolean(baseline), items: new PlanGraph(plan.items, plan.dependencies, calendar).approvalCheck(found.project, await this.plans.requirements(projectId), pending).outstanding };
+        return {
+            approved: Boolean(baseline),
+            items: new PlanGraph(plan.items, plan.dependencies, calendar).approvalCheck(found.project, await this.plans.requirements(projectId), pending)
+                .outstanding,
+        };
     }
 
     /**
@@ -847,7 +1018,12 @@ export class PlanService {
         const { kind: _k, ...record } = decision;
         const saved = await this.plans.saveBaseline(projectId, "apply_now", plan, { ...record, changes });
         if (!saved.ok) return saved;
-        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "baseline_changed", { version: saved.data.version, changes, reason: record.reason, applied: "Applied by PM, agreed outside Hourswise" });
+        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "baseline_changed", {
+            version: saved.data.version,
+            changes,
+            reason: record.reason,
+            applied: "Applied by PM, agreed outside Hourswise",
+        });
         const clients = await this.audience.audience(projectId);
         if (clients.length)
             await this.notifications.notify(this.sender(ctx), {

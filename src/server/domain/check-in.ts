@@ -20,7 +20,15 @@ export type LocalClock = { day: string; minutes: number };
 export function localClock(at: number, timeZone: string | null): LocalClock {
     try {
         if (timeZone) {
-            const f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+            const f = new Intl.DateTimeFormat("en-CA", {
+                timeZone,
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                hourCycle: "h23",
+            });
             const p = Object.fromEntries(f.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
             return { day: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
         }
@@ -63,10 +71,18 @@ export type ProjectCheckInSettings = z.infer<typeof projectCheckInSchema>;
 export type CheckInQuestion = CheckInDefaults["questions"][number];
 
 /** A project's check-in settings: its own where it has them, else the workspace defaults (M08.02). */
-export function checkInSettingsFor(raw: unknown, defaults: CheckInDefaults): { enabled: boolean; excluded: string[]; questions: CheckInQuestion[]; ownQuestions: boolean } {
+export function checkInSettingsFor(
+    raw: unknown,
+    defaults: CheckInDefaults,
+): { enabled: boolean; excluded: string[]; questions: CheckInQuestion[]; ownQuestions: boolean } {
     const parsed = raw && typeof raw === "object" ? projectCheckInSchema.safeParse(raw) : null;
     if (!parsed?.success) return { enabled: defaults.enabled, excluded: [], questions: defaults.questions, ownQuestions: false };
-    return { enabled: parsed.data.enabled, excluded: parsed.data.excluded, questions: parsed.data.questions ?? defaults.questions, ownQuestions: parsed.data.questions !== null };
+    return {
+        enabled: parsed.data.enabled,
+        excluded: parsed.data.excluded,
+        questions: parsed.data.questions ?? defaults.questions,
+        ownQuestions: parsed.data.questions !== null,
+    };
 }
 
 /* ---------------------------------- Who and when ---------------------------------- */
@@ -112,7 +128,7 @@ const weekdayIndex = (key: (typeof WEEKDAYS)[number]) => WEEKDAYS.indexOf(key);
 export function checkInTasks<T extends CheckInTaskInput>(items: readonly T[], userId: string, today: string, cal: WorkCalendar): T[] {
     const t = toDay(today);
     let horizon = t;
-    for (let n = 0; n < 3; ) {
+    for (let n = 0; n < 3;) {
         horizon++;
         if (cal.isWorkingDay(horizon)) n++;
     }
@@ -234,7 +250,13 @@ const statuses = ["not_started", "in_progress", "done", "blocked"] as const;
 export const checkInAnswerSchema = z.object({
     noChange: z.boolean().default(false),
     tasks: z
-        .array(z.object({ itemId: z.string().uuid(), status: z.enum(statuses), percent: z.number().int().min(0).max(100).multipleOf(10).nullable().default(null) }))
+        .array(
+            z.object({
+                itemId: z.string().uuid(),
+                status: z.enum(statuses),
+                percent: z.number().int().min(0).max(100).multipleOf(10).nullable().default(null),
+            }),
+        )
         .max(200)
         .default([]),
     answers: z.record(z.string().uuid(), z.record(z.string().max(40), z.string().max(2000))).default({}),
@@ -313,7 +335,9 @@ export function readStaleSettings(raw: unknown): StaleSettings {
 }
 
 export const staleLabel = (f: StaleFlag) =>
-    f.kind === "stale" ? `No update for ${f.days} working day${f.days === 1 ? "" : "s"}` : `Not started ${f.days} working day${f.days === 1 ? "" : "s"} after its start`;
+    f.kind === "stale"
+        ? `No update for ${f.days} working day${f.days === 1 ? "" : "s"}`
+        : `Not started ${f.days} working day${f.days === 1 ? "" : "s"} after its start`;
 
 /* ------------------------------------ The feed ------------------------------------ */
 
@@ -339,23 +363,40 @@ export type FeedEntry = {
 };
 
 /** Newest first, filtered by person, type and date range (M08.05). */
-export function arrangeFeed(entries: readonly FeedEntry[], filter: { personId?: string | null; types?: readonly FeedType[]; from?: string | null; to?: string | null } = {}): FeedEntry[] {
+export function arrangeFeed(
+    entries: readonly FeedEntry[],
+    filter: { personId?: string | null; types?: readonly FeedType[]; from?: string | null; to?: string | null } = {},
+): FeedEntry[] {
     const types = filter.types?.length ? new Set(filter.types) : null;
     return entries
-        .filter((e) => (!filter.personId || e.personId === filter.personId) && (!types || types.has(e.type)) && (!filter.from || e.at.slice(0, 10) >= filter.from) && (!filter.to || e.at.slice(0, 10) <= filter.to))
+        .filter(
+            (e) =>
+                (!filter.personId || e.personId === filter.personId) &&
+                (!types || types.has(e.type)) &&
+                (!filter.from || e.at.slice(0, 10) >= filter.from) &&
+                (!filter.to || e.at.slice(0, 10) <= filter.to),
+        )
         .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 }
 
 /* ------------------------------------ End of day summary ------------------------------------ */
 
 export const daySummarySchema = z.object({
-    lines: z.array(z.object({ text: z.string().min(1).max(300), refs: z.array(z.number().int().min(1)).max(10).default([]) })).min(1).max(8),
+    lines: z
+        .array(z.object({ text: z.string().min(1).max(300), refs: z.array(z.number().int().min(1)).max(10).default([]) }))
+        .min(1)
+        .max(8),
 });
 export type DaySummaryLine = { text: string; links: { label: string; href: string }[] };
 
 /** The day's feed as numbered facts for AI (no documents' content, M08.05). */
 export function summaryFacts(entries: readonly FeedEntry[], names: ReadonlyMap<string, string>): string {
-    return entries.map((e, n) => `[${n + 1}] ${e.at.slice(11, 16)} ${e.personId ? (names.get(e.personId) ?? "Someone") : "Hourswise"}: ${e.text}${e.detail ? ` (${e.detail})` : ""}`).join("\n");
+    return entries
+        .map(
+            (e, n) =>
+                `[${n + 1}] ${e.at.slice(11, 16)} ${e.personId ? (names.get(e.personId) ?? "Someone") : "Hourswise"}: ${e.text}${e.detail ? ` (${e.detail})` : ""}`,
+        )
+        .join("\n");
 }
 
 /** Keeps lines whose references exist and turns references into links; a line citing nothing that exists is dropped. */
@@ -364,7 +405,14 @@ export function summaryLines(raw: z.infer<typeof daySummarySchema>, entries: rea
     for (const l of raw.lines) {
         const refs = l.refs.filter((r) => r >= 1 && r <= entries.length);
         if (l.refs.length && !refs.length) continue;
-        const links = [...new Map(refs.map((r) => entries[r - 1]).filter((e) => e.link).map((e) => [e.link!, { label: e.text.slice(0, 60), href: e.link! }])).values()];
+        const links = [
+            ...new Map(
+                refs
+                    .map((r) => entries[r - 1])
+                    .filter((e) => e.link)
+                    .map((e) => [e.link!, { label: e.text.slice(0, 60), href: e.link! }]),
+            ).values(),
+        ];
         out.push({ text: l.text.replace(/\s*\[\d+(?:,\s*\d+)*\]/g, "").trim(), links });
     }
     return out.slice(0, 8);

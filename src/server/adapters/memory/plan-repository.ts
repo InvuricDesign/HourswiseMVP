@@ -1,4 +1,12 @@
-import { type Baseline, type BaselineKind, type BaselineRecord, type PlanDependency, type PlanItem, type PlanSnapshot, normaliseItem } from "@/server/domain/plan";
+import {
+    type Baseline,
+    type BaselineKind,
+    type BaselineRecord,
+    type PlanDependency,
+    type PlanItem,
+    type PlanSnapshot,
+    normaliseItem,
+} from "@/server/domain/plan";
 import type { BaselineSummary, NewPlanItem, OwnerChoice, PlanDraft, PlanRepository, PlanRequirement } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
@@ -17,7 +25,10 @@ export class MemoryPlanRepository implements PlanRepository {
     private n = 0;
 
     async load(): Promise<PlanSnapshot> {
-        return { items: this.items.map((i) => ({ ...i, checklist: [...i.checklist], requirementIds: [...i.requirementIds] })), dependencies: this.deps.map((d) => ({ ...d })) };
+        return {
+            items: this.items.map((i) => ({ ...i, checklist: [...i.checklist], requirementIds: [...i.requirementIds] })),
+            dependencies: this.deps.map((d) => ({ ...d })),
+        };
     }
 
     private fix(i: PlanItem): PlanItem {
@@ -37,7 +48,8 @@ export class MemoryPlanRepository implements PlanRepository {
     }
 
     async updateItem(id: string, patch: Partial<NewPlanItem>): Promise<Result<null>> {
-        if (patch.ownerId && !this.owners.some((o) => o.userId === patch.ownerId)) return fail("not_member", "Pick someone on the project team, or invite them to the project first.");
+        if (patch.ownerId && !this.owners.some((o) => o.userId === patch.ownerId))
+            return fail("not_member", "Pick someone on the project team, or invite them to the project first.");
         this.items = this.items.map((i) => (i.id === id ? this.fix({ ...i, ...patch }) : i));
         return ok(null);
     }
@@ -113,7 +125,8 @@ export class MemoryPlanRepository implements PlanRepository {
 
     async saveBaseline(_p: string, kind: BaselineKind, snapshot: PlanSnapshot, record: Partial<BaselineRecord> = {}) {
         if (kind !== "approval" && !this.saved.length) return fail("no_baseline", "Approve the plan first.");
-        if (kind === "apply_now" && (!record.reason || !record.agreedHow || !record.agreedOn || !(record.agreedByUser || record.agreedByName))) return fail("record_incomplete", "Fill in why, who agreed, how and when.");
+        if (kind === "apply_now" && (!record.reason || !record.agreedHow || !record.agreedOn || !(record.agreedByUser || record.agreedByName)))
+            return fail("record_incomplete", "Fill in why, who agreed, how and when.");
         const version = this.saved.length + 1;
         this.saved.push({
             version,
@@ -162,7 +175,17 @@ export class MemoryPlanRepository implements PlanRepository {
     async assignedTo(userId: string) {
         return this.items
             .filter((i) => i.ownerId === userId && i.review === null && i.status !== "done" && i.status !== "cancelled")
-            .map((i) => ({ id: i.id, projectId: "p1", projectName: "Project", type: i.type, title: i.title, startDate: i.startDate, endDate: i.endDate, status: i.status, priority: i.priority }));
+            .map((i) => ({
+                id: i.id,
+                projectId: "p1",
+                projectName: "Project",
+                type: i.type,
+                title: i.title,
+                startDate: i.startDate,
+                endDate: i.endDate,
+                status: i.status,
+                priority: i.priority,
+            }));
     }
 
     async requirements() {

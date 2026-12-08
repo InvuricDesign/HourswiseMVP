@@ -16,7 +16,14 @@ export const SEVERITY_LABELS: Record<Severity, string> = { low: "Low", medium: "
 
 export const RISK_STATUSES = ["suggested", "open", "mitigating", "resolved", "accepted", "closed"] as const;
 export type RiskStatus = (typeof RISK_STATUSES)[number];
-export const RISK_STATUS_LABELS: Record<RiskStatus, string> = { suggested: "Suggested", open: "Open", mitigating: "Mitigating", resolved: "Resolved", accepted: "Accepted", closed: "Closed" };
+export const RISK_STATUS_LABELS: Record<RiskStatus, string> = {
+    suggested: "Suggested",
+    open: "Open",
+    mitigating: "Mitigating",
+    resolved: "Resolved",
+    accepted: "Accepted",
+    closed: "Closed",
+};
 /** Statuses that are still live (count toward health, attention and age). */
 export const isOpenStatus = (s: RiskStatus) => s === "open" || s === "mitigating";
 /** Statuses only the PM sets (M10.01: only the PM can accept, close or delete). */
@@ -26,7 +33,12 @@ export const NEEDS_OUTCOME: ReadonlySet<RiskStatus> = new Set(["resolved", "acce
 
 export const WAITING_ON = ["teammate", "client", "third_party", "other"] as const;
 export type WaitingOn = (typeof WAITING_ON)[number];
-export const WAITING_ON_LABELS: Record<WaitingOn, string> = { teammate: "A teammate", client: "The client", third_party: "A third party", other: "Something else" };
+export const WAITING_ON_LABELS: Record<WaitingOn, string> = {
+    teammate: "A teammate",
+    client: "The client",
+    third_party: "A third party",
+    other: "Something else",
+};
 
 export type RiskItem = {
     id: string;
@@ -79,7 +91,10 @@ export function daysOpen(cal: WorkCalendar, openedAt: string, today: string): nu
  * A blocker turns red (M10.02) when its severity is High or Critical, it blocks a task on the critical path,
  * or it has been open more than `redAfterDays` working days (a project setting, 2 by default).
  */
-export function isRed(item: Pick<RiskItem, "type" | "status" | "severity" | "linkedItemIds" | "openedAt">, opts: { critical: ReadonlySet<string>; cal: WorkCalendar; today: string; redAfterDays: number }) {
+export function isRed(
+    item: Pick<RiskItem, "type" | "status" | "severity" | "linkedItemIds" | "openedAt">,
+    opts: { critical: ReadonlySet<string>; cal: WorkCalendar; today: string; redAfterDays: number },
+) {
     if (item.type !== "blocker" || !isOpenStatus(item.status)) return false;
     if (item.severity === "high" || item.severity === "critical") return true;
     if (item.linkedItemIds.some((id) => opts.critical.has(id))) return true;
@@ -93,7 +108,13 @@ export type DelayView = { daysBlocked: number; affected: Affected[]; onCriticalP
  * What a blocker holds up (M10.04): the linked tasks and every item that waits on them, directly or further down
  * the chain. Delay so far is the working days blocked; on the critical path the forecast end moves by that much.
  */
-export function blockerDelay(item: Pick<RiskItem, "linkedItemIds" | "openedAt" | "status" | "closedAt">, graph: PlanGraph, critical: ReadonlySet<string>, cal: WorkCalendar, today: string): DelayView {
+export function blockerDelay(
+    item: Pick<RiskItem, "linkedItemIds" | "openedAt" | "status" | "closedAt">,
+    graph: PlanGraph,
+    critical: ReadonlySet<string>,
+    cal: WorkCalendar,
+    today: string,
+): DelayView {
     const end = !isOpenStatus(item.status as RiskStatus) && item.closedAt ? item.closedAt.slice(0, 10) : today;
     const daysBlocked = daysOpen(cal, item.openedAt, end);
     const seen = new Set<string>();
@@ -114,17 +135,27 @@ export function blockerDelay(item: Pick<RiskItem, "linkedItemIds" | "openedAt" |
 }
 
 /** Input checks shared by the service and the screens. */
-export function checkRisk(input: { type: RiskType; title: string; status?: RiskStatus; outcome?: string | null; likelihood?: Level | null; impact?: Level | null; severity?: Severity | null }): string | null {
+export function checkRisk(input: {
+    type: RiskType;
+    title: string;
+    status?: RiskStatus;
+    outcome?: string | null;
+    likelihood?: Level | null;
+    impact?: Level | null;
+    severity?: Severity | null;
+}): string | null {
     if (!input.title.trim()) return "Give it a short title.";
     if (input.title.trim().length > 200) return "Keep the title under 200 characters.";
     if (input.type === "risk" && (!input.likelihood || !input.impact)) return "Choose how likely it is and how big the impact would be.";
     if (input.type !== "risk" && !input.severity) return "Choose how severe it is.";
-    if (input.status && NEEDS_OUTCOME.has(input.status) && !input.outcome?.trim()) return input.status === "resolved" ? "Say how it was resolved." : "Say why it is accepted.";
+    if (input.status && NEEDS_OUTCOME.has(input.status) && !input.outcome?.trim())
+        return input.status === "resolved" ? "Say how it was resolved." : "Say why it is accepted.";
     return null;
 }
 
 /** "Waiting on the client" blockers offer Create client action (arrives with the client portal, Spec D M14). */
-export const canBecomeClientAction = (item: Pick<RiskItem, "type" | "waitingOn" | "status">) => item.type === "blocker" && item.waitingOn === "client" && isOpenStatus(item.status);
+export const canBecomeClientAction = (item: Pick<RiskItem, "type" | "waitingOn" | "status">) =>
+    item.type === "blocker" && item.waitingOn === "client" && isOpenStatus(item.status);
 
 /** CSV export of the register (M10.06). */
 export function registerCsv(items: (RiskItem & { rating: Rating; red: boolean; ownerName: string | null; linkedTitles: string[] })[]): string {

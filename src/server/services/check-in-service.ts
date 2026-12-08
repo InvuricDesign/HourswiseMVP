@@ -42,10 +42,16 @@ type History = Pick<ChangeHistoryService, "recordPatch">;
 
 const nameOf = (u: AuthUser) => u.fullName ?? u.email;
 const sender = ({ user, company }: Ctx): NotificationSender => ({ companyId: company.id, workspaceName: company.name, replyTo: user.email, actorId: user.id });
-const systemSender = (company: { id: string; name: string }): NotificationSender => ({ companyId: company.id, workspaceName: company.name, replyTo: null, actorId: null });
+const systemSender = (company: { id: string; name: string }): NotificationSender => ({
+    companyId: company.id,
+    workspaceName: company.name,
+    replyTo: null,
+    actorId: null,
+});
 
 export const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-const dateLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const dateLabel = (day: string) =>
+    new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /**
  * The check-in email link (M08.03): derived from the check-in id with a server secret, so a reminder
@@ -59,7 +65,9 @@ export class CheckInLinks {
     }
 
     token(checkInId: string) {
-        return createHmac("sha256", this.secret ?? "").update(`check-in:${checkInId}`).digest("base64url");
+        return createHmac("sha256", this.secret ?? "")
+            .update(`check-in:${checkInId}`)
+            .digest("base64url");
     }
 
     path(checkInId: string) {
@@ -73,7 +81,16 @@ export class CheckInLinks {
 
 /* ======================================= Views ======================================= */
 
-export type CheckInTaskView = { id: string; title: string; type: string; status: string; percent: number | null; endDate: string | null; overdue: boolean; reassignedTo: string | null };
+export type CheckInTaskView = {
+    id: string;
+    title: string;
+    type: string;
+    status: string;
+    percent: number | null;
+    endDate: string | null;
+    overdue: boolean;
+    reassignedTo: string | null;
+};
 
 export type CheckInView = {
     id: string;
@@ -94,6 +111,7 @@ export type CheckInView = {
         questions: { id: string; text: string; blocker: boolean }[];
         answers: Record<string, string>;
         askPm: string | null;
+        pmReply: string | null;
         blockerCount: number;
         tasks: CheckInTaskView[];
         teammates: { userId: string; name: string }[];
@@ -112,6 +130,8 @@ export type ResponseRow = {
     lastRemindedAt: string | null;
     answers: { question: string; answer: string }[];
     askPm: string | null;
+    pmReply: string | null;
+    projectId: string;
     blockers: number;
 };
 
@@ -145,7 +165,12 @@ export type FeedView = {
 
 const timingText = (config: WorkspaceConfig) => {
     const c = config.checkIns;
-    const days = c.days.length === 7 ? "every day" : c.days.length === 5 && c.days.every((d) => WEEKDAYS.indexOf(d) < 5) ? "Monday to Friday" : c.days.map((d) => d.charAt(0).toUpperCase() + d.slice(1)).join(", ");
+    const days =
+        c.days.length === 7
+            ? "every day"
+            : c.days.length === 5 && c.days.every((d) => WEEKDAYS.indexOf(d) < 5)
+              ? "Monday to Friday"
+              : c.days.map((d) => d.charAt(0).toUpperCase() + d.slice(1)).join(", ");
     return `Sent at ${c.sendTime} in each person's own time zone, ${days}. A reminder follows after ${c.reminderHours} hour${c.reminderHours === 1 ? "" : "s"}.`;
 };
 
@@ -180,6 +205,7 @@ async function buildView(
             questions: p.questions,
             answers: p.answers,
             askPm: p.askPm,
+            pmReply: p.pmReply ?? null,
             blockerCount: p.blockerIds.length,
             teammates: (teams.get(p.projectId) ?? []).filter((m) => m.userId !== checkIn.userId).map((m) => ({ userId: m.userId, name: m.name })),
             tasks: p.taskIds
@@ -232,14 +258,26 @@ export class CheckInService {
     async mine(ctx: Ctx): Promise<CheckInView | null> {
         const latest = await this.repo.latestFor(ctx.company.id, ctx.user.id);
         if (!latest || !latest.parts.length) return null;
-        return buildView(this.repo, latest.checkIn, latest.parts, { personName: nameOf(ctx.user), workspaceName: ctx.company.name, viaLink: false }, this.now());
+        return buildView(
+            this.repo,
+            latest.checkIn,
+            latest.parts,
+            { personName: nameOf(ctx.user), workspaceName: ctx.company.name, viaLink: false },
+            this.now(),
+        );
     }
 
     async byLink(token: string): Promise<CheckInView | null> {
         if (!this.system?.repo.available || !token || token.length > 100) return null;
         const found = await this.system.repo.byToken(CheckInLinks.hash(token));
         if (!found || !found.parts.length) return null;
-        return buildView(this.system.repo, found.checkIn, found.parts, { personName: found.personName, workspaceName: found.companyName, viaLink: true }, this.now());
+        return buildView(
+            this.system.repo,
+            found.checkIn,
+            found.parts,
+            { personName: found.personName, workspaceName: found.companyName, viaLink: true },
+            this.now(),
+        );
     }
 
     async submit(ctx: Ctx, checkInId: string, raw: unknown): Promise<Result<{ first: boolean }>> {
@@ -264,7 +302,14 @@ export class CheckInService {
         if (!answer.ok) return answer;
         const saved = await this.system.repo.submit(found.checkIn.id, answer.data);
         if (!saved.ok) return saved;
-        await this.afterSubmit(this.system.notifications, { id: found.checkIn.companyId, name: found.companyName }, found.personName, found.checkIn.userId, found.parts, saved.data);
+        await this.afterSubmit(
+            this.system.notifications,
+            { id: found.checkIn.companyId, name: found.companyName },
+            found.personName,
+            found.checkIn.userId,
+            found.parts,
+            saved.data,
+        );
         return ok({ first: saved.data.first });
     }
 
@@ -335,17 +380,26 @@ export class CheckInService {
                         .filter(([, v]) => v.trim())
                         .map(([k, v]) => ({ question: q.get(k) ?? "Answer", answer: v })),
                     askPm: part.askPm,
+                    pmReply: part.pmReply ?? null,
+                    projectId: part.projectId,
                     blockers: part.blockerIds.length,
                 };
             })
             .sort((a, b) => a.name.localeCompare(b.name));
         const pending = rows.filter((r) => r.status === "pending");
-        const reminded = rows.map((r) => r.lastRemindedAt).filter((x): x is string => !!x).sort();
+        const reminded = rows
+            .map((r) => r.lastRemindedAt)
+            .filter((x): x is string => !!x)
+            .sort();
         return {
             day: d,
             dayLabel: dateLabel(d),
             rows,
-            counts: { submitted: rows.filter((r) => r.status === "submitted").length, pending: pending.length, missed: rows.filter((r) => r.status === "missed").length },
+            counts: {
+                submitted: rows.filter((r) => r.status === "submitted").length,
+                pending: pending.length,
+                missed: rows.filter((r) => r.status === "missed").length,
+            },
             lastRemindedAt: reminded.at(-1) ?? null,
             canRemind: d === today && pending.some((r) => r.reminders < 2),
         };
@@ -367,7 +421,16 @@ export class CheckInService {
     }
 
     private async sendReminder(notifier: Notifier, from: NotificationSender, checkIn: CheckInRow, title: string) {
-        await notifier.notify(from, { type: "check_in_reminder", recipients: [checkIn.userId], title, body: `Your check-in for ${dayLabel(checkIn.day)} takes under 2 minutes.`, link: "/check-in", reason: "you take part in daily check-ins", inApp: true, email: false });
+        await notifier.notify(from, {
+            type: "check_in_reminder",
+            recipients: [checkIn.userId],
+            title,
+            body: `Your check-in for ${dayLabel(checkIn.day)} takes under 2 minutes.`,
+            link: "/check-in",
+            reason: "you take part in daily check-ins",
+            inApp: true,
+            email: false,
+        });
         if (this.links.available)
             await notifier.notify(from, {
                 type: "check_in_reminder",
@@ -406,25 +469,45 @@ export class CheckInService {
         if (!parsed.success) return fail("invalid", parsed.error.issues[0]?.message ?? "Check the settings and try again.");
         const saved = await this.repo.saveSettings(projectId, parsed.data);
         if (!saved.ok) return saved;
-        await this.history.recordPatch({ companyId: ctx.company.id, projectId, changedBy: ctx.user.id }, "project", projectId, { checkIns: saved.data.before }, { checkIns: parsed.data });
+        await this.history.recordPatch(
+            { companyId: ctx.company.id, projectId, changedBy: ctx.user.id },
+            "project",
+            projectId,
+            { checkIns: saved.data.before },
+            { checkIns: parsed.data },
+        );
         return ok(null);
     }
 
     /* ------------------------------ Feed and summary (M08.05) ------------------------------ */
 
-    async feed(company: CompanyRecord, projectId: string, filter: { personId?: string | null; types?: FeedType[]; from?: string | null; to?: string | null }, isPm: boolean): Promise<FeedView> {
+    async feed(
+        company: CompanyRecord,
+        projectId: string,
+        filter: { personId?: string | null; types?: FeedType[]; from?: string | null; to?: string | null },
+        isPm: boolean,
+    ): Promise<FeedView> {
         const today = todayIn(company.timezone ?? null);
         const to = filter.to && /^\d{4}-\d{2}-\d{2}$/.test(filter.to) && filter.to <= today ? filter.to : today;
         const from = filter.from && /^\d{4}-\d{2}-\d{2}$/.test(filter.from) && filter.from <= to ? filter.from : addDays(to, -6);
         const span = toDay(to) - toDay(from);
         const start = span > 92 ? addDays(to, -92) : from;
         const zone = company.timezone ?? null;
-        const raw = await this.repo.feed(projectId, new Date(zonedInstant(start, "00:00", zone)).toISOString(), new Date(zonedInstant(addDays(to, 1), "00:00", zone)).toISOString());
+        const raw = await this.repo.feed(
+            projectId,
+            new Date(zonedInstant(start, "00:00", zone)).toISOString(),
+            new Date(zonedInstant(addDays(to, 1), "00:00", zone)).toISOString(),
+        );
         const names = await this.repo.names(raw.map((e) => e.personId).filter((x): x is string => !!x));
-        const entries = arrangeFeed(raw, { personId: filter.personId, types: filter.types }).map((e) => ({ ...e, personName: e.personId ? (names.get(e.personId) ?? "A teammate") : null }));
+        const entries = arrangeFeed(raw, { personId: filter.personId, types: filter.types }).map((e) => ({
+            ...e,
+            personName: e.personId ? (names.get(e.personId) ?? "A teammate") : null,
+        }));
         const days: string[] = [];
         for (let d = to; d >= start && days.length < 14; d = addDays(d, -1)) days.push(d);
-        const summaries = isPm ? (await this.repo.daySummaries(projectId, days)).filter((s): s is DaySummaryRecord & { lines: DaySummaryLine[] } => !!s.lines?.length) : [];
+        const summaries = isPm
+            ? (await this.repo.daySummaries(projectId, days)).filter((s): s is DaySummaryRecord & { lines: DaySummaryLine[] } => !!s.lines?.length)
+            : [];
         return {
             entries,
             people: [...names].map(([userId, name]) => ({ userId, name })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -526,7 +609,16 @@ export class CheckInJobs {
                 sent++;
                 const names = plan.projects.map((p) => w.projects.find((x) => x.id === p.projectId)?.name).filter(Boolean);
                 const from = systemSender(w.company);
-                await this.notifications.notify(from, { type: "check_in", recipients: [plan.userId], title: `Your check-in for ${dayLabel(plan.day)}`, body: names.join(", "), link: "/check-in", reason: "you take part in daily check-ins", inApp: true, email: false });
+                await this.notifications.notify(from, {
+                    type: "check_in",
+                    recipients: [plan.userId],
+                    title: `Your check-in for ${dayLabel(plan.day)}`,
+                    body: names.join(", "),
+                    link: "/check-in",
+                    reason: "you take part in daily check-ins",
+                    inApp: true,
+                    email: false,
+                });
                 await this.notifications.notify(from, {
                     type: "check_in",
                     recipients: [plan.userId],
@@ -559,7 +651,15 @@ export class CheckInJobs {
             if (!noted.ok) continue;
             reminded++;
             const from = systemSender(company);
-            await this.notifications.notify(from, { type: "check_in_reminder", recipients: [c.userId], title: `Reminder: your check-in for ${dayLabel(c.day)}`, link: "/check-in", reason: "you take part in daily check-ins", inApp: true, email: false });
+            await this.notifications.notify(from, {
+                type: "check_in_reminder",
+                recipients: [c.userId],
+                title: `Reminder: your check-in for ${dayLabel(c.day)}`,
+                link: "/check-in",
+                reason: "you take part in daily check-ins",
+                inApp: true,
+                email: false,
+            });
             await this.notifications.notify(from, {
                 type: "check_in_reminder",
                 recipients: [c.userId],
@@ -592,7 +692,9 @@ export class CheckInJobs {
                 const local = localClock(now, zone);
                 if (local.minutes < end || !calendar.isWorkingDay(toDay(local.day))) continue;
                 if (await this.repo.hasSummary(p.id, local.day)) continue;
-                const entries = arrangeFeed(await this.repo.feed(p.id, new Date(zonedInstant(local.day, "00:00", zone)).toISOString(), new Date(now).toISOString())).reverse();
+                const entries = arrangeFeed(
+                    await this.repo.feed(p.id, new Date(zonedInstant(local.day, "00:00", zone)).toISOString(), new Date(now).toISOString()),
+                ).reverse();
                 if (!entries.length) {
                     // Nothing moved: nothing generated and no credit used; noted so it isn't checked again today.
                     await this.repo.saveSummary(w.company.id, { projectId: p.id, day: local.day, lines: null, byAi: false, entryCount: 0 });
@@ -603,14 +705,20 @@ export class CheckInJobs {
                     const names = await this.repo.names(entries.map((e) => e.personId).filter((x): x is string => !!x));
                     const res = await this.ai.askJSON(
                         { companyId: w.company.id, userId: null, feature: "end_of_day_summary", inputRef: `${p.id}:${local.day}` },
-                        { system: SUMMARY_SYSTEM, prompt: `Project: ${p.name}\nDay: ${dateLabel(local.day)}\nFacts:\n${summaryFacts(entries, names)}`, schema: daySummarySchema, maxTokens: 800 },
+                        {
+                            system: SUMMARY_SYSTEM,
+                            prompt: `Project: ${p.name}\nDay: ${dateLabel(local.day)}\nFacts:\n${summaryFacts(entries, names)}`,
+                            schema: daySummarySchema,
+                            maxTokens: 800,
+                        },
                     );
                     if (res.ok) {
                         lines = summaryLines(res.data, entries);
                         if (!lines.length) lines = null;
                     }
                 }
-                if (!(await this.repo.saveSummary(w.company.id, { projectId: p.id, day: local.day, lines, byAi: !!lines, entryCount: entries.length }))) continue;
+                if (!(await this.repo.saveSummary(w.company.id, { projectId: p.id, day: local.day, lines, byAi: !!lines, entryCount: entries.length })))
+                    continue;
                 written++;
                 if (lines) viaAi++;
                 const pms = (await this.repo.projectPms([p.id])).get(p.id) ?? [];
@@ -633,9 +741,12 @@ export class CheckInJobs {
 }
 
 /** For Home (M04.03): who missed twice in a row, per project. */
-export function missedTwice(recent: { userId: string; projectId: string; day: string; status: CheckInStatus }[]): { userId: string; projectId: string; lastDay: string }[] {
+export function missedTwice(
+    recent: { userId: string; projectId: string; day: string; status: CheckInStatus }[],
+): { userId: string; projectId: string; lastDay: string }[] {
     const groups = new Map<string, { userId: string; projectId: string; day: string; status: CheckInStatus }[]>();
-    for (const r of recent) (groups.get(`${r.projectId}:${r.userId}`) ?? groups.set(`${r.projectId}:${r.userId}`, []).get(`${r.projectId}:${r.userId}`)!).push(r);
+    for (const r of recent)
+        (groups.get(`${r.projectId}:${r.userId}`) ?? groups.set(`${r.projectId}:${r.userId}`, []).get(`${r.projectId}:${r.userId}`)!).push(r);
     const out: { userId: string; projectId: string; lastDay: string }[] = [];
     for (const list of groups.values())
         if (missedTwiceInARow(list)) {

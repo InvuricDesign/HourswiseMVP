@@ -5,15 +5,15 @@ import { readHealthSettings } from "@/server/domain/health";
 import { PlanGraph, inPlan } from "@/server/domain/plan";
 import {
     type DelayView,
+    NEEDS_OUTCOME,
+    PM_ONLY_STATUSES,
+    RATING_ORDER,
     type Rating,
     type RiskItem,
     type RiskStatus,
     type RiskType,
     type Severity,
     type WaitingOn,
-    NEEDS_OUTCOME,
-    PM_ONLY_STATUSES,
-    RATING_ORDER,
     blockerDelay,
     checkRisk,
     isOpenStatus,
@@ -29,7 +29,22 @@ import type { NotificationSender } from "@/server/services/notification-service"
 import { PlanService } from "@/server/services/plan-service";
 
 type Ctx = { user: AuthUser; company: CompanyRecord };
-type Notifier = { notify(from: NotificationSender, event: { type: string; recipients: string[]; projectId?: string | null; title: string; body?: string | null; link: string; reason: string; inApp?: boolean; email?: boolean }): Promise<unknown> };
+type Notifier = {
+    notify(
+        from: NotificationSender,
+        event: {
+            type: string;
+            recipients: string[];
+            projectId?: string | null;
+            title: string;
+            body?: string | null;
+            link: string;
+            reason: string;
+            inApp?: boolean;
+            email?: boolean;
+        },
+    ): Promise<unknown>;
+};
 type History = Pick<ChangeHistoryService, "recordPatch" | "recordEvent">;
 
 const sender = ({ user, company }: Ctx): NotificationSender => ({ companyId: company.id, workspaceName: company.name, replyTo: user.email, actorId: user.id });
@@ -38,7 +53,14 @@ const nameOf = (u: AuthUser) => u.fullName ?? u.email;
 /* =============================== Register (M10) =============================== */
 
 export type RiskView = RiskItem & { rating: Rating; red: boolean; daysOpen: number; delay: DelayView | null; linked: { id: string; title: string }[] };
-export type RegisterView = { items: RiskView[]; canManage: boolean; canWork: boolean; members: { userId: string; name: string }[]; tasks: { id: string; title: string; type: string }[]; redAfterDays: number };
+export type RegisterView = {
+    items: RiskView[];
+    canManage: boolean;
+    canWork: boolean;
+    members: { userId: string; name: string }[];
+    tasks: { id: string; title: string; type: string }[];
+    redAfterDays: number;
+};
 
 export type RiskInput = {
     type: RiskType;
@@ -66,11 +88,19 @@ export class RiskService {
         private readonly plans: Pick<PlanRepository, "load" | "ownerChoices" | "canApprove">,
         private readonly notifications: Notifier,
         private readonly history: History,
-        private readonly projects: { findById(id: string): Promise<{ id: string; name: string; companyId: string; healthSettings: unknown; archivedAt: string | null } | null> },
+        private readonly projects: {
+            findById(id: string): Promise<{ id: string; name: string; companyId: string; healthSettings: unknown; archivedAt: string | null } | null>;
+        },
     ) {}
 
     /** Rates and measures items against the current plan. */
-    static assess(items: RiskItem[], plan: { items: import("@/server/domain/plan").PlanItem[]; dependencies: import("@/server/domain/plan").PlanDependency[] }, settings: unknown, today: string, redAfterDays: number): RiskView[] {
+    static assess(
+        items: RiskItem[],
+        plan: { items: import("@/server/domain/plan").PlanItem[]; dependencies: import("@/server/domain/plan").PlanDependency[] },
+        settings: unknown,
+        today: string,
+        redAfterDays: number,
+    ): RiskView[] {
         const { calendar } = PlanService.calendarFor(settings);
         const work = inPlan(plan);
         const graph = new PlanGraph(work.items, work.dependencies, calendar);
@@ -85,20 +115,33 @@ export class RiskService {
                 delay: r.type === "blocker" ? blockerDelay(r, graph, critical, calendar, today) : null,
                 linked: r.linkedItemIds.map((id) => ({ id, title: titles.get(id) ?? "A removed task" })),
             }))
-            .sort((a, b) => Number(isOpenStatus(b.status)) - Number(isOpenStatus(a.status)) || Number(b.red) - Number(a.red) || RATING_ORDER[a.rating] - RATING_ORDER[b.rating] || a.openedAt.localeCompare(b.openedAt));
+            .sort(
+                (a, b) =>
+                    Number(isOpenStatus(b.status)) - Number(isOpenStatus(a.status)) ||
+                    Number(b.red) - Number(a.red) ||
+                    RATING_ORDER[a.rating] - RATING_ORDER[b.rating] ||
+                    a.openedAt.localeCompare(b.openedAt),
+            );
     }
 
     async register(company: CompanyRecord, projectId: string): Promise<RegisterView | null> {
         const project = await this.projects.findById(projectId);
         if (!project) return null;
-        const [items, plan, owners, canManage] = await Promise.all([this.risks.list(projectId), this.plans.load(projectId), this.plans.ownerChoices(projectId), this.plans.canApprove(projectId)]);
+        const [items, plan, owners, canManage] = await Promise.all([
+            this.risks.list(projectId),
+            this.plans.load(projectId),
+            this.plans.ownerChoices(projectId),
+            this.plans.canApprove(projectId),
+        ]);
         const redAfterDays = redDays(project.healthSettings);
         return {
             items: RiskService.assess(items, plan, company.settings, todayIn(company.timezone ?? null), redAfterDays),
             canManage: canManage && !project.archivedAt,
             canWork: !project.archivedAt && company.role !== "leadership",
             members: owners.map((o) => ({ userId: o.userId, name: o.name })),
-            tasks: inPlan(plan).items.filter((i) => i.type !== "phase").map((i) => ({ id: i.id, title: i.title, type: i.type })),
+            tasks: inPlan(plan)
+                .items.filter((i) => i.type !== "phase")
+                .map((i) => ({ id: i.id, title: i.title, type: i.type })),
             redAfterDays,
         };
     }
@@ -151,11 +194,18 @@ export class RiskService {
         const next = { ...before, ...patch } as RiskItem;
         const problem = checkRisk(next);
         if (problem) return fail("invalid", problem);
-        if (patch.status && PM_ONLY_STATUSES.has(patch.status) && !(await this.plans.canApprove(before.projectId))) return fail("pm_only", "Only the project's PM or an Admin can accept or close an item.");
+        if (patch.status && PM_ONLY_STATUSES.has(patch.status) && !(await this.plans.canApprove(before.projectId)))
+            return fail("pm_only", "Only the project's PM or an Admin can accept or close an item.");
         const saved = await this.risks.update(riskId, patch);
         if (!saved.ok) return saved;
         const { linkedItemIds: _l, ...rest } = patch;
-        await this.history.recordPatch({ companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id }, "risk", riskId, before as unknown as Record<string, unknown>, rest);
+        await this.history.recordPatch(
+            { companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id },
+            "risk",
+            riskId,
+            before as unknown as Record<string, unknown>,
+            rest,
+        );
         if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id)
             await this.notifications.notify(sender(ctx), {
                 type: "risk_assigned",
@@ -171,7 +221,8 @@ export class RiskService {
 
     /** Resolve, accept, close, reopen. Resolve and accept need an outcome (M10.03). */
     setStatus(ctx: Ctx, riskId: string, status: RiskStatus, outcome?: string | null) {
-        if (NEEDS_OUTCOME.has(status) && !outcome?.trim()) return Promise.resolve(fail("invalid", status === "resolved" ? "Say how it was resolved." : "Say why it is accepted."));
+        if (NEEDS_OUTCOME.has(status) && !outcome?.trim())
+            return Promise.resolve(fail("invalid", status === "resolved" ? "Say how it was resolved." : "Say why it is accepted."));
         return this.update(ctx, riskId, { status, outcome: NEEDS_OUTCOME.has(status) ? outcome!.trim() : status === "open" ? null : undefined });
     }
 
@@ -179,7 +230,14 @@ export class RiskService {
         const before = await this.risks.find(riskId);
         if (!before) return fail("not_found", "We couldn't find that item.");
         const r = await this.risks.remove(riskId);
-        if (r.ok) await this.history.recordEvent({ companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id }, "risk", riskId, "deleted", before.title);
+        if (r.ok)
+            await this.history.recordEvent(
+                { companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id },
+                "risk",
+                riskId,
+                "deleted",
+                before.title,
+            );
         return r;
     }
 
@@ -187,10 +245,24 @@ export class RiskService {
     async convertToIssue(ctx: Ctx, riskId: string, severity: Severity): Promise<Result<{ id: string }>> {
         const r = await this.risks.find(riskId);
         if (!r || r.type !== "risk") return fail("invalid", "Only a risk can become an issue.");
-        const created = await this.risks.create(ctx.company.id, ctx.user.id, { ...r, type: "issue", severity, likelihood: null, impact: null, convertedFrom: r.id, origin: r.origin });
+        const created = await this.risks.create(ctx.company.id, ctx.user.id, {
+            ...r,
+            type: "issue",
+            severity,
+            likelihood: null,
+            impact: null,
+            convertedFrom: r.id,
+            origin: r.origin,
+        });
         if (!created.ok) return created;
         await this.risks.update(riskId, { status: "closed", outcome: "It happened: now tracked as an issue." });
-        await this.history.recordEvent({ companyId: ctx.company.id, projectId: r.projectId, changedBy: ctx.user.id }, "risk", riskId, "became_issue", created.data.id);
+        await this.history.recordEvent(
+            { companyId: ctx.company.id, projectId: r.projectId, changedBy: ctx.user.id },
+            "risk",
+            riskId,
+            "became_issue",
+            created.data.id,
+        );
         return created;
     }
 
@@ -198,11 +270,17 @@ export class RiskService {
         const view = await this.register(company, projectId);
         if (!view) return null;
         const names = new Map(view.members.map((m) => [m.userId, m.name]));
-        return registerCsv(view.items.map((i) => ({ ...i, ownerName: i.ownerId ? (names.get(i.ownerId) ?? null) : null, linkedTitles: i.linked.map((l) => l.title) })));
+        return registerCsv(
+            view.items.map((i) => ({ ...i, ownerName: i.ownerId ? (names.get(i.ownerId) ?? null) : null, linkedTitles: i.linked.map((l) => l.title) })),
+        );
     }
 
     /** Red blockers per project for health and Home (M10.02). */
-    async redBlockers(projects: { id: string; healthSettings?: unknown }[], plans: Map<string, { items: import("@/server/domain/plan").PlanItem[]; dependencies: import("@/server/domain/plan").PlanDependency[] }>, company: CompanyRecord): Promise<Map<string, RiskView[]>> {
+    async redBlockers(
+        projects: { id: string; healthSettings?: unknown }[],
+        plans: Map<string, { items: import("@/server/domain/plan").PlanItem[]; dependencies: import("@/server/domain/plan").PlanDependency[] }>,
+        company: CompanyRecord,
+    ): Promise<Map<string, RiskView[]>> {
         const open = await this.risks.openBlockers(projects.map((p) => p.id));
         const today = todayIn(company.timezone ?? null);
         const out = new Map<string, RiskView[]>();
@@ -242,7 +320,11 @@ export class ProgressService {
         private readonly notifications: Notifier,
     ) {}
 
-    async update(ctx: Ctx, itemId: string, input: { status: string; percent?: number | null; source: "task" | "my_work" | "check_in" | "pm"; note?: string | null; blocked?: BlockedInput }): Promise<Result<{ blockerId: string | null }>> {
+    async update(
+        ctx: Ctx,
+        itemId: string,
+        input: { status: string; percent?: number | null; source: "task" | "my_work" | "check_in" | "pm"; note?: string | null; blocked?: BlockedInput },
+    ): Promise<Result<{ blockerId: string | null }>> {
         if (input.status === "blocked" && !input.blocked?.reason.trim()) return fail("invalid", "Say what is blocking it.");
         const percent = input.percent === undefined || input.percent === null ? null : Math.round(Math.min(100, Math.max(0, input.percent)) / 10) * 10;
         const r = await this.progress.update(itemId, input.status, percent, input.source, input.note?.trim() || null);
@@ -283,7 +365,13 @@ export class ProgressService {
     }
 }
 
-const STATUS_WORDS: Record<string, string> = { not_started: "Not started", in_progress: "In progress", done: "Done", blocked: "Blocked", cancelled: "Cancelled" };
+const STATUS_WORDS: Record<string, string> = {
+    not_started: "Not started",
+    in_progress: "In progress",
+    done: "Done",
+    blocked: "Blocked",
+    cancelled: "Cancelled",
+};
 
 /* =============================== Availability and leave (M12.01) =============================== */
 

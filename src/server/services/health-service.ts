@@ -1,11 +1,11 @@
+import { todayIn } from "@/lib/time-zones";
+import { readStaleSettings, staleFlags } from "@/server/domain/check-in";
 import { WorkspaceConfig } from "@/server/domain/company";
 import { type HealthView, projectHealth, readHealthSettings } from "@/server/domain/health";
 import { PlanGraph } from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
-import { todayIn } from "@/lib/time-zones";
 import { isRed } from "@/server/domain/risk";
 import type { CheckInRepository, PlanRepository, RiskRepository } from "@/server/ports";
-import { readStaleSettings, staleFlags } from "@/server/domain/check-in";
 import { PlanService } from "@/server/services/plan-service";
 
 type HealthProject = Pick<ProjectRecord, "id" | "startDate" | "endDate"> & { healthSettings?: unknown };
@@ -26,7 +26,11 @@ export class HealthService {
 
     async forProjects(projects: HealthProject[], company: { settings: unknown; timezone?: string | null }): Promise<Map<string, HealthView>> {
         const ids = projects.map((p) => p.id);
-        const [plans, baselines, open] = await Promise.all([this.plans.loadMany(ids), this.plans.latestBaselines(ids), this.risks ? this.risks.openBlockers(ids) : Promise.resolve(new Map())]);
+        const [plans, baselines, open] = await Promise.all([
+            this.plans.loadMany(ids),
+            this.plans.latestBaselines(ids),
+            this.risks ? this.risks.openBlockers(ids) : Promise.resolve(new Map()),
+        ]);
         const activity = this.activity ? await this.activity.activity(ids).catch(() => new Map()) : new Map();
         const { calendar } = PlanService.calendarFor(company.settings);
         const today = todayIn(company.timezone ?? null);
@@ -41,8 +45,26 @@ export class HealthService {
                 title: b.title,
                 red: isRed(b, { critical, cal: calendar, today, redAfterDays: settings.redBlockerDays }),
             }));
-            const staleTaskIds = activity.size ? staleFlags(plan.items, activity, readStaleSettings(p.healthSettings), calendar, today).filter((f) => f.kind === "stale").map((f) => f.itemId) : [];
-            out.set(p.id, projectHealth({ project: p, plan, baseline: baselines.get(p.id) ?? null, today, calendar, settings, critical, escalationDays, blockers, staleTaskIds }));
+            const staleTaskIds = activity.size
+                ? staleFlags(plan.items, activity, readStaleSettings(p.healthSettings), calendar, today)
+                      .filter((f) => f.kind === "stale")
+                      .map((f) => f.itemId)
+                : [];
+            out.set(
+                p.id,
+                projectHealth({
+                    project: p,
+                    plan,
+                    baseline: baselines.get(p.id) ?? null,
+                    today,
+                    calendar,
+                    settings,
+                    critical,
+                    escalationDays,
+                    blockers,
+                    staleTaskIds,
+                }),
+            );
         }
         return out;
     }

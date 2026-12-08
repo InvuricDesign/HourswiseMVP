@@ -26,7 +26,14 @@ export type HealthSettings = {
     /** A task still Not started this many working days after its start is flagged (Spec C M08.06). */
     notStartedDays: number;
 };
-export const DEFAULT_HEALTH_SETTINGS: HealthSettings = { endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2, staleDays: 3, notStartedDays: 1 };
+export const DEFAULT_HEALTH_SETTINGS: HealthSettings = {
+    endSlipDays: 10,
+    progressGapPoints: 10,
+    stalePercent: 25,
+    redBlockerDays: 2,
+    staleDays: 3,
+    notStartedDays: 1,
+};
 
 export function readHealthSettings(raw: unknown): HealthSettings {
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -129,7 +136,15 @@ export function projectHealth(input: HealthInput): HealthView {
     };
 
     if (!input.baseline) {
-        return { level: "no_data", reasons: [], basedOnOutdated: false, startsIn, progress: { planned: null, actual: null, forecastEnd, baselineEnd: null, daysAhead: null }, nextMilestones: nextMilestones(null), computedAt: now };
+        return {
+            level: "no_data",
+            reasons: [],
+            basedOnOutdated: false,
+            startsIn,
+            progress: { planned: null, actual: null, forecastEnd, baselineEnd: null, daysAhead: null },
+            nextMilestones: nextMilestones(null),
+            computedAt: now,
+        };
     }
 
     // Progress against the baseline (Spec C M08.01): each item weighted by its effort, or 4 hours per working day without
@@ -163,20 +178,29 @@ export function projectHealth(input: HealthInput): HealthView {
         const late = workingDaysMoved(cal, b.startDate, today);
         reasons.push({ text: `${b.title} milestone is ${plural(Math.max(1, late), "working day")} late`, itemId: now_ ? b.id : null, level: "off_track" });
     }
-    if (slip !== null && slip > settings.endSlipDays) reasons.push({ text: `The forecast end is ${plural(slip, "working day")} past the baseline end`, itemId: null, level: "off_track" });
+    if (slip !== null && slip > settings.endSlipDays)
+        reasons.push({ text: `The forecast end is ${plural(slip, "working day")} past the baseline end`, itemId: null, level: "off_track" });
     for (const b of input.blockers ?? [])
-        if (b.red && b.itemId && input.critical?.has(b.itemId)) reasons.push({ text: `A red blocker on the critical path: ${b.title}`, itemId: b.itemId, level: "off_track" });
+        if (b.red && b.itemId && input.critical?.has(b.itemId))
+            reasons.push({ text: `A red blocker on the critical path: ${b.title}`, itemId: b.itemId, level: "off_track" });
 
     // At risk.
     if (plannedPct !== null && actualPct !== null && plannedPct - actualPct > settings.progressGapPoints)
-        reasons.push({ text: `Planned complete is ${plannedPct - actualPct} points ahead of actual (${plannedPct}% planned, ${actualPct}% done)`, itemId: null, level: "at_risk" });
-    for (const b of input.blockers ?? []) if (b.red && !(b.itemId && input.critical?.has(b.itemId))) reasons.push({ text: `A red blocker: ${b.title}`, itemId: b.itemId, level: "at_risk" });
+        reasons.push({
+            text: `Planned complete is ${plannedPct - actualPct} points ahead of actual (${plannedPct}% planned, ${actualPct}% done)`,
+            itemId: null,
+            level: "at_risk",
+        });
+    for (const b of input.blockers ?? [])
+        if (b.red && !(b.itemId && input.critical?.has(b.itemId))) reasons.push({ text: `A red blocker: ${b.title}`, itemId: b.itemId, level: "at_risk" });
     for (const a of input.overdueClientActions ?? [])
-        if (a.workingDaysOverdue > (input.escalationDays ?? 3)) reasons.push({ text: `A client action is ${plural(a.workingDaysOverdue, "working day")} overdue: ${a.title}`, itemId: null, level: "at_risk" });
+        if (a.workingDaysOverdue > (input.escalationDays ?? 3))
+            reasons.push({ text: `A client action is ${plural(a.workingDaysOverdue, "working day")} overdue: ${a.title}`, itemId: null, level: "at_risk" });
     const inProgress = input.plan.items.filter((i) => i.type === "task" && i.status === "in_progress");
     const stale = new Set(input.staleTaskIds ?? []);
     const staleShare = inProgress.length ? (inProgress.filter((i) => stale.has(i.id)).length / inProgress.length) * 100 : 0;
-    if (staleShare > settings.stalePercent) reasons.push({ text: `${Math.round(staleShare)}% of in progress tasks have no recent update`, itemId: null, level: "at_risk" });
+    if (staleShare > settings.stalePercent)
+        reasons.push({ text: `${Math.round(staleShare)}% of in progress tasks have no recent update`, itemId: null, level: "at_risk" });
 
     const level: HealthLevel = reasons.some((r) => r.level === "off_track") ? "off_track" : reasons.length ? "at_risk" : "on_track";
     return {

@@ -10,12 +10,41 @@ import { GENERIC_ERROR, type Result, fail, ok } from "@/server/result";
 export class SupabaseProgressRepository implements ProgressRepository {
     constructor(private readonly db: SupabaseClient) {}
 
-    async update(itemId: string, status: string, percent: number | null, source: "task" | "my_work" | "check_in" | "pm", note: string | null): Promise<ProgressAnswer> {
-        const { data, error } = await this.db.rpc("update_task_progress", { p_item: itemId, p_status: status, p_percent: percent, p_source: source, p_note: note });
-        const r = data as { ok: boolean; reason?: string; project_id?: string; company_id?: string; owner_id?: string | null; previous_status?: string; previous_by?: string | null; title?: string } | null;
+    async update(
+        itemId: string,
+        status: string,
+        percent: number | null,
+        source: "task" | "my_work" | "check_in" | "pm",
+        note: string | null,
+    ): Promise<ProgressAnswer> {
+        const { data, error } = await this.db.rpc("update_task_progress", {
+            p_item: itemId,
+            p_status: status,
+            p_percent: percent,
+            p_source: source,
+            p_note: note,
+        });
+        const r = data as {
+            ok: boolean;
+            reason?: string;
+            project_id?: string;
+            company_id?: string;
+            owner_id?: string | null;
+            previous_status?: string;
+            previous_by?: string | null;
+            title?: string;
+        } | null;
         if (error || !r) return { ok: false, reason: "failed" };
         if (!r.ok) return { ok: false, reason: r.reason ?? "failed" };
-        return { ok: true, projectId: r.project_id!, companyId: r.company_id!, ownerId: r.owner_id ?? null, previousStatus: r.previous_status ?? "not_started", previousBy: r.previous_by ?? null, title: r.title ?? "" };
+        return {
+            ok: true,
+            projectId: r.project_id!,
+            companyId: r.company_id!,
+            ownerId: r.owner_id ?? null,
+            previousStatus: r.previous_status ?? "not_started",
+            previousBy: r.previous_by ?? null,
+            title: r.title ?? "",
+        };
     }
 
     async updates(projectId: string, opts: { since?: string; itemId?: string; limit?: number } = {}): Promise<TaskUpdate[]> {
@@ -28,8 +57,23 @@ export class SupabaseProgressRepository implements ProgressRepository {
         if (opts.since) q = q.gte("created_at", opts.since);
         if (opts.itemId) q = q.eq("plan_item_id", opts.itemId);
         const { data } = await q;
-        const rows = (data ?? []) as unknown as { id: string; project_id: string; plan_item_id: string; updated_by: string | null; source: string; status: string; percent_complete: number | null; previous_status: string | null; note: string | null; created_at: string; plan_items: { title: string } | null }[];
-        const names = await namesOf(this.db, rows.map((r) => r.updated_by));
+        const rows = (data ?? []) as unknown as {
+            id: string;
+            project_id: string;
+            plan_item_id: string;
+            updated_by: string | null;
+            source: string;
+            status: string;
+            percent_complete: number | null;
+            previous_status: string | null;
+            note: string | null;
+            created_at: string;
+            plan_items: { title: string } | null;
+        }[];
+        const names = await namesOf(
+            this.db,
+            rows.map((r) => r.updated_by),
+        );
         return rows.map((r) => ({
             id: r.id,
             projectId: r.project_id,
@@ -134,7 +178,12 @@ export class SupabaseRiskRepository implements RiskRepository {
     async openBlockers(projectIds: string[]) {
         const out = new Map<string, RiskItem[]>();
         if (!projectIds.length) return out;
-        const { data } = await this.db.from("project_risks").select(RISK_COLUMNS).in("project_id", projectIds).eq("type", "blocker").in("status", ["open", "mitigating"]);
+        const { data } = await this.db
+            .from("project_risks")
+            .select(RISK_COLUMNS)
+            .in("project_id", projectIds)
+            .eq("type", "blocker")
+            .in("status", ["open", "mitigating"]);
         for (const r of ((data ?? []) as unknown as RiskRow[]).map(toRisk)) (out.get(r.projectId) ?? out.set(r.projectId, []).get(r.projectId)!).push(r);
         return out;
     }
@@ -250,11 +299,20 @@ export class SupabaseAvailabilityRepository implements AvailabilityRepository {
             role_title: a.roleTitle?.trim() || null,
             updated_at: new Date().toISOString(),
         });
-        return error ? fail(error.code === "42501" ? "not_allowed" : "save_failed", error.code === "42501" ? "You can change only your own working pattern." : GENERIC_ERROR) : ok(null);
+        return error
+            ? fail(
+                  error.code === "42501" ? "not_allowed" : "save_failed",
+                  error.code === "42501" ? "You can change only your own working pattern." : GENERIC_ERROR,
+              )
+            : ok(null);
     }
 
     async leave(companyId: string, opts: { userIds?: string[]; from?: string; to?: string } = {}): Promise<LeaveEntry[]> {
-        let q = this.db.from("leave_entries").select("id, user_id, from_date, to_date, half_day, kind, note, created_by").eq("company_id", companyId).order("from_date");
+        let q = this.db
+            .from("leave_entries")
+            .select("id, user_id, from_date, to_date, half_day, kind, note, created_by")
+            .eq("company_id", companyId)
+            .order("from_date");
         if (opts.userIds) q = q.in("user_id", opts.userIds);
         if (opts.from) q = q.gte("to_date", opts.from);
         if (opts.to) q = q.lte("from_date", opts.to);
@@ -274,7 +332,16 @@ export class SupabaseAvailabilityRepository implements AvailabilityRepository {
     async addLeave(companyId: string, createdBy: string, e: Omit<LeaveEntry, "id" | "createdBy">): Promise<Result<{ id: string }>> {
         const { data, error } = await this.db
             .from("leave_entries")
-            .insert({ company_id: companyId, user_id: e.userId, from_date: e.fromDate, to_date: e.toDate, half_day: e.halfDay, kind: e.kind, note: e.note, created_by: createdBy })
+            .insert({
+                company_id: companyId,
+                user_id: e.userId,
+                from_date: e.fromDate,
+                to_date: e.toDate,
+                half_day: e.halfDay,
+                kind: e.kind,
+                note: e.note,
+                created_by: createdBy,
+            })
             .select("id")
             .single();
         if (error?.code === "42501") return fail("not_allowed", "You can add leave for yourself, or for people on projects you lead.");
@@ -289,7 +356,11 @@ export class SupabaseAvailabilityRepository implements AvailabilityRepository {
 
     async projectsOf(companyId: string, userId: string) {
         const { data } = await this.db.rpc("person_projects", { p_company: companyId, p_user: userId });
-        return ((data ?? []) as { project_id: string; name: string; pm_ids: string[] | null }[]).map((r) => ({ id: r.project_id, name: r.name, pmIds: r.pm_ids ?? [] }));
+        return ((data ?? []) as { project_id: string; name: string; pm_ids: string[] | null }[]).map((r) => ({
+            id: r.project_id,
+            name: r.name,
+            pmIds: r.pm_ids ?? [],
+        }));
     }
 
     async canManagePerson(companyId: string, userId: string) {

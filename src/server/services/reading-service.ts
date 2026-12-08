@@ -28,14 +28,29 @@ export class ReadingService {
         if (previous && previous.outcome !== "unreadable") {
             const sameHome = previous.documentId === ref.documentId && (ref.documentId !== null || ref.draftId !== null);
             if (!sameHome) {
-                await this.readings.saveReading({ companyId, ...ref, storagePath: file.path, fileName: file.fileName, outcome: previous.outcome, reading: previous.reading });
+                await this.readings.saveReading({
+                    companyId,
+                    ...ref,
+                    storagePath: file.path,
+                    fileName: file.fileName,
+                    outcome: previous.outcome,
+                    reading: previous.reading,
+                });
             }
             return ok({ id: previous.id, fileName: file.fileName, outcome: previous.outcome, reading: previous.reading, reused: true });
         }
 
         const loaded = await this.reader.load(file);
         if (!loaded.ok) {
-            const saved = await this.readings.saveReading({ companyId, ...ref, storagePath: file.path, fileName: file.fileName, outcome: "unreadable", reading: null, reason: loaded.reason });
+            const saved = await this.readings.saveReading({
+                companyId,
+                ...ref,
+                storagePath: file.path,
+                fileName: file.fileName,
+                outcome: "unreadable",
+                reading: null,
+                reason: loaded.reason,
+            });
             return ok({ id: saved.ok ? saved.data.id : file.path, fileName: file.fileName, outcome: "unreadable", reading: null, reused: false });
         }
         const answer = await this.ai.askJSON(

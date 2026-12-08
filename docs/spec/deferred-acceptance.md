@@ -135,7 +135,7 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M05.07: the assistant's first words within 3 seconds (streaming). Today the whole answer arrives at once, usually in 3 to 8 seconds, with a "Looking through the project" line meanwhile.
 - [ ] M05.07: opening the assistant from the Home start box ("ask about Flick..."). Today it opens from Ask on every project page.
 - [ ] M05.07, M05.06: decision log entries, client actions and the risk register as sources (Spec C and D). Today: documents with page, plan items, open gaps, setup and health.
-- [ ] M05.08: Add as action item (M09 check-ins and actions). Shown disabled with "soon". Do it opens the right screen but doesn't prefill it yet.
+- [x] M05.08: Add as action item (8 Dec 2026: opens the Actions tab with the step filled in).
 
 ## Waiting on Spec C
 
@@ -187,3 +187,5 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M03.03: a client's holidays are skipped when counting due dates and overdue days for client actions and approvals, and shown on the project timeline (the holidays are stored and edited today).
 - [ ] M04.03.S1: approval rejected or request expired (type 3) and client action overdue below threshold (type 4) appear.
 - [ ] M04.04.S1: PM's "Requests I'm chasing" group lists client actions and approvals they sent.
+- [ ] M09.02: Given an action owned by Charito (client), when kept, then it appears in her portal as a client action, with reminders and escalation. The action is stored and readable by her today; the portal shows it with M14.
+- [ ] M09.01: a client visible log entry shows in the portal (the PM can mark it today).

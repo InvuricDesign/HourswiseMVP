@@ -1,7 +1,9 @@
-import type { HealthService } from "@/server/services/health-service";
 import { createHash } from "node:crypto";
 import { currentZoneName } from "@/lib/time-zones";
+import { todayIn } from "@/lib/time-zones";
+import { dueDuringLeave, leaveLabel } from "@/server/domain/availability";
 import type { CompanyRecord } from "@/server/domain/company";
+import { readHealthSettings } from "@/server/domain/health";
 import {
     ATTENTION_SHOWN,
     type AttentionItem,
@@ -24,16 +26,22 @@ import {
     understandStart,
 } from "@/server/domain/home";
 import { LIMIT_LABELS, type LimitKey } from "@/server/domain/limits";
-import { pendingSetup, setupItems } from "@/server/domain/project";
-import type { AvailabilityRepository, CheckInRepository, ClientRepository, HomeRepository, PeopleRepository, PlanRepository, RiskRepository } from "@/server/ports";
-import { missedTwice, staleFor } from "@/server/services/check-in-service";
 import { addDays } from "@/server/domain/plan";
-import { todayIn } from "@/lib/time-zones";
-import { dueDuringLeave, leaveLabel } from "@/server/domain/availability";
-import { readHealthSettings } from "@/server/domain/health";
-import { RiskService } from "@/server/services/execution-services";
 import type { PlanSnapshot } from "@/server/domain/plan";
+import { pendingSetup, setupItems } from "@/server/domain/project";
+import type {
+    AvailabilityRepository,
+    CheckInRepository,
+    ClientRepository,
+    HomeRepository,
+    PeopleRepository,
+    PlanRepository,
+    RiskRepository,
+} from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
+import { missedTwice, staleFor } from "@/server/services/check-in-service";
+import { RiskService } from "@/server/services/execution-services";
+import type { HealthService } from "@/server/services/health-service";
 import type { AIService } from "./ai-service";
 import type { LimitsService } from "./limits-service";
 
@@ -113,6 +121,8 @@ export class HomeService {
             checkIns?: Pick<CheckInRepository, "recent" | "questions" | "activity" | "names">;
             /** Spec C Part 3: overloads and unowned work in the next 4 weeks. */
             capacity?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
+            /** Spec C Part 4: overdue action items and coordination gaps. */
+            coordination?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
         } | null = null,
     ) {}
 
@@ -129,12 +139,20 @@ export class HomeService {
         ]);
         const relevant = open.filter((r) => byId.has(r.projectId) && (r.ownerId === userId || byId.get(r.projectId)!.myRole === "pm"));
         const ci = this.execution.checkIns;
-        const planIds = [...new Set([...relevant.filter((r) => r.type === "blocker").map((r) => r.projectId), ...(leave.length || ci ? led.map((p) => p.id) : [])])];
+        const planIds = [
+            ...new Set([...relevant.filter((r) => r.type === "blocker").map((r) => r.projectId), ...(leave.length || ci ? led.map((p) => p.id) : [])]),
+        ];
         const plans: Map<string, PlanSnapshot> = planIds.length ? await this.execution.plans.loadMany(planIds) : new Map();
         // Type 2: red blockers on my projects, or that I own.
         for (const projectId of new Set(relevant.filter((r) => r.type === "blocker").map((r) => r.projectId))) {
             const p = byId.get(projectId)!;
-            const assessed = RiskService.assess(relevant.filter((r) => r.projectId === projectId && r.type === "blocker"), plans.get(projectId) ?? { items: [], dependencies: [] }, company.settings, today, readHealthSettings(p.healthSettings).redBlockerDays);
+            const assessed = RiskService.assess(
+                relevant.filter((r) => r.projectId === projectId && r.type === "blocker"),
+                plans.get(projectId) ?? { items: [], dependencies: [] },
+                company.settings,
+                today,
+                readHealthSettings(p.healthSettings).redBlockerDays,
+            );
             for (const b of assessed.filter((x) => x.red))
                 out.push({
                     key: `red_blocker:${b.id}`,
@@ -154,7 +172,9 @@ export class HomeService {
                         key: `blocker_new:${b.id}`,
                         type: "blocker_new",
                         title: `New blocker: ${b.title}`,
-                        detail: `${b.linked[0] ? `On ${b.linked[0].title}. ` : ""}${b.waitingOn === "client" ? "Waiting on the client." : b.waitingOn === "teammate" ? "Waiting on a teammate." : ""}`.trim() || null,
+                        detail:
+                            `${b.linked[0] ? `On ${b.linked[0].title}. ` : ""}${b.waitingOn === "client" ? "Waiting on the client." : b.waitingOn === "teammate" ? "Waiting on a teammate." : ""}`.trim() ||
+                            null,
                         projectId,
                         projectName: p.name,
                         since: b.openedAt,
@@ -194,16 +214,43 @@ export class HomeService {
             }
         }
         if (ci && led.length) out.push(...(await this.checkInItems(ci, company, led, plans, today).catch(() => [])));
-        if (this.execution.capacity && led.length) out.push(...(await this.execution.capacity.attentionFor(company, led.map((p) => ({ id: p.id, name: p.name }))).catch(() => [])));
+        if (this.execution.coordination && led.length)
+            out.push(
+                ...(await this.execution.coordination
+                    .attentionFor(
+                        company,
+                        led.map((p) => ({ id: p.id, name: p.name })),
+                    )
+                    .catch(() => [])),
+            );
+        if (this.execution.capacity && led.length)
+            out.push(
+                ...(await this.execution.capacity
+                    .attentionFor(
+                        company,
+                        led.map((p) => ({ id: p.id, name: p.name })),
+                    )
+                    .catch(() => [])),
+            );
         return out;
     }
 
     /** Missed check-ins two days running, questions in check-ins, and stale tasks, on projects I lead (M08.04, M08.06). */
-    private async checkInItems(ci: NonNullable<NonNullable<HomeService["execution"]>["checkIns"]>, company: CompanyRecord, led: HomeProject[], plans: Map<string, PlanSnapshot>, today: string): Promise<AttentionItem[]> {
+    private async checkInItems(
+        ci: NonNullable<NonNullable<HomeService["execution"]>["checkIns"]>,
+        company: CompanyRecord,
+        led: HomeProject[],
+        plans: Map<string, PlanSnapshot>,
+        today: string,
+    ): Promise<AttentionItem[]> {
         const out: AttentionItem[] = [];
         const ids = led.map((p) => p.id);
         const byId = new Map(led.map((p) => [p.id, p]));
-        const [recent, questions, activity] = await Promise.all([ci.recent(ids, addDays(today, -10)), ci.questions(ids, new Date(Date.now() - 7 * 86_400_000).toISOString()), ci.activity(ids)]);
+        const [recent, questions, activity] = await Promise.all([
+            ci.recent(ids, addDays(today, -10)),
+            ci.questions(ids, new Date(Date.now() - 7 * 86_400_000).toISOString()),
+            ci.activity(ids),
+        ]);
         const missed = missedTwice(recent);
         const names = await ci.names([...missed.map((m) => m.userId), ...questions.map((q) => q.userId)]);
         for (const m of missed)
@@ -218,7 +265,7 @@ export class HomeService {
                 action: { label: "See check-ins", href: `/projects/${m.projectId}/progress?tab=check-ins` },
                 level: 1,
             });
-        for (const q of questions)
+        for (const q of questions.filter((x) => !x.repliedAt))
             out.push({
                 key: `checkin_question:${q.checkInId}:${q.projectId}`,
                 type: "checkin_question",
@@ -239,7 +286,11 @@ export class HomeService {
                 key: `stale_tasks:${p.id}`,
                 type: "stale_tasks",
                 title: `${flags.length} task${flags.length > 1 ? "s have" : " has"} gone quiet`,
-                detail: flags.slice(0, 3).map((f) => titles.get(f.itemId)).join(", ") + (flags.length > 3 ? ` and ${flags.length - 3} more` : ""),
+                detail:
+                    flags
+                        .slice(0, 3)
+                        .map((f) => titles.get(f.itemId))
+                        .join(", ") + (flags.length > 3 ? ` and ${flags.length - 3} more` : ""),
                 projectId: p.id,
                 projectName: p.name,
                 since: today,
@@ -389,19 +440,18 @@ export class HomeService {
         const baselined = open.filter((p) => p.hasBaseline);
         const computed = this.health && baselined.length ? await this.health.forProjects(baselined, company).catch(() => null) : null;
         const portfolio = sortWorstFirst(
-            open
-                .map((p) => ({
-                    id: p.id,
-                    name: p.name,
-                    clientName: p.clientName,
-                    health: healthOf(p, computed?.get(p.id)?.level ?? null),
-                    pmNames: p.pmNames,
-                    nextMilestone: p.nextMilestone,
-                    redItems: 0,
-                    updatedAt: p.updatedAt,
-                    mine: p.myRole === "pm" || p.myRole === "member",
-                    status: p.status,
-                })),
+            open.map((p) => ({
+                id: p.id,
+                name: p.name,
+                clientName: p.clientName,
+                health: healthOf(p, computed?.get(p.id)?.level ?? null),
+                pmNames: p.pmNames,
+                nextMilestone: p.nextMilestone,
+                redItems: 0,
+                updatedAt: p.updatedAt,
+                mine: p.myRole === "pm" || p.myRole === "member",
+                status: p.status,
+            })),
         );
 
         const summaries = Object.fromEntries(

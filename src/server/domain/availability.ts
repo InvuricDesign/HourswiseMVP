@@ -58,7 +58,15 @@ export function leaveDaysIn(entries: readonly LeaveEntry[], userId: string, from
  * Tasks owned by the person, not done or cancelled, whose end date falls inside the leave.
  */
 export function dueDuringLeave<T extends { ownerId: string | null; endDate: string | null; status: string }>(entry: LeaveEntry, items: readonly T[]): T[] {
-    return items.filter((i) => i.ownerId === entry.userId && i.endDate && i.endDate >= entry.fromDate && i.endDate <= entry.toDate && i.status !== "done" && i.status !== "cancelled");
+    return items.filter(
+        (i) =>
+            i.ownerId === entry.userId &&
+            i.endDate &&
+            i.endDate >= entry.fromDate &&
+            i.endDate <= entry.toDate &&
+            i.status !== "done" &&
+            i.status !== "cancelled",
+    );
 }
 
 export const leaveLabel = (e: Pick<LeaveEntry, "fromDate" | "toDate">) => {

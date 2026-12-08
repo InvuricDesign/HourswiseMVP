@@ -1,12 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
+import { checkFile, fileTypeOf } from "@/lib/files";
 import type { DocumentStorage, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
-import { checkFile, fileTypeOf } from "@/lib/files";
 
 const BUCKET = "project-documents";
 const mimeOf = (name: string) => fileTypeOf(name)?.mime ?? null;
-
 
 /** Keeps a readable name but strips anything that could break a storage path. */
 const safeFileName = (name: string) =>

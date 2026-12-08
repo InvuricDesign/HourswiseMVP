@@ -1,6 +1,7 @@
 import { todayIn } from "@/lib/time-zones";
 import type { CompanyRecord } from "@/server/domain/company";
 import { WorkspaceConfig } from "@/server/domain/company";
+import type { AttentionItem } from "@/server/domain/home";
 import { PlanGraph, type PlanSnapshot, addDays, inPlan, workingDaysMoved } from "@/server/domain/plan";
 import type { AuthUser } from "@/server/domain/user";
 import {
@@ -25,7 +26,6 @@ import {
     weekStarts,
     workload,
 } from "@/server/domain/workload";
-import type { AttentionItem } from "@/server/domain/home";
 import type { AvailabilityRepository, PlanRepository, ProgressRepository, WorkloadRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
@@ -45,7 +45,14 @@ export type WorkloadView = {
     aiAvailable: boolean;
 };
 
-export type Assignee = { userId: string; name: string; roleTitle: string | null; percent: number | null; level: WorkloadRow["cells"][number]["level"]; onLeave: boolean };
+export type Assignee = {
+    userId: string;
+    name: string;
+    roleTitle: string | null;
+    percent: number | null;
+    level: WorkloadRow["cells"][number]["level"];
+    onLeave: boolean;
+};
 
 export type Suggestion = { key: string; text: string; reason: string; effect: string; kind: FixCandidate["kind"]; itemId: string };
 
@@ -82,7 +89,11 @@ export class WorkloadService {
         const ids = people.map((p) => p.userId);
         const from = weeks[0];
         const to = addDays(weeks[weeks.length - 1], 6);
-        const [avail, leave, items] = await Promise.all([this.availability.availability(company.id, ids), this.availability.leave(company.id, { userIds: ids, from, to }), this.repo.items(company.id, ids, from, to)]);
+        const [avail, leave, items] = await Promise.all([
+            this.availability.availability(company.id, ids),
+            this.availability.leave(company.id, { userIds: ids, from, to }),
+            this.repo.items(company.id, ids, from, to),
+        ]);
         const byUser = new Map(avail.map((a) => [a.userId, a]));
         const { workingDays, holidays } = PlanService.calendarFor(company.settings);
         const persons: WorkloadPerson[] = people.map((p) => ({
@@ -92,16 +103,37 @@ export class WorkloadService {
             workingDays: byUser.get(p.userId)?.workingDays ?? null,
             hoursPerDay: byUser.get(p.userId)?.hoursPerDay ?? null,
         }));
-        return workload({ people: persons, tasks: items, leave, holidays, workspaceDays: workingDays, weeks, defaultHoursPerDay: hoursPerDayOf(company.settings) }).sort((a, b) => a.person.name.localeCompare(b.person.name));
+        return workload({
+            people: persons,
+            tasks: items,
+            leave,
+            holidays,
+            workspaceDays: workingDays,
+            weeks,
+            defaultHoursPerDay: hoursPerDayOf(company.settings),
+        }).sort((a, b) => a.person.name.localeCompare(b.person.name));
     }
 
     /** A project's Team, Workload tab (M12.03), or its 8 week forecast (M12.04). */
     async forProject(company: CompanyRecord, projectId: string, members: { userId: string; name: string }[], weekCount: number): Promise<WorkloadView> {
         const today = todayIn(company.timezone ?? null);
         const weeks = weekStarts(today, weekCount);
-        const [rows, canEdit, unowned, ai] = await Promise.all([this.rows(company, members, weeks), this.plans.canEdit(projectId), this.repo.unowned(company.id, addDays(weeks[0], 28), [projectId]), this.ai.status(company.id)]);
+        const [rows, canEdit, unowned, ai] = await Promise.all([
+            this.rows(company, members, weeks),
+            this.plans.canEdit(projectId),
+            this.repo.unowned(company.id, addDays(weeks[0], 28), [projectId]),
+            this.ai.status(company.id),
+        ]);
         const roles = roleSummary(rows);
-        return { weeks, rows, roles, flags: forecastFlags(rows, roles, unowned, today), canReassign: canEdit, assignees: assigneesOf(rows), aiAvailable: ai.available };
+        return {
+            weeks,
+            rows,
+            roles,
+            flags: forecastFlags(rows, roles, unowned, today),
+            canReassign: canEdit,
+            assignees: assigneesOf(rows),
+            aiAvailable: ai.available,
+        };
     }
 
     /** People, Workload (M12.03): everyone the viewer may see, across the workspace. */
@@ -121,12 +153,23 @@ export class WorkloadService {
         if (!led.length) return [];
         const today = todayIn(company.timezone ?? null);
         const weeks = weekStarts(today, 4);
-        const [choices, unowned] = await Promise.all([Promise.all(led.map((p) => this.plans.ownerChoices(p.id))), this.repo.unowned(company.id, addDays(weeks[0], 28), led.map((p) => p.id))]);
+        const [choices, unowned] = await Promise.all([
+            Promise.all(led.map((p) => this.plans.ownerChoices(p.id))),
+            this.repo.unowned(
+                company.id,
+                addDays(weeks[0], 28),
+                led.map((p) => p.id),
+            ),
+        ]);
         const projectOf = new Map<string, { id: string; name: string }>();
         const people = new Map<string, string>();
         choices.forEach((list, n) => list.forEach((o) => (people.set(o.userId, o.name), projectOf.has(o.userId) || projectOf.set(o.userId, led[n]))));
         const out: AttentionItem[] = [];
-        const rows = await this.rows(company, [...people].map(([userId, name]) => ({ userId, name })), weeks);
+        const rows = await this.rows(
+            company,
+            [...people].map(([userId, name]) => ({ userId, name })),
+            weeks,
+        );
         for (const r of rows) {
             const c = r.cells.find((x) => x.level === "busy" && x.percent !== null);
             if (!c) continue;
@@ -150,7 +193,11 @@ export class WorkloadService {
                 key: `unassigned:${projectId}`,
                 type: "unassigned",
                 title: `${list.length} task${list.length > 1 ? "s start" : " starts"} soon with no owner`,
-                detail: list.slice(0, 3).map((t) => t.title).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : ""),
+                detail:
+                    list
+                        .slice(0, 3)
+                        .map((t) => t.title)
+                        .join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : ""),
                 projectId,
                 projectName: list[0].projectName,
                 since: list[0].startDate,
@@ -161,22 +208,50 @@ export class WorkloadService {
     }
 
     /** Rule candidates for one project's overloads, over the next 8 weeks. */
-    private async candidates(company: CompanyRecord, projectId: string, members: { userId: string; name: string }[]): Promise<{ list: FixCandidate[]; plan: PlanSnapshot }> {
+    private async candidates(
+        company: CompanyRecord,
+        projectId: string,
+        members: { userId: string; name: string }[],
+    ): Promise<{ list: FixCandidate[]; plan: PlanSnapshot }> {
         const weeks = weekStarts(todayIn(company.timezone ?? null), 8);
         const [rows, raw] = await Promise.all([this.rows(company, members, weeks), this.plans.load(projectId)]);
         const plan = inPlan(raw);
         const { calendar } = PlanService.calendarFor(company.settings);
         const analysis = new PlanGraph(plan.items, plan.dependencies, calendar).analyse();
-        return { list: fixCandidates({ rows, projectId, members: new Set(members.map((m) => m.userId)), plan, critical: analysis.critical, slack: analysis.slack, cal: calendar }), plan };
+        return {
+            list: fixCandidates({
+                rows,
+                projectId,
+                members: new Set(members.map((m) => m.userId)),
+                plan,
+                critical: analysis.critical,
+                slack: analysis.slack,
+                cal: calendar,
+            }),
+            plan,
+        };
     }
 
     /** Suggest fixes (M12.05), on request: up to 5, each concrete and explained. AI unavailable: say so; the grid and Reassign still work. */
-    async suggest(ctx: Ctx, projectId: string, members: { userId: string; name: string }[]): Promise<Result<{ suggestions: Suggestion[]; message: string | null }>> {
+    async suggest(
+        ctx: Ctx,
+        projectId: string,
+        members: { userId: string; name: string }[],
+    ): Promise<Result<{ suggestions: Suggestion[]; message: string | null }>> {
         const { list } = await this.candidates(ctx.company, projectId, members);
-        if (!list.length) return ok({ suggestions: [], message: "Nothing to fix: nobody on this project is over 100% in the next 8 weeks, or no move fits within the same role and the plan's slack." });
+        if (!list.length)
+            return ok({
+                suggestions: [],
+                message: "Nothing to fix: nobody on this project is over 100% in the next 8 weeks, or no move fits within the same role and the plan's slack.",
+            });
         const res = await this.ai.askJSON(
             { companyId: ctx.company.id, userId: ctx.user.id, feature: "resource_recommendations", inputRef: projectId },
-            { system: SUGGEST_SYSTEM, prompt: `Candidates:\n${list.map((c, n) => `[${n + 1}] ${candidateText(c)} Effect: ${candidateEffect(c)}.`).join("\n")}`, schema: fixChoiceSchema, maxTokens: 700 },
+            {
+                system: SUGGEST_SYSTEM,
+                prompt: `Candidates:\n${list.map((c, n) => `[${n + 1}] ${candidateText(c)} Effect: ${candidateEffect(c)}.`).join("\n")}`,
+                schema: fixChoiceSchema,
+                maxTokens: 700,
+            },
         );
         if (!res.ok) return fail(res.reason, res.message);
         const seen = new Set<string>();
@@ -206,7 +281,14 @@ export class WorkloadService {
 }
 
 function assigneesOf(rows: WorkloadRow[]): Assignee[] {
-    return rows.map((r) => ({ userId: r.person.userId, name: r.person.name, roleTitle: r.person.roleTitle, percent: r.cells[0]?.percent ?? null, level: r.cells[0]?.level ?? "available", onLeave: (r.cells[0]?.leaveDays ?? 0) > 0 }));
+    return rows.map((r) => ({
+        userId: r.person.userId,
+        name: r.person.name,
+        roleTitle: r.person.roleTitle,
+        percent: r.cells[0]?.percent ?? null,
+        level: r.cells[0]?.level ?? "available",
+        onLeave: (r.cells[0]?.leaveDays ?? 0) > 0,
+    }));
 }
 
 /* ======================================= Variance (M08.07) ======================================= */
@@ -237,10 +319,17 @@ export class VarianceService {
         const { calendar } = PlanService.calendarFor(company.settings);
         const current = inPlan(raw);
         const updates = await this.progress.updates(projectId, { limit: 5000 });
-        const series = varianceSeries({ baseline: chosen.snapshot, current, updates: updates.map((u) => ({ itemId: u.itemId, status: u.status, percent: u.percent, at: u.at })), today, cal: calendar });
+        const series = varianceSeries({
+            baseline: chosen.snapshot,
+            current,
+            updates: updates.map((u) => ({ itemId: u.itemId, status: u.status, percent: u.percent, at: u.at })),
+            today,
+            cal: calendar,
+        });
         const names = new Map(owners.map((o) => [o.userId, o.name]));
         const end = new PlanGraph(current.items, current.dependencies, calendar).analyse().end;
-        const forecastEnd = end && end < today && current.items.some((i) => i.type !== "phase" && i.status !== "done" && i.status !== "cancelled") ? today : end;
+        const forecastEnd =
+            end && end < today && current.items.some((i) => i.type !== "phase" && i.status !== "done" && i.status !== "cancelled") ? today : end;
         const baselineEnd = chosen.snapshot.items.reduce<string | null>((m, i) => (i.endDate && (!m || i.endDate > m) ? i.endDate : m), null);
         const days = forecastEnd && baselineEnd ? workingDaysMoved(calendar, baselineEnd, forecastEnd) : null;
         return {

@@ -21,7 +21,12 @@ export class MemoryInsightRepository implements InsightRepository {
     async steps(projectId: string, userId: string) {
         return this.stepRows.get(this.k(projectId, userId)) ?? null;
     }
-    async saveSteps(_c: string, projectId: string, userId: string, patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>): Promise<Result<null>> {
+    async saveSteps(
+        _c: string,
+        projectId: string,
+        userId: string,
+        patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>,
+    ): Promise<Result<null>> {
         const cur = this.stepRows.get(this.k(projectId, userId));
         this.stepRows.set(this.k(projectId, userId), {
             steps: patch.steps ?? cur?.steps ?? [],

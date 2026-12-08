@@ -4,7 +4,16 @@
  */
 import { parseMarkdown } from "../../components/hourswise/markdown";
 import { workingOverlap } from "../../lib/time-zones";
-import { type FillResult, type Reading, type StoredReading, applyFill, fillFromReadings, normaliseDate, readingSchema, suggestDocType } from "../domain/document-reading";
+import {
+    type FillResult,
+    type Reading,
+    type StoredReading,
+    applyFill,
+    fillFromReadings,
+    normaliseDate,
+    readingSchema,
+    suggestDocType,
+} from "../domain/document-reading";
 import { emptySetupValues, laterItems, readSetupValues, setupItems, setupProblems, toCreateInput } from "../domain/project";
 import type { StoredFile } from "../ports";
 import { fail, ok } from "../result";
@@ -40,10 +49,19 @@ assert(
     setupProblems(v({ kind: "client", name: "Flick", newClient: { name: "Flick", website: "", confirmedNew: false } })).length === 0,
     "or a new client typed inline",
 );
-assert(setupProblems(v({ kind: "internal", name: "A" })).some((p) => p.field === "name"), "names are 2 to 160 characters");
+assert(
+    setupProblems(v({ kind: "internal", name: "A" })).some((p) => p.field === "name"),
+    "names are 2 to 160 characters",
+);
 const endBefore = setupProblems(v({ kind: "internal", name: "Ops", startDate: "2027-03-01", endDate: "2027-02-01" }));
-assert(endBefore.some((p) => p.field === "endDate" && p.message === "The end date is before the start date."), "end before start: blocked with a clear message");
-assert(setupProblems(v({ kind: "internal", name: "Ops", budgetAmount: "48k" })).some((p) => p.field === "budgetAmount"), "a budget amount must be a number");
+assert(
+    endBefore.some((p) => p.field === "endDate" && p.message === "The end date is before the start date."),
+    "end before start: blocked with a clear message",
+);
+assert(
+    setupProblems(v({ kind: "internal", name: "Ops", budgetAmount: "48k" })).some((p) => p.field === "budgetAmount"),
+    "a budget amount must be a number",
+);
 assert(
     setupProblems(v({ kind: "internal", name: "Ops", budgetAmount: "48,000", budgetCurrency: "" })).some((p) => p.field === "budgetCurrency") &&
         setupProblems(v({ kind: "internal", name: "Ops", budgetAmount: "48,000", budgetCurrency: "EUR" })).length === 0,
@@ -54,9 +72,15 @@ assert(
     "invites need valid emails",
 );
 
-const internal = toCreateInput(v({ kind: "internal", name: " Ops ", clientOrgId: ORG, clientTimezone: "Europe/Stockholm", budgetAmount: "1,200.50", budgetCurrency: "USD" }));
+const internal = toCreateInput(
+    v({ kind: "internal", name: " Ops ", clientOrgId: ORG, clientTimezone: "Europe/Stockholm", budgetAmount: "1,200.50", budgetCurrency: "USD" }),
+);
 assert(
-    internal.ok && internal.input.clientOrgId === null && internal.input.clientTimezone === null && internal.input.name === "Ops" && internal.input.budgetAmount === 1200.5,
+    internal.ok &&
+        internal.input.clientOrgId === null &&
+        internal.input.clientTimezone === null &&
+        internal.input.name === "Ops" &&
+        internal.input.budgetAmount === 1200.5,
     "Create input: an internal project drops client fields; the name is trimmed; the amount is parsed",
 );
 assert(
@@ -64,29 +88,52 @@ assert(
     "Review lists what will be added to setup items",
 );
 const garbled = readSetupValues({ name: "Kept", team: "not a list", kind: "weird" });
-assert(garbled.name === "Kept" && Array.isArray(garbled.team) && garbled.kind === null, "a damaged draft is read tolerantly: good fields kept, bad ones emptied");
+assert(
+    garbled.name === "Kept" && Array.isArray(garbled.team) && garbled.kind === null,
+    "a damaged draft is read tolerantly: good fields kept, bad ones emptied",
+);
 
 /* ------------------------------ Setup items (M05.03) ------------------------------ */
 
 const bare = { hasStart: false, documents: 0, team: 1, clientPeople: 0, hasBaseline: false, marks: {} };
 const clientItems = setupItems("p1", "client", bare);
 assert(clientItems.length === 6 && clientItems.every((i) => !i.done), "a client project created with only a name: all six items Pending");
-assert(clientItems.every((i) => i.action || i.markLabel), "each item has its one button");
+assert(
+    clientItems.every((i) => i.action || i.markLabel),
+    "each item has its one button",
+);
 assert(setupItems("p1", "internal", bare).length === 5, "internal projects have no Client people item");
-const progressed = setupItems("p1", "client", { hasStart: true, documents: 0, team: 2, clientPeople: 1, hasBaseline: true, marks: { no_documents: true, no_checkins: true } });
-assert(progressed.every((i) => i.done), "items tick themselves: dates, team besides the PM, client people, baseline, and the two marks");
+const progressed = setupItems("p1", "client", {
+    hasStart: true,
+    documents: 0,
+    team: 2,
+    clientPeople: 1,
+    hasBaseline: true,
+    marks: { no_documents: true, no_checkins: true },
+});
+assert(
+    progressed.every((i) => i.done),
+    "items tick themselves: dates, team besides the PM, client people, baseline, and the two marks",
+);
 assert(!setupItems("p1", "client", { ...bare, team: 1 }).find((i) => i.key === "team")!.done, "the PM alone is not a team");
 
 /* ------------------------------ Reading (M05.01.S2, M06.04) ------------------------------ */
 
-const reading = (over: Partial<Reading> = {}): Reading =>
-    readingSchema.parse({ isProjectDocument: true, documentKind: "sow", ...over });
-const stored = (fileName: string, r: Reading | null, outcome: StoredReading["outcome"] = "read"): StoredReading => ({ id: fileName, fileName, outcome, reading: r });
+const reading = (over: Partial<Reading> = {}): Reading => readingSchema.parse({ isProjectDocument: true, documentKind: "sow", ...over });
+const stored = (fileName: string, r: Reading | null, outcome: StoredReading["outcome"] = "read"): StoredReading => ({
+    id: fileName,
+    fileName,
+    outcome,
+    reading: r,
+});
 
 const tolerant = readingSchema.parse({
     isProjectDocument: true,
     documentKind: "sow",
-    startDates: [{ value: "2027-01-04", where: "page 2" }, { value: "early January", where: "page 3" }],
+    startDates: [
+        { value: "2027-01-04", where: "page 2" },
+        { value: "early January", where: "page 3" },
+    ],
     budgets: [{ amount: "lots", asWritten: "TBD" }],
     requirements: "not a list",
     projectName: { value: "", where: null },
@@ -143,8 +190,18 @@ const repeated = fillFromReadings(
                     { amount: 3150000, currency: "INR", asWritten: "INR 31,50,000 plus GST", where: "Fees", confidence: "high" },
                 ],
                 gaps: [
-                    { type: "conflicting", text: "The project ends on 2027-02-28, before it starts on 2027-03-15.", where: ["Timeline"], importance: "blocks_start" },
-                    { type: "conflicting", text: "The total fee is INR 24,00,000 in one place and INR 31,50,000 plus GST in another.", where: ["Fees"], importance: "important" },
+                    {
+                        type: "conflicting",
+                        text: "The project ends on 2027-02-28, before it starts on 2027-03-15.",
+                        where: ["Timeline"],
+                        importance: "blocks_start",
+                    },
+                    {
+                        type: "conflicting",
+                        text: "The total fee is INR 24,00,000 in one place and INR 31,50,000 plus GST in another.",
+                        where: ["Fees"],
+                        importance: "important",
+                    },
                     { type: "conflicting", text: "Tally integration is in scope and out of scope.", where: ["Out of scope"], importance: "important" },
                 ],
             }),
@@ -168,7 +225,11 @@ const clean = fillFromReadings(
                 startDates: [{ value: "2027-01-04", where: "page 5", confidence: "high" }],
                 endDates: [{ value: "2027-04-30", where: "page 5", confidence: "high" }],
                 budgets: [{ amount: 48000, currency: "eur", asWritten: "EUR 48,000", where: "page 7", confidence: "high" }],
-                deliverables: [{ text: "Field app", where: null }, { text: "field app", where: null }, { text: "Admin portal", where: null }],
+                deliverables: [
+                    { text: "Field app", where: null },
+                    { text: "field app", where: null },
+                    { text: "Admin portal", where: null },
+                ],
                 people: [{ name: "Charito Lind", email: "charito@flick.se", role: "Product owner", side: "client", where: "page 1" }],
             }),
         ),
@@ -207,8 +268,14 @@ const contradictory = fillFromReadings(
 );
 assert(!contradictory.suggestions.startDate && !contradictory.suggestions.endDate, "end before start in the document: neither date is filled");
 assert(contradictory.problems.includes("The SOW gives an end date before the start date."), "and it is flagged in plain words");
-assert(!contradictory.suggestions.budgetAmount && contradictory.budgetChoices.length === 2, "two different budgets: budget left empty, both offered with sources");
-assert(contradictory.gaps.filter((g) => g.type === "conflicting").length >= 4, "every contradiction becomes a Conflicting gap (dates, budget, Tally, deliverables)");
+assert(
+    !contradictory.suggestions.budgetAmount && contradictory.budgetChoices.length === 2,
+    "two different budgets: budget left empty, both offered with sources",
+);
+assert(
+    contradictory.gaps.filter((g) => g.type === "conflicting").length >= 4,
+    "every contradiction becomes a Conflicting gap (dates, budget, Tally, deliverables)",
+);
 
 const twoDocs = fillFromReadings(
     [
@@ -217,15 +284,29 @@ const twoDocs = fillFromReadings(
     ],
     [],
 );
-assert(!twoDocs.suggestions.startDate && twoDocs.problems.some((p) => p.includes("different start dates")), "two documents disagree on the start date: nothing filled, both listed");
+assert(
+    !twoDocs.suggestions.startDate && twoDocs.problems.some((p) => p.includes("different start dates")),
+    "two documents disagree on the start date: nothing filled, both listed",
+);
 
-const minutes = fillFromReadings([stored("Minutes.docx", reading({ isProjectDocument: false, notProjectReason: "Society meeting minutes" }), "not_project")], []);
+const minutes = fillFromReadings(
+    [stored("Minutes.docx", reading({ isProjectDocument: false, notProjectReason: "Society meeting minutes" }), "not_project")],
+    [],
+);
 assert(minutes.notProject && Object.keys(minutes.suggestions).length === 0, "meeting minutes: nothing is filled and it says so");
 
 const newClient = fillFromReadings([stored("SOW.pdf", reading({ clientName: { value: "Northwind", where: "page 1", confidence: "high" } }))], clients);
 assert(newClient.client !== null && "newName" in newClient.client, "a client matching no organisation is only suggested, never created");
 const internalDoc = fillFromReadings(
-    [stored("brief.txt", reading({ projectKind: { value: "internal", where: null, confidence: "high" }, budgets: [{ amount: null, currency: null, asWritten: "TBD", where: null, confidence: "medium" }] }))],
+    [
+        stored(
+            "brief.txt",
+            reading({
+                projectKind: { value: "internal", where: null, confidence: "high" },
+                budgets: [{ amount: null, currency: null, asWritten: "TBD", where: null, confidence: "medium" }],
+            }),
+        ),
+    ],
     [],
 );
 assert(internalDoc.suggestions.kind?.value === "internal" && internalDoc.client === null, "an internal brief: internal, no client");
@@ -234,20 +315,31 @@ assert(internalDoc.suggestions.budgetNote?.value === "TBD" && !internalDoc.sugge
 const typed = v({ name: "My own name", touched: ["name"] });
 const applied = applyFill(typed, clean);
 assert(applied.values.name === "My own name" && !applied.filled.includes("name"), "fields the PM typed are never overwritten");
-assert(applied.values.startDate === "2027-01-04" && applied.values.clientOrgId === ORG && applied.filled.includes("client"), "untouched fields are filled, including a matched client");
+assert(
+    applied.values.startDate === "2027-01-04" && applied.values.clientOrgId === ORG && applied.filled.includes("client"),
+    "untouched fields are filled, including a matched client",
+);
 assert(applyFill(v({ kind: "client" }), newClient).values.clientOrgId === null, "a suggested new client is not picked automatically");
 
 assert(
-    suggestDocType("Flick_SOW_v2.pdf") === "sow" && suggestDocType("PRD - mobile.docx") === "prd" && suggestDocType("Kickoff meeting notes.docx") === "meeting_notes",
+    suggestDocType("Flick_SOW_v2.pdf") === "sow" &&
+        suggestDocType("PRD - mobile.docx") === "prd" &&
+        suggestDocType("Kickoff meeting notes.docx") === "meeting_notes",
     "document type suggested from the file name",
 );
 
 /* ------------------------------ Rich text and time zones ------------------------------ */
 
 const md = parseMarkdown("## In scope\n- App\n- Portal\n\nPlain **bold** text\n1. First");
-assert(md.length === 4 && md[0].kind === "h" && md[1].kind === "ul" && md[2].kind === "p" && md[3].kind === "ol", "scope Markdown: heading, bullets, paragraph, numbered list");
+assert(
+    md.length === 4 && md[0].kind === "h" && md[1].kind === "ul" && md[2].kind === "p" && md[3].kind === "ol",
+    "scope Markdown: heading, bullets, paragraph, numbered list",
+);
 const overlap = workingOverlap("Asia/Kolkata", "Europe/Stockholm", { start: "09:00", end: "18:00" }, new Date("2027-01-15T12:00:00Z"));
-assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", "client time zone shows the working hours overlap (Kolkata and Stockholm in winter: 4h 30m from 13:30)");
+assert(
+    overlap !== null && overlap.minutes === 270 && overlap.from === "13:30",
+    "client time zone shows the working hours overlap (Kolkata and Stockholm in winter: 4h 30m from 13:30)",
+);
 
 /* ------------------------------ ProjectService (Create, Fill) ------------------------------ */
 
@@ -257,11 +349,31 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
     const files: StoredFile[] = [{ path: "c1/drafts/d1/x-SOW.pdf", fileName: "SOW.pdf", mimeType: "application/pdf", sizeBytes: 10 }];
 
     const make = (opts: { room?: boolean; values?: object; nearMatch?: boolean; aiOk?: boolean; seesBudget?: boolean; budget?: object } = {}) => {
-        const calls = { ai: 0, created: 0, addToProject: [] as string[], invites: [] as string[], clientInvites: [] as string[], draftDeleted: false, linked: false, budget: null as object | null, adopted: false };
+        const calls = {
+            ai: 0,
+            created: 0,
+            addToProject: [] as string[],
+            invites: [] as string[],
+            clientInvites: [] as string[],
+            draftDeleted: false,
+            linked: false,
+            budget: null as object | null,
+            adopted: false,
+        };
         const readings: (StoredReading & { storagePath: string })[] = [];
         let draftValues: object = opts.values ?? {};
         const repo = {
-            findDraft: async () => ({ id: "d1", companyId: "c1", step: "review", route: "documents", title: null, values: draftValues, fill: null, createdAt: "", updatedAt: "" }),
+            findDraft: async () => ({
+                id: "d1",
+                companyId: "c1",
+                step: "review",
+                route: "documents",
+                title: null,
+                values: draftValues,
+                fill: null,
+                createdAt: "",
+                updatedAt: "",
+            }),
             saveDraft: async (_: string, patch: { values?: object }) => {
                 if (patch.values) draftValues = patch.values;
                 return ok(null);
@@ -303,7 +415,12 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
                     ok: true,
                     data: reading({
                         projectName: { value: "Flick Connect", where: "page 1", confidence: "high" },
-                        ...(opts.budget ? { budgets: [{ amount: 48000, currency: "USD", asWritten: "$48,000", where: "page 4", confidence: "high" }], gaps: [{ type: "unclear", text: "Payment milestones are not stated", where: ["page 4"], importance: "important" }] } : {}),
+                        ...(opts.budget
+                            ? {
+                                  budgets: [{ amount: 48000, currency: "USD", asWritten: "$48,000", where: "page 4", confidence: "high" }],
+                                  gaps: [{ type: "unclear", text: "Payment milestones are not stated", where: ["page 4"], importance: "important" }],
+                              }
+                            : {}),
                     }),
                     model: "m",
                 };
@@ -322,7 +439,8 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
         const readingService = new ReadingService(readingsRepo as never, reader as never, ai as never);
         const history = { recordEvent: async () => undefined, recordPatch: async () => undefined };
         const limits = {
-            check: async () => (opts.room === false ? { allowed: false, message: "You're using 2 of 2 active projects on the Free plan." } : { allowed: true, message: null }),
+            check: async () =>
+                opts.room === false ? { allowed: false, message: "You're using 2 of 2 active projects on the Free plan." } : { allowed: true, message: null },
         };
         const people = {
             addToProject: async (_u: unknown, _c: unknown, _p: unknown, id: string, role: string) => {
@@ -342,7 +460,16 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
             list: async () => clients,
             create: async () => (opts.nearMatch ? fail("near_match", "Did you mean Flick Anticimex?", { name: ORG }) : ok({ id: "org-new" })),
         };
-        const svc = new ProjectService(repo as never, storage as never, ai as never, readingService, history as never, limits as never, people as never, clientsSvc as never);
+        const svc = new ProjectService(
+            repo as never,
+            storage as never,
+            ai as never,
+            readingService,
+            history as never,
+            limits as never,
+            people as never,
+            clientsSvc as never,
+        );
         return { svc, calls, readings };
     };
 
@@ -359,12 +486,18 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
 
     const atLimit = make({ room: false, values: full });
     const blocked = await atLimit.svc.create(user, company, "d1");
-    assert(!blocked.ok && blocked.error.code === "limit" && atLimit.calls.created === 0 && !atLimit.calls.draftDeleted, "limit reached while setting up: Create shows the limit message and the draft is kept");
+    assert(
+        !blocked.ok && blocked.error.code === "limit" && atLimit.calls.created === 0 && !atLimit.calls.draftDeleted,
+        "limit reached while setting up: Create shows the limit message and the draft is kept",
+    );
 
     const good = make({ values: full });
     const created = await good.svc.create(user, company, "d1");
     assert(created.ok && good.calls.created === 1, "Create makes the project");
-    assert(good.calls.addToProject.includes(`${U2}:member`) && good.calls.addToProject.some((a) => a.endsWith(":client")), "team members and client users are added");
+    assert(
+        good.calls.addToProject.includes(`${U2}:member`) && good.calls.addToProject.some((a) => a.endsWith(":client")),
+        "team members and client users are added",
+    );
     assert(good.calls.invites[0] === "new@invuric.com:member" && good.calls.clientInvites[0] === "charito@flick.se:p-new", "invites are sent for this project");
     assert(good.calls.linked && good.calls.draftDeleted, "documents and their reading move to the project; the draft is removed");
 
@@ -372,9 +505,15 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
     const minimal = await onlyName.svc.create(user, company, "d1");
     assert(minimal.ok && onlyName.calls.addToProject.length === 0 && onlyName.calls.invites.length === 0, "only a name and type: created, nothing else needed");
 
-    const near = make({ nearMatch: true, values: { kind: "client", name: "Flick", timezone: "Asia/Kolkata", newClient: { name: "Flik", website: "", confirmedNew: false } } });
+    const near = make({
+        nearMatch: true,
+        values: { kind: "client", name: "Flick", timezone: "Asia/Kolkata", newClient: { name: "Flik", website: "", confirmedNew: false } },
+    });
     const asked = await near.svc.create(user, company, "d1");
-    assert(!asked.ok && asked.error.code === "near_match" && near.calls.created === 0, "a near duplicate client asks \"Did you mean Flick?\" before anything is created");
+    assert(
+        !asked.ok && asked.error.code === "near_match" && near.calls.created === 0,
+        'a near duplicate client asks "Did you mean Flick?" before anything is created',
+    );
 
     const missing = make({ values: { kind: "client", name: "Flick", timezone: "Asia/Kolkata" } });
     const noClient = await missing.svc.create(user, company, "d1");
@@ -400,7 +539,10 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
     const hidden = make({ values: { name: "" }, budget: {}, seesBudget: false });
     const notSeen = await hidden.svc.fillFromDocuments(user, company, "d1");
     assert(
-        notSeen.ok && notSeen.data.values.budgetAmount === "" && notSeen.data.fill.budgetChoices.length === 0 && !JSON.stringify(notSeen.data.fill).includes("48"),
+        notSeen.ok &&
+            notSeen.data.values.budgetAmount === "" &&
+            notSeen.data.fill.budgetChoices.length === 0 &&
+            !JSON.stringify(notSeen.data.fill).includes("48"),
         "someone who may not see budgets never gets the budget or money gaps from the SOW, not even in the fill",
     );
     await hidden.svc.saveDraft("d1", "details", { ...(notSeen.ok ? notSeen.data.values : ({} as never)), budgetAmount: "99", budgetNote: "x" }, "c1");
@@ -408,7 +550,10 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
     assert(kept?.values.budgetAmount === "" && kept?.values.budgetNote === "", "a budget typed by someone who may not see it is not kept in the draft");
     const withDocs = make({ values: { ...full, budgetAmount: "48000", budgetCurrency: "USD" } });
     await withDocs.svc.create(user, company, "d1");
-    assert(JSON.stringify(withDocs.calls.budget) === JSON.stringify({ amount: 48000, currency: "USD", note: null }) && withDocs.calls.adopted, "Create saves the budget apart from the project and keeps a single SOW budget for budget holders");
+    assert(
+        JSON.stringify(withDocs.calls.budget) === JSON.stringify({ amount: 48000, currency: "USD", note: null }) && withDocs.calls.adopted,
+        "Create saves the budget apart from the project and keeps a single SOW budget for budget holders",
+    );
 
     console.log(failed ? `\n${failed} project checks failed` : "\nall project checks passed");
 })();

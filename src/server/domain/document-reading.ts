@@ -22,7 +22,8 @@ const where = z
     .transform((v) => (v ? v.slice(0, 120) : null));
 const confidence = z.enum(["high", "medium", "low"]).catch("medium");
 /** An optional value: anything unusable becomes null instead of failing the whole reading. */
-const nullable = <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (s.safeParse(v).success ? v : null), s.nullable().optional()).transform((v) => (v ?? null) as z.infer<T> | null);
+const nullable = <T extends z.ZodTypeAny>(s: T) =>
+    z.preprocess((v) => (s.safeParse(v).success ? v : null), s.nullable().optional()).transform((v) => (v ?? null) as z.infer<T> | null);
 /** A list: unusable entries are dropped, the rest kept (AI output is checked, never trusted whole). */
 const list = <T extends z.ZodTypeAny>(s: T, max: number) =>
     z.preprocess(
@@ -38,15 +39,12 @@ const list = <T extends z.ZodTypeAny>(s: T, max: number) =>
 
 /** A fact: { value, where, confidence }. A bare value, or "text"/"date" instead of "value", is accepted too. */
 const fact = <T extends z.ZodTypeAny>(value: T) =>
-    z.preprocess(
-        (v) => {
-            if (v === null || v === undefined) return v;
-            if (typeof v !== "object" || Array.isArray(v)) return { value: v };
-            const o = v as Record<string, unknown>;
-            return "value" in o ? o : { ...o, value: o.date ?? o.text ?? o.name };
-        },
-        z.object({ value, where, confidence }),
-    );
+    z.preprocess((v) => {
+        if (v === null || v === undefined) return v;
+        if (typeof v !== "object" || Array.isArray(v)) return { value: v };
+        const o = v as Record<string, unknown>;
+        return "value" in o ? o : { ...o, value: o.date ?? o.text ?? o.name };
+    }, z.object({ value, where, confidence }));
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -95,7 +93,13 @@ export const readingSchema = z.object({
     durationText: nullable(fact(str(120))),
     budgets: list(
         z.object({
-            amount: z.number().nonnegative().nullable().optional().catch(null).transform((v) => v ?? null),
+            amount: z
+                .number()
+                .nonnegative()
+                .nullable()
+                .optional()
+                .catch(null)
+                .transform((v) => v ?? null),
             currency: nullable(str(3)),
             asWritten: str(200).min(1),
             where,
@@ -121,7 +125,10 @@ export const readingSchema = z.object({
     exclusions: list(z.object({ text: str(400).min(1), where }), 40),
     gaps: list(
         z.preprocess(
-            (v) => (v && typeof v === "object" && !("text" in v) ? { ...v, text: (v as Record<string, unknown>).description ?? (v as Record<string, unknown>).issue } : v),
+            (v) =>
+                v && typeof v === "object" && !("text" in v)
+                    ? { ...v, text: (v as Record<string, unknown>).description ?? (v as Record<string, unknown>).issue }
+                    : v,
             z.object({
                 type: z.preprocess((t) => (typeof t === "string" ? t.toLowerCase() : t), z.enum(GAP_TYPES).catch("unclear")),
                 text: str(400).min(1),
@@ -148,7 +155,7 @@ export type StoredReading = {
 export const READING_SYSTEM = [
     "You read one project document (an SOW, PRD, proposal, contract or brief) for Hourswise, a tool for project managers, and record what it says.",
     "Only record what the document states. Never invent names, dates, amounts, people or requirements. Use null or an empty list when something is not stated.",
-    "Every value gets 'where': the page (\"page 3\") for PDFs, or the section heading or number (\"section 4.2 Fees\") for other documents.",
+    'Every value gets \'where\': the page ("page 3") for PDFs, or the section heading or number ("section 4.2 Fees") for other documents.',
     "If the document states a value more than once with different values (two start dates, two fees), list every value with its place. Do not choose between them.",
     "Dates are YYYY-MM-DD. A date with only a month or a duration (\"8 weeks\") is not a date: put it in durationText and add an 'unclear' gap.",
     "budgets: one entry per stated total fee or budget. amount is a plain number (48000 for $48k) or null when not a number (TBD). currency is an ISO code or null. asWritten is the text as written.",
@@ -189,7 +196,7 @@ const READING_SHAPE = `{
 export const READING_PROMPT = [
     "Read the attached document and return one JSON object in exactly this shape. Use null for a single value that is not stated and [] for an empty list.",
     READING_SHAPE,
-    "The project's own start and end (\"Project start\", \"Go live\", \"ends on\") go in startDates and endDates, even when they also appear as milestones.",
+    'The project\'s own start and end ("Project start", "Go live", "ends on") go in startDates and endDates, even when they also appear as milestones.',
     "Check the document against itself and add a 'conflicting' gap for every contradiction: dates that are impossible, two different fees, counts that disagree, something both in and out of scope.",
     "Keep every text short: one sentence per deliverable, requirement, assumption, exclusion and gap. List at most 60 requirements; merge repeats and near repeats. clientTimezone is an IANA zone, only when the client's location is stated.",
 ].join("\n\n");
@@ -281,7 +288,8 @@ export function fillFromReadings(readings: StoredReading[], clients: readonly { 
     const clientName = first("clientName");
     const kindFact = first("projectKind");
     const kind: "client" | "internal" | null = kindFact ? (kindFact.f.value as "client" | "internal") : clientName ? "client" : null;
-    if (kind) result.suggestions.kind = { value: kind, source: sourceOf((kindFact ?? clientName)!.file, (kindFact ?? clientName)!.f.where), confidence: "medium" };
+    if (kind)
+        result.suggestions.kind = { value: kind, source: sourceOf((kindFact ?? clientName)!.file, (kindFact ?? clientName)!.f.where), confidence: "medium" };
     if (clientName && kind !== "internal") {
         const source = sourceOf(clientName.file, clientName.f.where);
         const match = nearClientMatch(String(clientName.f.value), clients);
@@ -304,7 +312,12 @@ export function fillFromReadings(readings: StoredReading[], clients: readonly { 
         if (values.size > 1) {
             const list = [...values.entries()].map(([d, s]) => `${d} (${s[0]})`).join(" and ");
             result.problems.push(`The documents give different ${label(key)}s: ${list}. Choose one.`);
-            result.gaps.push({ type: "conflicting", text: `Different ${label(key)}s: ${list}.`, sources: [...values.values()].map((s) => s[0]), importance: "blocks_start" });
+            result.gaps.push({
+                type: "conflicting",
+                text: `Different ${label(key)}s: ${list}.`,
+                sources: [...values.values()].map((s) => s[0]),
+                importance: "blocks_start",
+            });
         }
     }
     const start = starts.size === 1 ? [...starts.entries()][0] : null;
@@ -360,7 +373,8 @@ export function fillFromReadings(readings: StoredReading[], clients: readonly { 
     const people = new Map<string, FillResult["contacts"][number]>();
     for (const r of read)
         for (const p of r.reading.people.filter((x) => x.side === "client"))
-            if (!people.has(p.name.toLowerCase())) people.set(p.name.toLowerCase(), { name: p.name, email: p.email, role: p.role, source: sourceOf(r.fileName, p.where) });
+            if (!people.has(p.name.toLowerCase()))
+                people.set(p.name.toLowerCase(), { name: p.name, email: p.email, role: p.role, source: sourceOf(r.fileName, p.where) });
     result.contacts = [...people.values()];
 
     // AI often reports the same contradiction the code found above: keep the code's gap (it carries both sources), skip the repeat.
@@ -369,7 +383,12 @@ export function fillFromReadings(readings: StoredReading[], clients: readonly { 
     for (const r of read) {
         for (const g of r.reading.gaps)
             if (!(g.type === "conflicting" && repeats(g.text)))
-                result.gaps.push({ type: g.type, text: g.text, sources: g.where.length ? g.where.map((w) => sourceOf(r.fileName, w)) : [r.fileName], importance: g.importance });
+                result.gaps.push({
+                    type: g.type,
+                    text: g.text,
+                    sources: g.where.length ? g.where.map((w) => sourceOf(r.fileName, w)) : [r.fileName],
+                    importance: g.importance,
+                });
         result.unreadParts.push(...r.reading.unreadParts.map((p) => `${r.fileName}: ${p}`));
     }
     return result;

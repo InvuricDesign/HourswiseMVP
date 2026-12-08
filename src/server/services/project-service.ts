@@ -1,5 +1,6 @@
 import { type CompanyRecord, WorkspaceConfig } from "@/server/domain/company";
 import { type FillResult, type StoredReading, applyFill, fillFromReadings, withoutMoney } from "@/server/domain/document-reading";
+import { type HealthSettings, readHealthSettings } from "@/server/domain/health";
 import {
     type CreateProjectInput,
     type ProjectDetails,
@@ -16,7 +17,6 @@ import {
 } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
 import type { DocumentStorage, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
-import { type HealthSettings, readHealthSettings } from "@/server/domain/health";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
 import type { ChangeHistoryService } from "@/server/services/change-history-service";
@@ -109,7 +109,14 @@ export class ProjectService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const saved = await this.projects.setPlanChanges(projectId, value);
-        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { planChanges: project.planChanges }, { planChanges: value });
+        if (saved.ok)
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                { planChanges: project.planChanges },
+                { planChanges: value },
+            );
         return saved;
     }
 
@@ -121,7 +128,13 @@ export class ProjectService {
         const marks = { ...project.setupMarks, [mark]: on };
         const saved = await this.projects.setMarks(projectId, marks);
         if (saved.ok)
-            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { [mark]: project.setupMarks[mark] ?? false }, { [mark]: on });
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                { [mark]: project.setupMarks[mark] ?? false },
+                { [mark]: on },
+            );
         return saved;
     }
 
@@ -177,7 +190,14 @@ export class ProjectService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const saved = await this.projects.setBudgetVisibility(projectId, rule);
-        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { budgetVisibility: project.budgetVisibility }, { budgetVisibility: rule });
+        if (saved.ok)
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                { budgetVisibility: project.budgetVisibility },
+                { budgetVisibility: rule },
+            );
         return saved;
     }
 
@@ -192,7 +212,8 @@ export class ProjectService {
         const room = Math.max(0, MAX_DOCUMENTS_PER_UPLOAD - existing.length);
         const results = await Promise.all(files.slice(0, room).map((f) => this.storage.upload(companyId, draftFolder(draftId), f)));
         const stored: StoredFile[] = [];
-        const errors: string[] = files.length > room ? [`A project can start with up to ${MAX_DOCUMENTS_PER_UPLOAD} documents. Add more after it's created.`] : [];
+        const errors: string[] =
+            files.length > room ? [`A project can start with up to ${MAX_DOCUMENTS_PER_UPLOAD} documents. Add more after it's created.`] : [];
         results.forEach((r) => (r.ok ? stored.push(r.data) : errors.push(r.error.message)));
         if (stored.length) await this.projects.saveDraft(draftId, { route: "documents" });
         return { stored, errors };
@@ -215,7 +236,11 @@ export class ProjectService {
      * Reads the draft's documents (each document once: a file already read is reused, never
      * paid for again) and fills the steps with suggestions. Fields the PM typed are kept.
      */
-    async fillFromDocuments(user: AuthUser, company: CompanyRecord, draftId: string): Promise<Result<{ fill: FillResult; values: SetupValues; filled: string[] }>> {
+    async fillFromDocuments(
+        user: AuthUser,
+        company: CompanyRecord,
+        draftId: string,
+    ): Promise<Result<{ fill: FillResult; values: SetupValues; filled: string[] }>> {
         const draft = await this.draft(company.id, draftId);
         if (!draft) return fail("not_found", "This draft no longer exists. Start a new project.");
         if (draft.files.length === 0) return fail("no_documents", "Upload at least one document first.");
@@ -290,7 +315,12 @@ export class ProjectService {
         const project = { id: projectId, name: input.name };
         // The budget lives apart from the project; only people who may see it write it (budget visibility).
         if (input.budgetAmount !== null || input.budgetNote)
-            await this.projects.saveBudget(projectId, company.id, { amount: input.budgetAmount, currency: input.budgetCurrency, note: input.budgetNote }, user.id);
+            await this.projects.saveBudget(
+                projectId,
+                company.id,
+                { amount: input.budgetAmount, currency: input.budgetCurrency, note: input.budgetNote },
+                user.id,
+            );
         await this.history.recordEvent({ companyId: company.id, projectId, changedBy: user.id }, "project", projectId, "created", input.name);
 
         const warnings: string[] = [];
@@ -313,7 +343,12 @@ export class ProjectService {
         if (input.kind === "internal") return ok(null);
         if (input.clientOrgId) return ok(input.clientOrgId);
         if (!input.newClient) return fail("invalid", "Choose the client, or add a new one.", { step: "client" });
-        const created = await this.clients.create(user, company, { name: input.newClient.name, website: input.newClient.website }, input.newClient.confirmedNew);
+        const created = await this.clients.create(
+            user,
+            company,
+            { name: input.newClient.name, website: input.newClient.website },
+            input.newClient.confirmedNew,
+        );
         if (!created.ok) return fail(created.error.code, created.error.message, { ...(created.error.fieldErrors ?? {}), step: "client" });
         return ok(created.data.id);
     }
@@ -327,7 +362,12 @@ export class ProjectService {
         for (const role of ["member", "pm"] as const) {
             const emails = input.teamInvites.filter((i) => i.role === role).map((i) => i.email);
             if (emails.length === 0) continue;
-            const r = await this.people.inviteInternal(user, company, { emails: emails.join(", "), role: "member", projectRoles: { [project.id]: role }, note: "" }, new Map([[project.id, project.name]]));
+            const r = await this.people.inviteInternal(
+                user,
+                company,
+                { emails: emails.join(", "), role: "member", projectRoles: { [project.id]: role }, note: "" },
+                new Map([[project.id, project.name]]),
+            );
             if (!r.ok) warnings.push(r.error.message);
             else warnings.push(...r.data.filter((x) => x.status === "failed" || x.status === "invalid").map((x) => `${x.email}: ${x.message}`));
         }
@@ -341,7 +381,15 @@ export class ProjectService {
             const r = await this.people.inviteClient(
                 user,
                 company,
-                { clientId: project_.clientOrgId, email: c.email, name: c.name, role: "project_member", approver: c.approver, projectIds: [project.id], note: "" },
+                {
+                    clientId: project_.clientOrgId,
+                    email: c.email,
+                    name: c.name,
+                    role: "project_member",
+                    approver: c.approver,
+                    projectIds: [project.id],
+                    note: "",
+                },
                 true,
             );
             if (!r.ok) warnings.push(`${c.email}: ${r.error.message}`);
@@ -357,7 +405,14 @@ export class ProjectService {
         if (!project) return fail("not_found", "We couldn't find that project.");
         const clean = note?.trim().slice(0, 500) || null;
         const saved = await this.projects.setHealthNote(projectId, clean, user.id);
-        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { healthNote: project.healthNote?.text ?? null }, { healthNote: clean });
+        if (saved.ok)
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                { healthNote: project.healthNote?.text ?? null },
+                { healthNote: clean },
+            );
         return saved;
     }
 
@@ -366,7 +421,14 @@ export class ProjectService {
         if (!project) return fail("not_found", "We couldn't find that project.");
         const clean = readHealthSettings(settings);
         const saved = await this.projects.setHealthSettings(projectId, clean);
-        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { healthSettings: readHealthSettings(project.healthSettings) }, { healthSettings: clean });
+        if (saved.ok)
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                { healthSettings: readHealthSettings(project.healthSettings) },
+                { healthSettings: clean },
+            );
         return saved;
     }
 
@@ -377,7 +439,14 @@ export class ProjectService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const r = await this.projects.lifecycle(restore ? "restore" : "archive", projectId);
-        if (r.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, restore ? "restored" : "archived", project.name);
+        if (r.ok)
+            await this.history.recordEvent(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                restore ? "restored" : "archived",
+                project.name,
+            );
         return r;
     }
 
@@ -385,9 +454,11 @@ export class ProjectService {
     async remove(user: AuthUser, projectId: string, typedName: string): Promise<Result<null>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
-        if (typedName.trim() !== project.name.trim()) return fail("name_mismatch", "Type the project's name exactly to delete it.", { name: "Type the name exactly as shown." });
+        if (typedName.trim() !== project.name.trim())
+            return fail("name_mismatch", "Type the project's name exactly to delete it.", { name: "Type the name exactly as shown." });
         const r = await this.projects.lifecycle("delete", projectId, typedName);
-        if (r.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, "deleted", project.name);
+        if (r.ok)
+            await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, "deleted", project.name);
         return r;
     }
 
@@ -412,7 +483,11 @@ export class ProjectService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const amount = parseAmount(details.budgetAmount);
-        const budget = { amount: Number.isNaN(amount) ? null : amount, currency: amount === null || Number.isNaN(amount) ? null : details.budgetCurrency || null, note: details.budgetNote || null };
+        const budget = {
+            amount: Number.isNaN(amount) ? null : amount,
+            currency: amount === null || Number.isNaN(amount) ? null : details.budgetCurrency || null,
+            note: details.budgetNote || null,
+        };
         const patch = {
             name: details.name,
             startDate: details.startDate,
@@ -430,7 +505,10 @@ export class ProjectService {
         if (project.canSeeBudget) {
             const saved = await this.projects.saveBudget(projectId, project.companyId, budget, user.id);
             if (!saved.ok) return saved;
-            const changed = budget.amount !== project.budgetAmount || (budget.amount !== null && budget.currency !== project.budgetCurrency) || (budget.note ?? null) !== (project.budgetNote ?? null);
+            const changed =
+                budget.amount !== project.budgetAmount ||
+                (budget.amount !== null && budget.currency !== project.budgetCurrency) ||
+                (budget.note ?? null) !== (project.budgetNote ?? null);
             if (changed) {
                 before.budget = "earlier budget";
                 after.budget = "changed";

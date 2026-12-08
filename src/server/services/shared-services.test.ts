@@ -250,10 +250,23 @@ async function main() {
     assert(sent.length === 2 && due?.detail.startsWith("1 due: 1 sent") === true, "job sends the grouped email after the window: " + due?.detail);
     assert(purged === 2 && report.some((r) => r.job === "purge_unverified_accounts" && r.ran), "job removes accounts never verified");
 
-    systemNotifications.push({ id: "n9", companyId: "c1", companyName: "Acme Studio", userId: "u1", email: "admin@acme.test", title: "Priya asked to join your workspace", body: "priya@acme.test", link: "/people?tab=requests", type: "join_request" });
+    systemNotifications.push({
+        id: "n9",
+        companyId: "c1",
+        companyName: "Acme Studio",
+        userId: "u1",
+        email: "admin@acme.test",
+        title: "Priya asked to join your workspace",
+        body: "priya@acme.test",
+        link: "/people?tab=requests",
+        type: "join_request",
+    });
     now += 60 * 60_000;
     await runner.runAll();
-    assert(sent.at(-1)?.subject === "Priya asked to join your workspace" && sent.at(-1)?.html.includes("/people?tab=requests") === true, "system notifications that ask for email are emailed by the job");
+    assert(
+        sent.at(-1)?.subject === "Priya asked to join your workspace" && sent.at(-1)?.html.includes("/people?tab=requests") === true,
+        "system notifications that ask for email are emailed by the job",
+    );
 
     failNext = true;
     now += 60 * 60_000;
@@ -262,7 +275,10 @@ async function main() {
 
     const fallback: EmailQueue = { durable: false, queue: emailQueue.queue, mark: async () => undefined, due: async () => [] };
     const skipped = await new JobRunner(null, fallback, sender, "https://app.hourswise.test").runAll();
-    assert(skipped.every((r) => !r.ran && r.detail.includes("SUPABASE_SERVICE_ROLE_KEY")), "jobs skip with a clear reason when the key is missing");
+    assert(
+        skipped.every((r) => !r.ran && r.detail.includes("SUPABASE_SERVICE_ROLE_KEY")),
+        "jobs skip with a clear reason when the key is missing",
+    );
 
     /* ---------------- change history ---------------- */
     const logged: ChangeEntry[] = [];

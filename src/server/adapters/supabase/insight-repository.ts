@@ -19,19 +19,36 @@ export class SupabaseInsightRepository implements InsightRepository {
     constructor(private readonly db: SupabaseClient) {}
 
     async summary(projectId: string, userId: string): Promise<SavedSummary | null> {
-        const { data } = await this.db.from("project_ai_summaries").select("content, input_hash, created_at").eq("project_id", projectId).eq("user_id", userId).maybeSingle();
+        const { data } = await this.db
+            .from("project_ai_summaries")
+            .select("content, input_hash, created_at")
+            .eq("project_id", projectId)
+            .eq("user_id", userId)
+            .maybeSingle();
         return data ? { content: data.content, inputHash: data.input_hash, createdAt: data.created_at } : null;
     }
 
     async saveSummary(companyId: string, projectId: string, userId: string, content: string, inputHash: string): Promise<Result<null>> {
         const { error } = await this.db
             .from("project_ai_summaries")
-            .upsert({ company_id: companyId, project_id: projectId, user_id: userId, content: content.slice(0, 4000), input_hash: inputHash, created_at: new Date().toISOString() });
+            .upsert({
+                company_id: companyId,
+                project_id: projectId,
+                user_id: userId,
+                content: content.slice(0, 4000),
+                input_hash: inputHash,
+                created_at: new Date().toISOString(),
+            });
         return error ? fail("save_failed", GENERIC_ERROR) : ok(null);
     }
 
     async steps(projectId: string, userId: string): Promise<SavedSteps | null> {
-        const { data } = await this.db.from("project_next_steps").select("steps, dismissed, input_hash, created_at").eq("project_id", projectId).eq("user_id", userId).maybeSingle();
+        const { data } = await this.db
+            .from("project_next_steps")
+            .select("steps, dismissed, input_hash, created_at")
+            .eq("project_id", projectId)
+            .eq("user_id", userId)
+            .maybeSingle();
         if (!data) return null;
         return {
             steps: Array.isArray(data.steps) ? data.steps : [],
@@ -41,7 +58,12 @@ export class SupabaseInsightRepository implements InsightRepository {
         };
     }
 
-    async saveSteps(companyId: string, projectId: string, userId: string, patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>): Promise<Result<null>> {
+    async saveSteps(
+        companyId: string,
+        projectId: string,
+        userId: string,
+        patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>,
+    ): Promise<Result<null>> {
         const current = await this.steps(projectId, userId);
         const row = {
             company_id: companyId,
@@ -71,7 +93,15 @@ export class SupabaseInsightRepository implements InsightRepository {
     async addMessage(companyId: string, projectId: string, userId: string, m: Omit<AssistantMessage, "id" | "createdAt">): Promise<Result<AssistantMessage>> {
         const { data, error } = await this.db
             .from("assistant_messages")
-            .insert({ company_id: companyId, project_id: projectId, user_id: userId, role: m.role, content: m.content.slice(0, 6000), sources: m.sources, fallback: m.fallback })
+            .insert({
+                company_id: companyId,
+                project_id: projectId,
+                user_id: userId,
+                role: m.role,
+                content: m.content.slice(0, 6000),
+                sources: m.sources,
+                fallback: m.fallback,
+            })
             .select("id, role, content, sources, fallback, created_at")
             .single();
         return error || !data ? fail("save_failed", GENERIC_ERROR) : ok(toMessage(data as MessageRow));
