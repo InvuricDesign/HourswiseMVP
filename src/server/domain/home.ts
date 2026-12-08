@@ -52,6 +52,7 @@ export const ATTENTION_TYPES = [
     "blocker_new",
     "request_rejected",
     "client_action_overdue",
+    "client_waiting",
     "checkins_missed",
     "checkin_question",
     "action_overdue",

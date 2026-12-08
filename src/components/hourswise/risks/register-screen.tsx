@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { AlertTriangle, Download01, Grid01, List, Plus, ShieldTick, Trash01, XClose } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
+import { addClientActionAction } from "@/app/(app)/coordination-actions";
 import { deleteRiskAction, raiseRiskAction, riskToIssueAction, setRiskStatusAction, updateRiskAction } from "@/app/(app)/execution-actions";
 import { Button } from "@/components/base/buttons/button";
 import { AiButton } from "@/components/hourswise/changes/change-dialogs";
@@ -769,6 +770,7 @@ const RiskPanel = ({
     const [outcomeFor, setOutcomeFor] = useState<RiskStatus | null>(null);
     const [outcome, setOutcome] = useState("");
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const [clientAction, setClientAction] = useState<{ title: string; ownerId: string; kind: "task" | "upload" | "information"; dueDate: string } | null>(null);
     const [pending, start] = useTransition();
     const names = new Map(data.members.map((m) => [m.userId, m.name]));
     const editable = canWork && item.status !== "closed";
@@ -849,14 +851,97 @@ const RiskPanel = ({
                                 ))}
                             </ul>
                         )}
-                        {canBecomeClientAction(item) && (
+                        {canBecomeClientAction(item) && editable && (
                             <div className="mt-3">
-                                <Button size="sm" color="secondary" isDisabled>
-                                    Create client action
-                                </Button>
-                                <p className="mt-1 text-xs text-quaternary">
-                                    Turning this into a client action for the client to complete arrives with the client portal.
-                                </p>
+                                {!data.clients?.length ? (
+                                    <p className="text-xs text-quaternary">Invite a client user to this project to give them a client action.</p>
+                                ) : clientAction ? (
+                                    <div className="flex flex-col gap-2 rounded-lg bg-secondary p-3">
+                                        <input
+                                            aria-label="What the client needs to do"
+                                            className="h-9 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                                            value={clientAction.title}
+                                            maxLength={300}
+                                            onChange={(e) => setClientAction({ ...clientAction, title: e.target.value })}
+                                        />
+                                        <div className="flex flex-wrap gap-2">
+                                            <select
+                                                aria-label="Client user"
+                                                className="h-9 flex-1 rounded-lg bg-primary px-2 text-sm text-secondary ring-1 ring-primary ring-inset"
+                                                value={clientAction.ownerId}
+                                                onChange={(e) => setClientAction({ ...clientAction, ownerId: e.target.value })}
+                                            >
+                                                {data.clients.map((c) => (
+                                                    <option key={c.userId} value={c.userId}>
+                                                        {c.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <select
+                                                aria-label="What they do"
+                                                className="h-9 rounded-lg bg-primary px-2 text-sm text-secondary ring-1 ring-primary ring-inset"
+                                                value={clientAction.kind}
+                                                onChange={(e) =>
+                                                    setClientAction({ ...clientAction, kind: e.target.value as "task" | "upload" | "information" })
+                                                }
+                                            >
+                                                <option value="task">Do something</option>
+                                                <option value="upload">Upload a file</option>
+                                            </select>
+                                            <input
+                                                type="date"
+                                                aria-label="Due date"
+                                                className="h-9 rounded-lg bg-primary px-2 text-sm text-secondary ring-1 ring-primary ring-inset"
+                                                value={clientAction.dueDate}
+                                                onChange={(e) => setClientAction({ ...clientAction, dueDate: e.target.value })}
+                                            />
+                                        </div>
+                                        <div className="flex justify-end gap-2">
+                                            <Button size="sm" color="secondary" onClick={() => setClientAction(null)}>
+                                                Cancel
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                isLoading={pending}
+                                                onClick={() =>
+                                                    run(
+                                                        () =>
+                                                            addClientActionAction(
+                                                                projectId,
+                                                                {
+                                                                    title: clientAction.title,
+                                                                    ownerId: clientAction.ownerId,
+                                                                    kind: clientAction.kind,
+                                                                    details: item.description || null,
+                                                                    dueDate: clientAction.dueDate || null,
+                                                                },
+                                                                item.id,
+                                                            ),
+                                                        "Sent to the client's portal. The blocker resolves when you confirm what they share.",
+                                                        item.id,
+                                                    )
+                                                }
+                                            >
+                                                Send to the client
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <Button
+                                        size="sm"
+                                        color="secondary"
+                                        onClick={() =>
+                                            setClientAction({
+                                                title: item.title,
+                                                ownerId: data.clients![0].userId,
+                                                kind: "task",
+                                                dueDate: item.targetDate ?? "",
+                                            })
+                                        }
+                                    >
+                                        Create client action
+                                    </Button>
+                                )}
                             </div>
                         )}
                     </section>

@@ -3,12 +3,20 @@
 import { useMemo, useState, useTransition } from "react";
 import { FileCheck02, Plus, Target04, Trash01 } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
-import { actionToTaskAction, addActionAction, removeActionAction, updateActionAction } from "@/app/(app)/coordination-actions";
+import {
+    actionToTaskAction,
+    addActionAction,
+    addClientActionAction,
+    confirmReceivedAction,
+    removeActionAction,
+    updateActionAction,
+} from "@/app/(app)/coordination-actions";
 import { Button } from "@/components/base/buttons/button";
 import { MeetingNotesDialog } from "@/components/hourswise/coordination/meeting-notes-dialog";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { CLIENT_KIND_LABELS, type ClientKind } from "@/server/domain/client-action";
 import { ACTION_STATUS_LABELS, type ActionStatus } from "@/server/domain/coordination";
 import type { ActionView } from "@/server/services/coordination-service";
 import { cx } from "@/utils/cx";
@@ -24,9 +32,25 @@ const SOURCE: Record<string, string> = {
     risk: "From a risk",
     check_in: "From a check-in",
     next_step: "From next steps",
+    gaps: "From requirement gaps",
+    change_request: "Change request",
+    baseline: "Plan sent to the client",
 };
+const RESPONSE: Record<string, string> = { approved: "Approved", acknowledged: "Acknowledged", rejected: "Rejected" };
 
-type Draft = { title: string; ownerId: string; ownerName: string; dueDate: string; logEntryId: string | null; source: "manual" | "next_step" };
+type Draft = {
+    title: string;
+    ownerId: string;
+    ownerName: string;
+    dueDate: string;
+    logEntryId: string | null;
+    source: "manual" | "next_step";
+    /** Client actions (Spec D M14.03). */
+    kind: Exclude<ClientKind, "acknowledge" | "approve">;
+    details: string;
+    questions: string;
+};
+const blank = { kind: "task" as const, details: "", questions: "" };
 
 /**
  * Team, Actions tab (M09.02): action items with owner, due date and status. Add them by hand or from meeting notes;
@@ -37,9 +61,12 @@ export const ActionsScreen = ({
     view,
     phases,
     prefill = null,
+    focus = null,
     archived = false,
     preview = false,
 }: {
+    /** ?action= from Needs your attention: opens that action. */
+    focus?: string | null;
     projectId: string;
     view: ActionView;
     /** Phases of the plan, for Add to plan. */
@@ -53,17 +80,23 @@ export const ActionsScreen = ({
     const [filter, setFilter] = useState<"open" | "done" | "all">("open");
     const [owner, setOwner] = useState("all");
     const [draft, setDraft] = useState<Draft | null>(
-        prefill ? { title: prefill.title, ownerId: "", ownerName: "", dueDate: "", logEntryId: prefill.logEntryId, source: prefill.source } : null,
+        prefill ? { title: prefill.title, ownerId: "", ownerName: "", dueDate: "", logEntryId: prefill.logEntryId, source: prefill.source, ...blank } : null,
     );
     const [editing, setEditing] = useState<string | null>(null);
+    const [detail, setDetail] = useState<string | null>(focus && view.items.some((a) => a.id === focus) ? focus : null);
     const [toPlan, setToPlan] = useState<string | null>(null);
     const [notes, setNotes] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
     const names = useMemo(() => new Map(view.people.map((p) => [p.userId, p.name])), [view.people]);
+    const clientIds = useMemo(() => new Set(view.people.filter((p) => p.role === "client").map((p) => p.userId)), [view.people]);
+    const isClient = (id: string | null | undefined) => !!id && clientIds.has(id);
+    const opened = view.items.find((a) => a.id === detail) ?? null;
     const canWork = view.canWork && !archived;
     const shown = view.items.filter(
-        (a) => (filter === "all" || (filter === "open" ? a.status === "open" : a.status !== "open")) && (owner === "all" || a.ownerId === owner),
+        (a) =>
+            (filter === "all" || (filter === "open" ? a.status === "open" || a.status === "waiting" : a.status === "done" || a.status === "cancelled")) &&
+            (owner === "all" || (owner === "client" ? !!a.forClient : a.ownerId === owner)),
     );
 
     const run = (fn: () => Promise<{ ok: boolean; message?: string }>, after?: () => void) =>
@@ -79,6 +112,25 @@ export const ActionsScreen = ({
     const save = () => {
         if (!draft) return;
         if (!draft.title.trim()) return setNotice({ tone: "error", text: "Give the action a title." });
+        if (!editing && isClient(draft.ownerId)) {
+            const questions = draft.questions
+                .split("\n")
+                .map((q) => q.trim())
+                .filter(Boolean);
+            if (draft.kind === "information" && !questions.length) return setNotice({ tone: "error", text: "Add at least one question, one per line." });
+            return run(
+                () =>
+                    addClientActionAction(projectId, {
+                        title: draft.title,
+                        ownerId: draft.ownerId,
+                        kind: draft.kind,
+                        details: draft.details.trim() || null,
+                        dueDate: draft.dueDate || null,
+                        questions,
+                    }),
+                () => setDraft(null),
+            );
+        }
         const input = {
             title: draft.title,
             ownerId: draft.ownerId || null,
@@ -101,6 +153,7 @@ export const ActionsScreen = ({
                 </select>
                 <select aria-label="Owner" className={select} value={owner} onChange={(e) => setOwner(e.target.value)}>
                     <option value="all">Anyone</option>
+                    {clientIds.size > 0 && <option value="client">Client actions</option>}
                     {view.people.map((p) => (
                         <option key={p.userId} value={p.userId}>
                             {p.name}
@@ -118,7 +171,7 @@ export const ActionsScreen = ({
                             iconLeading={Plus}
                             onClick={() => (
                                 setEditing(null),
-                                setDraft({ title: "", ownerId: "", ownerName: "", dueDate: "", logEntryId: null, source: "manual" })
+                                setDraft({ title: "", ownerId: "", ownerName: "", dueDate: "", logEntryId: null, source: "manual", ...blank })
                             )}
                         >
                             New action
@@ -182,13 +235,51 @@ export const ActionsScreen = ({
                                                 type="checkbox"
                                                 aria-label={`Done: ${a.title}`}
                                                 checked={a.status === "done"}
-                                                disabled={!canTick || a.status === "cancelled" || pending}
+                                                disabled={!canTick || a.status === "cancelled" || !!a.forClient || pending}
+                                                title={a.forClient ? "The client marks this done in their portal; confirm what they shared here." : undefined}
                                                 onChange={(e) => run(() => updateActionAction(a.id, { status: e.target.checked ? "done" : "open" }))}
                                                 className="size-4 accent-[var(--color-brand-600)]"
                                             />
                                         </td>
                                         <td className="px-2 py-2">
-                                            <span className={cx("block text-primary", a.status !== "open" && "text-tertiary line-through")}>{a.title}</span>
+                                            {a.forClient ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDetail(a.id)}
+                                                    className={cx(
+                                                        "block text-left text-primary hover:underline",
+                                                        (a.status === "done" || a.status === "cancelled") && "text-tertiary line-through",
+                                                    )}
+                                                >
+                                                    {a.title}
+                                                </button>
+                                            ) : (
+                                                <span className={cx("block text-primary", a.status !== "open" && "text-tertiary line-through")}>{a.title}</span>
+                                            )}
+                                            {a.forClient && (
+                                                <span className="mt-0.5 flex flex-wrap gap-1.5">
+                                                    <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary ring-1 ring-secondary ring-inset">
+                                                        {CLIENT_KIND_LABELS[a.kind ?? "task"]}
+                                                    </span>
+                                                    {a.status === "waiting" && (
+                                                        <span className="ring-warning_subtle rounded-full bg-warning-primary px-2 py-0.5 text-xs text-warning-primary ring-1 ring-inset">
+                                                            Waiting for you to confirm
+                                                        </span>
+                                                    )}
+                                                    {a.response && (
+                                                        <span
+                                                            className={cx(
+                                                                "rounded-full px-2 py-0.5 text-xs ring-1 ring-inset",
+                                                                a.response === "rejected"
+                                                                    ? "bg-error-primary text-error-primary ring-error_subtle"
+                                                                    : "ring-success_subtle bg-success-primary text-success-primary",
+                                                            )}
+                                                        >
+                                                            {RESPONSE[a.response]}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            )}
                                             {a.planItemId && (
                                                 <a
                                                     href={preview ? "#" : `/projects/${projectId}/plan?item=${a.planItemId}`}
@@ -210,9 +301,14 @@ export const ActionsScreen = ({
                                             {a.dueDate ? `${a.overdue ? "Overdue, " : ""}${fmt(a.dueDate)}` : <span className="text-tertiary">No date</span>}
                                         </td>
                                         <td className="px-2 py-2 text-xs text-tertiary">
-                                            {a.status === "cancelled" ? ACTION_STATUS_LABELS.cancelled : SOURCE[a.source]}
+                                            {a.status === "cancelled" ? ACTION_STATUS_LABELS.cancelled : (SOURCE[a.source] ?? "")}
                                         </td>
                                         <td className="px-4 py-2 text-right whitespace-nowrap">
+                                            {view.canManage && a.status === "waiting" && !archived && (
+                                                <Button size="sm" onClick={() => run(() => confirmReceivedAction(a.id))} isDisabled={pending}>
+                                                    Confirm received
+                                                </Button>
+                                            )}
                                             {canChange && a.status === "open" && (
                                                 <>
                                                     <button
@@ -227,6 +323,7 @@ export const ActionsScreen = ({
                                                                 dueDate: a.dueDate ?? "",
                                                                 logEntryId: a.logEntryId,
                                                                 source: "manual",
+                                                                ...blank,
                                                             })
                                                         )}
                                                     >
@@ -313,11 +410,77 @@ export const ActionsScreen = ({
                             <span className="font-medium text-secondary">Due date</span>
                             <input type="date" className={field} value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} />
                         </label>
-                        {draft.ownerId && names.has(draft.ownerId) && view.people.find((p) => p.userId === draft.ownerId)?.role === "client" && (
-                            <p className="text-xs text-tertiary">This becomes a client action in their portal once the portal arrives.</p>
+                        {!editing && isClient(draft.ownerId) && (
+                            <>
+                                <label className="flex flex-col gap-1.5 text-sm">
+                                    <span className="font-medium text-secondary">What the client does</span>
+                                    <select
+                                        className={field}
+                                        value={draft.kind}
+                                        onChange={(e) => setDraft({ ...draft, kind: e.target.value as Draft["kind"] })}
+                                    >
+                                        <option value="task">{CLIENT_KIND_LABELS.task}</option>
+                                        <option value="upload">{CLIENT_KIND_LABELS.upload}</option>
+                                        <option value="information">{CLIENT_KIND_LABELS.information}</option>
+                                    </select>
+                                </label>
+                                <label className="flex flex-col gap-1.5 text-sm">
+                                    <span className="font-medium text-secondary">Details for the client</span>
+                                    <textarea
+                                        rows={3}
+                                        maxLength={4000}
+                                        className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                                        value={draft.details}
+                                        onChange={(e) => setDraft({ ...draft, details: e.target.value })}
+                                    />
+                                </label>
+                                {draft.kind === "information" && (
+                                    <label className="flex flex-col gap-1.5 text-sm">
+                                        <span className="font-medium text-secondary">Questions, one per line</span>
+                                        <textarea
+                                            rows={4}
+                                            className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                                            value={draft.questions}
+                                            onChange={(e) => setDraft({ ...draft, questions: e.target.value })}
+                                        />
+                                    </label>
+                                )}
+                                <p className="text-xs text-tertiary">
+                                    This goes to their client portal and by email. You confirm what they share before it counts as done.
+                                </p>
+                            </>
                         )}
                     </>
                 )}
+            </Sheet>
+
+            <Sheet
+                open={!!opened}
+                onClose={() => setDetail(null)}
+                title={opened?.title ?? ""}
+                description={opened ? `${CLIENT_KIND_LABELS[opened.kind ?? "task"]} for ${opened.ownerLabel ?? "the client"}` : undefined}
+                actions={
+                    <>
+                        <Button color="secondary" onClick={() => setDetail(null)}>
+                            Close
+                        </Button>
+                        {opened && view.canManage && opened.status === "waiting" && !archived && (
+                            <Button
+                                isLoading={pending}
+                                onClick={() =>
+                                    run(
+                                        () => confirmReceivedAction(opened.id),
+                                        () => setDetail(null),
+                                    )
+                                }
+                            >
+                                Confirm received
+                            </Button>
+                        )}
+                    </>
+                }
+            >
+                {opened && <ClientActionDetail projectId={projectId} a={opened} preview={preview} />}
             </Sheet>
 
             <Sheet
@@ -366,3 +529,64 @@ export const ActionsScreen = ({
         </div>
     );
 };
+
+/** What was asked of the client and what they sent back (M14.03, M14.04, M14.05). */
+const ClientActionDetail = ({ projectId, a, preview }: { projectId: string; a: ActionView["items"][number]; preview: boolean }) => (
+    <div className="flex flex-col gap-4 text-sm">
+        <p className="text-tertiary">
+            {a.status === "waiting"
+                ? "The client says this is done. Check what they shared, then confirm."
+                : a.status === "open"
+                  ? `Waiting on the client${a.dueDate ? `, due ${fmt(a.dueDate)}` : ""}.`
+                  : ACTION_STATUS_LABELS[a.status]}
+        </p>
+        {(a.details || a.summary) && <p className="whitespace-pre-wrap text-secondary">{a.details ?? a.summary}</p>}
+        {!!a.questions?.length && (
+            <ol className="flex list-decimal flex-col gap-2 pl-5">
+                {a.questions.map((q, i) => (
+                    <li key={i}>
+                        <span className="text-primary">{q.text}</span>
+                        <span className="block text-secondary">{a.answers?.[i] ? a.answers[i] : <span className="text-quaternary">No answer yet</span>}</span>
+                    </li>
+                ))}
+            </ol>
+        )}
+        {a.sharedLink && (
+            <p>
+                <span className="block text-xs text-tertiary">Link they shared</span>
+                <a
+                    href={preview ? "#" : a.sharedLink}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="font-semibold break-all text-brand-secondary hover:underline"
+                >
+                    {a.sharedLink}
+                </a>
+            </p>
+        )}
+        {!!a.documentIds?.length && (
+            <ul className="flex flex-col gap-1">
+                {a.documentIds.map((d, i) => (
+                    <li key={d}>
+                        <a href={preview ? "#" : `/projects/${projectId}/documents/${d}`} className="font-semibold text-brand-secondary hover:underline">
+                            Uploaded file {i + 1}
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        )}
+        {a.clientNote && (
+            <p>
+                <span className="block text-xs text-tertiary">Their note</span>
+                <span className="whitespace-pre-wrap text-secondary">{a.clientNote}</span>
+            </p>
+        )}
+        {a.response && (
+            <p>
+                <span className="block text-xs text-tertiary">Their answer</span>
+                <span className={a.response === "rejected" ? "text-error-primary" : "text-success-primary"}>{RESPONSE[a.response]}</span>
+                {a.responseReason && <span className="block whitespace-pre-wrap text-secondary">{a.responseReason}</span>}
+            </p>
+        )}
+    </div>
+);

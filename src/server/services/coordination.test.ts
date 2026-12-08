@@ -383,7 +383,7 @@ const action = (over: Partial<ActionItem>): ActionItem => ({
         );
         assert(
             notified.some((x) => x.recipients.includes(PRIYA)) && notified.some((x) => x.recipients.includes(CHARITO)),
-            "owners are told, the client owner included (her client action in the portal arrives with Spec D)",
+            "owners are told, the client owner included (her client action goes to the portal)",
         );
     }
     const noAi = new CoordinationService(

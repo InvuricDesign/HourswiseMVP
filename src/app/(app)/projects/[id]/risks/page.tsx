@@ -12,6 +12,7 @@ export default async function RisksPage({ params, searchParams }: { params: Prom
     const { company, services } = await requireWorkspace();
     const [overview, data, ai] = await Promise.all([services.projects.overview(id), services.risks.register(company, id), services.ai.status(company.id)]);
     if (!overview || !data) notFound();
+    if (data.canWork && overview.project.kind === "client") data.clients = await services.coordination.clientUsers(id);
     // Scan for risks (M10.05) is for the PM; the last scan is shown again until something changes.
     const scan = data.canManage ? { aiAvailable: ai.available, latest: await services.riskScan.latest(id) } : null;
     return (

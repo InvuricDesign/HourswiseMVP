@@ -10,6 +10,7 @@ export default async function ClientsPage() {
     const { company, seesPeople, services } = await requireWorkspace();
     if (!seesPeople) redirect("/home");
     const clients = await services.clients.list(company.id);
+    const pending = await services.coordination.pendingClientActions(clients.flatMap((c) => c.projects.map((p) => p.id))).catch(() => new Map<string, number>());
     return (
         <ClientsScreen
             canAdd={company.role !== "leadership"}
@@ -22,6 +23,7 @@ export default async function ClientsPage() {
                 projects: c.projects.length,
                 activeProjects: c.projects.filter((p) => p.status !== "closed").length,
                 people: c.peopleCount,
+                pending: c.projects.reduce((n, p) => n + (pending.get(p.id) ?? 0), 0),
             }))}
         />
     );

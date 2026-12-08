@@ -22,6 +22,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
         services.documents.requirements(id),
         services.documents.aiStatus(company.id),
     ]);
+    const clients = project.project.kind === "client" ? await services.coordination.clientUsers(id) : [];
     if (!view) notFound();
 
     return (
@@ -30,6 +31,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
             data={{
                 projectId: id,
                 projectName: project.project.name,
+                clients,
                 isPm: view.canManage,
                 canUpload: view.canUpload,
                 canWork: company.role !== "leadership" && !project.project.archivedAt,

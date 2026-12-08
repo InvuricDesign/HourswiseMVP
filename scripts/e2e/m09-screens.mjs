@@ -42,7 +42,7 @@ check(await seen(page.getByText("No meetings or decisions yet")), "an empty log 
 
 // M09.02 Actions and meeting notes.
 await go("team-actions");
-check((await page.locator("[data-action-row]").count()) === 3, "the Actions tab lists open actions");
+check((await page.locator("[data-action-row]").count()) === 4, "the Actions tab lists open actions, and those waiting for confirmation");
 check((await seen(page.getByText(/Overdue,/))) && (await seen(page.getByText("Not on the project"))), "overdue actions and unknown owners are marked");
 await page.getByRole("button", { name: "Add meeting notes" }).click();
 await page.getByPlaceholder("For example: Weekly sync with Flick").fill("Weekly sync");

@@ -41,6 +41,8 @@ export type DocumentsData = {
     gaps: Gap[];
     requirements: Requirement[];
     planItems: { id: string; title: string; type: string }[];
+    /** Client users who can receive questions in the portal (Spec D M14.03). */
+    clients?: { userId: string; name: string }[];
     /** Design gallery: nothing is saved. */
     preview?: boolean;
 };

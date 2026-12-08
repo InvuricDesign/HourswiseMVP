@@ -13,6 +13,14 @@ const check = (ok, msg) => {
     if (!ok) failed++;
 };
 const go = (s) => page.goto(base + s, { waitUntil: "networkidle" });
+const seen = (l) =>
+    l
+        .first()
+        .waitFor({ timeout: 4000 })
+        .then(
+            () => true,
+            () => false,
+        );
 
 await go("my-work");
 const row = page.locator("[data-my-work-item]").first();
@@ -36,7 +44,9 @@ check((await page.locator("tbody tr").count()) === 1, "clicking a grid cell list
 await go("risks-item");
 check(await page.getByText(/working days? of delay so far/).isVisible(), "a blocker shows its delay");
 check(await page.getByText("Build checkout (waits on it)").isVisible(), "and the work that waits on it");
-check(await page.getByRole("button", { name: "Create client action" }).isDisabled(), "Create client action waits for the client portal");
+await page.getByRole("button", { name: "Create client action" }).click();
+check(await seen(page.getByRole("button", { name: "Send to the client" })), "M10.01: Create client action gives the blocker to a client user");
+await page.getByRole("button", { name: "Cancel" }).first().click();
 await page.getByRole("button", { name: "Resolve" }).click();
 check(await page.getByText("How was it resolved?").isVisible(), "Resolve asks for the outcome first");
 

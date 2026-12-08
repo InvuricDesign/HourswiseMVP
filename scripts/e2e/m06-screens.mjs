@@ -104,8 +104,8 @@ await p.waitForTimeout(400);
 check(await p.getByRole("dialog").getByText("Questions for the client").isVisible(), "Draft questions opens the questions to edit");
 check(
     (await p.getByRole("button", { name: "Send to client" }).isDisabled()) &&
-        (await p.getByText("Send to the client arrives with the client portal.").isVisible()),
-    "Send to client is shown, marked as coming",
+        (await p.getByText("Invite a client user to this project to send questions to their portal.").isVisible()),
+    "Send to client needs a client user on the project",
 );
 check(await p.getByRole("button", { name: "Copy questions" }).isEnabled(), "Copy works now");
 await shot("06-questions");

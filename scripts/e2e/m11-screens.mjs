@@ -85,7 +85,7 @@ check(await seen(page.getByRole("dialog").getByText(PREVIEW)), "Send records the
 await page.keyboard.press("Escape");
 
 await go("change-sent");
-check(await seen(page.getByText("The client answers in their portal once it is ready")), "a sent request says where the answer comes from");
+check(await seen(page.getByText("The client answers in their portal.")), "a sent request says where the answer comes from");
 await page.getByRole("button", { name: "Apply now" }).click();
 check(
     (await seen(page.getByRole("dialog").getByText("Who agreed"))) && (await seen(page.getByRole("dialog").getByText("Attachment (optional)"))),

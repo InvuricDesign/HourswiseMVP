@@ -432,6 +432,22 @@ export class ProjectService {
         return saved;
     }
 
+    /** M14.02: the PM may hide the status from the client portal; clients then see what's planned and done only. */
+    async setClientStatusHidden(user: AuthUser, projectId: string, hidden: boolean): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const saved = await this.projects.setClientStatusHidden(projectId, hidden);
+        if (saved.ok && project.clientStatusHidden !== hidden)
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                { clientStatusHidden: project.clientStatusHidden },
+                { clientStatusHidden: hidden },
+            );
+        return saved;
+    }
+
     /* ------------------------------ Archive, restore, delete (M05.10) ------------------------------ */
 
     /** Archive makes the project read only; Restore brings it back (refused over the active project limit). */

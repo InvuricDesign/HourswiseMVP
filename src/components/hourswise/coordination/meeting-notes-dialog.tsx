@@ -331,7 +331,7 @@ export const MeetingNotesDialog = ({
                 </button>
             </section>
             {people.some((p) => p.role === "client") && (
-                <p className="text-xs text-quaternary">Actions you give a client person become their client actions once the client portal arrives.</p>
+                <p className="text-xs text-quaternary">Actions you give a client person go to their client portal.</p>
             )}
         </Sheet>
     );

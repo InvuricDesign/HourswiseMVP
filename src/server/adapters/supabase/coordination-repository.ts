@@ -78,7 +78,7 @@ const entryColumns = (e: Partial<NewLogEntry>) => {
 };
 
 const ACTION_COLUMNS =
-    "id, project_id, title, owner_id, owner_name, due_date, status, source, log_entry_id, plan_item_id, risk_id, source_quote, completed_at, created_by, created_at";
+    "id, project_id, title, owner_id, owner_name, due_date, status, source, log_entry_id, plan_item_id, risk_id, source_quote, completed_at, created_by, created_at, kind, details, questions, answers, subject_type, subject_id, subject_version, summary, response, response_reason, responded_by, responded_at, shared_link, client_note, document_ids, submitted_at, confirmed_at, for_client";
 type ActionRow = {
     id: string;
     project_id: string;
@@ -95,6 +95,24 @@ type ActionRow = {
     completed_at: string | null;
     created_by: string | null;
     created_at: string;
+    kind?: ActionItem["kind"];
+    details?: string | null;
+    questions?: unknown;
+    answers?: unknown;
+    subject_type?: ActionItem["subjectType"];
+    subject_id?: string | null;
+    subject_version?: number | null;
+    summary?: string | null;
+    response?: ActionItem["response"];
+    response_reason?: string | null;
+    responded_by?: string | null;
+    responded_at?: string | null;
+    shared_link?: string | null;
+    client_note?: string | null;
+    document_ids?: string[] | null;
+    submitted_at?: string | null;
+    confirmed_at?: string | null;
+    for_client?: boolean;
 };
 const toAction = (r: ActionRow): ActionItem => ({
     id: r.id,
@@ -112,6 +130,24 @@ const toAction = (r: ActionRow): ActionItem => ({
     completedAt: r.completed_at,
     createdBy: r.created_by,
     createdAt: r.created_at,
+    kind: r.kind ?? "task",
+    details: r.details ?? null,
+    questions: Array.isArray(r.questions) ? (r.questions as ActionItem["questions"]) : [],
+    answers: Array.isArray(r.answers) ? (r.answers as string[]) : null,
+    subjectType: r.subject_type ?? null,
+    subjectId: r.subject_id ?? null,
+    subjectVersion: r.subject_version ?? null,
+    summary: r.summary ?? null,
+    response: r.response ?? null,
+    responseReason: r.response_reason ?? null,
+    respondedBy: r.responded_by ?? null,
+    respondedAt: r.responded_at ?? null,
+    sharedLink: r.shared_link ?? null,
+    clientNote: r.client_note ?? null,
+    documentIds: r.document_ids ?? [],
+    submittedAt: r.submitted_at ?? null,
+    confirmedAt: r.confirmed_at ?? null,
+    forClient: !!r.for_client,
 });
 const actionColumns = (a: Partial<NewActionItem>) => {
     const map: Record<string, unknown> = {};
@@ -125,6 +161,14 @@ const actionColumns = (a: Partial<NewActionItem>) => {
     if (a.planItemId !== undefined) map.plan_item_id = a.planItemId;
     if (a.riskId !== undefined) map.risk_id = a.riskId;
     if (a.sourceQuote !== undefined) map.source_quote = a.sourceQuote;
+    if (a.kind !== undefined) map.kind = a.kind;
+    if (a.details !== undefined) map.details = a.details;
+    if (a.questions !== undefined) map.questions = a.questions;
+    if (a.subjectType !== undefined) map.subject_type = a.subjectType;
+    if (a.subjectId !== undefined) map.subject_id = a.subjectId;
+    if (a.subjectVersion !== undefined) map.subject_version = a.subjectVersion;
+    if (a.summary !== undefined) map.summary = a.summary;
+    if (a.confirmedAt !== undefined) map.confirmed_at = a.confirmedAt;
     return map;
 };
 
@@ -245,6 +289,44 @@ export class SupabaseCoordinationRepository implements CoordinationRepository {
         const { data, error } = await this.db.from("action_items").update(actionColumns(patch)).eq("id", id).select("id");
         if (error) return denied(error.code, error.message);
         return data?.length ? ok(null) : fail("not_allowed", "Only the owner, its author or the PM can change this action.");
+    }
+
+    /** Client actions (owned by client users) on these projects that are still waiting on someone. */
+    async clientActions(projectIds: string[]) {
+        if (!projectIds.length) return [];
+        const { data } = await this.db
+            .from("action_items")
+            .select(ACTION_COLUMNS)
+            .in("project_id", projectIds)
+            .eq("for_client", true)
+            .in("status", ["open", "waiting"])
+            .limit(2000);
+        return ((data ?? []) as ActionRow[]).map(toAction);
+    }
+
+    /** The PM confirms an upload or Shared elsewhere was received (M14.04). */
+    async confirm(id: string, by: string): Promise<Result<null>> {
+        const { data, error } = await this.db
+            .from("action_items")
+            .update({ status: "done", confirmed_at: new Date().toISOString(), confirmed_by: by })
+            .eq("id", id)
+            .eq("status", "waiting")
+            .select("id");
+        if (error) return fail("save_failed", GENERIC_ERROR);
+        return data?.length ? ok(null) : fail("not_waiting", "This isn't waiting for confirmation any more. Refresh.");
+    }
+
+    /** Recent answers to requests (approved, acknowledged, rejected) on these projects, for Needs your attention. */
+    async answeredRequests(projectIds: string[], since: string) {
+        if (!projectIds.length) return [];
+        const { data } = await this.db
+            .from("action_items")
+            .select(ACTION_COLUMNS)
+            .in("project_id", projectIds)
+            .not("response", "is", null)
+            .gte("responded_at", since)
+            .limit(500);
+        return ((data ?? []) as ActionRow[]).map(toAction);
     }
 
     async removeAction(id: string) {

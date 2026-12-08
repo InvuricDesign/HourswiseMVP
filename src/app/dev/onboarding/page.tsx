@@ -4,17 +4,21 @@ import { HomeScreen } from "@/components/hourswise/home/home-screen";
 import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { JoinRequestStatus } from "@/components/hourswise/onboarding/join-request-status";
 import { WelcomeFlow } from "@/components/hourswise/onboarding/welcome-flow";
-import { PortalHomePlaceholder, PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
+import { PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
+import { PortalShell } from "@/components/hourswise/portal/portal-kit";
+import { PortalHomeScreen, PortalProjectScreen, PortalSettingsScreen, type PortalTab } from "@/components/hourswise/portal/portal-screens";
 import { WorkspaceDeleted } from "@/components/hourswise/settings/workspace-deleted";
 import { countryOptions } from "@/lib/countries";
 import { workspaceDefaultsFor } from "@/lib/countries";
 import type { Invitation } from "@/server/domain/invitation";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
+import { PORTAL_TODAY, portalHome, portalMe, portalProject } from "./portal-samples";
 
 /**
  * Design review gallery for M01 screens that need a signed in person (development only).
  * /dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|
- * invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late
+ * invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|portal-empty|portal-project (&tab=status|timeline|actions|documents|reports|changes)|
+ * portal-project-empty|portal-preview|portal-settings|deleted-admin|deleted-member|deleted-late
  */
 
 const invite: Invitation = {
@@ -32,8 +36,19 @@ const invite: Invitation = {
     hasAccount: true,
 };
 
-export default async function DevOnboardingPage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
-    const { screen = "welcome" } = await searchParams;
+export default async function DevOnboardingPage({ searchParams }: { searchParams: Promise<{ screen?: string; tab?: string }> }) {
+    const { screen = "welcome", tab } = await searchParams;
+    const portal = (body: React.ReactNode, previewOf: { projectId: string; name: string } | null = null) => (
+        <PortalShell
+            vendor={{ name: "Invuric Technologies", logoUrl: null }}
+            user={{ name: "Charito Reyes", role: "Client Executive", org: "Flick Anticimex" }}
+            previewOf={previewOf}
+            links={{ home: "/dev/onboarding?screen=portal-home", settings: "/dev/onboarding?screen=portal-settings" }}
+        >
+            {body}
+        </PortalShell>
+    );
+    const portalTab = (["status", "timeline", "actions", "documents", "reports", "changes"].includes(tab ?? "") ? tab : "status") as PortalTab;
     const flow = (phase: "welcome" | "details" | "duplicate" | "how") => (
         <WelcomeFlow
             firstName="Ankit"
@@ -158,19 +173,36 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
         case "portal-welcome":
             return <PortalWelcome vendor={{ name: "Invuric Technologies", logoUrl: null }} />;
         case "portal-home":
-            return (
-                <PortalHomePlaceholder
-                    vendor={{ name: "Invuric Technologies", logoUrl: null }}
-                    user={{ name: "Charito Reyes", role: "Client Executive", org: "Flick Anticimex" }}
-                    otherWorkspaces={[]}
-                    onSwitch={async () => {
-                        "use server";
-                    }}
-                    onSignOut={async () => {
-                        "use server";
-                    }}
-                />
+        case "portal-empty":
+            return portal(
+                <PortalHomeScreen
+                    home={portalHome(screen === "portal-empty")}
+                    today={PORTAL_TODAY}
+                    vendorName="Invuric Technologies"
+                    readOnly
+                    projectHref="/dev/onboarding?screen=portal-project"
+                />,
             );
+        case "portal-project":
+        case "portal-project-empty":
+        case "portal-preview":
+            return portal(
+                <PortalProjectScreen
+                    view={portalProject({ empty: screen === "portal-project-empty" })}
+                    tab={portalTab}
+                    today={PORTAL_TODAY}
+                    colleagues={[
+                        { userId: "c1", name: "Charito Reyes" },
+                        { userId: "c2", name: "Paul Tan" },
+                    ]}
+                    readOnly
+                    homeHref="/dev/onboarding?screen=portal-home"
+                    base={`/dev/onboarding?screen=${screen}`}
+                />,
+                screen === "portal-preview" ? { projectId: "#", name: "Charito Reyes" } : null,
+            );
+        case "portal-settings":
+            return portal(<PortalSettingsScreen me={portalMe} readOnly homeHref="/dev/onboarding?screen=portal-home" />);
         case "deleted-admin":
         case "deleted-member":
         case "deleted-late": {

@@ -4,9 +4,11 @@ import { useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, ClockRewind, Mail01, Minus, Plus } from "@untitledui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { sendBaselineAction } from "@/app/(app)/coordination-actions";
 import { compareBaselinesAction, setPlanChangesAction } from "@/app/(app)/projects/[id]/plan/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { Sheet } from "@/components/hourswise/people/people-kit";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { PLAN_CHANGE_LABELS, type PlanChangePolicy } from "@/server/domain/company";
 import type { PlanComparison } from "@/server/domain/plan";
@@ -25,6 +27,7 @@ const fmt = (iso: string) =>
     new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const KIND = { approval: "Plan approved", apply_now: "Applied by PM, agreed outside Hourswise", change_request: "Change request approved" } as const;
 const HOW: Record<string, string> = { email: "by email", call: "on a call", meeting: "in a meeting", other: "" };
+const RESPONDED: Record<string, string> = { approved: "Approved", acknowledged: "Acknowledged", rejected: "Rejected" };
 const days = (n: number) => `${n > 0 ? "+" : ""}${n} working day${Math.abs(n) === 1 ? "" : "s"}`;
 
 /** Baselines (M07.08): every version with its record, and a comparison of any two. */
@@ -38,7 +41,10 @@ export const BaselinesScreen = ({
     workspaceDefault,
     preview = false,
     initialCompare = null,
+    clients = null,
 }: {
+    /** Client users the PM can send the newest version to (Spec D M14.05); null hides Send to client. */
+    clients?: { userId: string; name: string; approver: boolean }[] | null;
     projectId: string;
     projectName: string;
     baselines: BaselineRow[];
@@ -57,6 +63,7 @@ export const BaselinesScreen = ({
     const [result, setResult] = useState(initialCompare);
     const [error, setError] = useState<string | null>(null);
     const [saved, setSaved] = useState<string | null>(null);
+    const [sending, setSending] = useState<number | null>(null);
 
     const compare = () =>
         startTransition(async () => {
@@ -138,12 +145,22 @@ export const BaselinesScreen = ({
                                                 </dd>
                                             </dl>
                                         )}
-                                        <p className="mt-3 flex items-center gap-1.5 text-sm text-tertiary">
-                                            <Mail01 className="size-4 text-fg-quaternary" />
-                                            {b.clientResponse
-                                                ? `${b.clientResponse.response} by ${b.clientResponse.by}, ${fmt(b.clientResponse.at)}`
-                                                : "No client response recorded. Sending to the client arrives with the client portal."}
-                                        </p>
+                                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                                            <p className="flex flex-1 items-center gap-1.5 text-sm text-tertiary">
+                                                <Mail01 className="size-4 text-fg-quaternary" />
+                                                {b.clientResponse
+                                                    ? `${RESPONDED[b.clientResponse.response] ?? b.clientResponse.response} by ${b.clientResponse.by}, ${fmt(b.clientResponse.at)}`
+                                                    : "No client response recorded."}
+                                            </p>
+                                            {clients && b.version === newest && (
+                                                <Button size="sm" color="secondary" onClick={() => setSending(b.version)} isDisabled={!clients.length}>
+                                                    Send to client
+                                                </Button>
+                                            )}
+                                        </div>
+                                        {clients && !clients.length && b.version === newest && (
+                                            <p className="mt-1 text-xs text-quaternary">Invite a client user to this project to send them the plan.</p>
+                                        )}
                                     </li>
                                 ))}
                             </ol>
@@ -268,6 +285,131 @@ export const BaselinesScreen = ({
                     </div>
                 )}
             </div>
+            {sending !== null && clients && (
+                <SendPlanSheet
+                    projectId={projectId}
+                    version={sending}
+                    clients={clients}
+                    preview={preview}
+                    onClose={() => setSending(null)}
+                    onSent={(text) => (setSending(null), setSaved(text), router.refresh())}
+                />
+            )}
         </>
+    );
+};
+
+/** Send a plan version to client users to acknowledge or approve (M14.05). Approve goes to Approvers only. */
+const SendPlanSheet = ({
+    projectId,
+    version,
+    clients,
+    preview,
+    onClose,
+    onSent,
+}: {
+    projectId: string;
+    version: number;
+    clients: { userId: string; name: string; approver: boolean }[];
+    preview: boolean;
+    onClose: () => void;
+    onSent: (text: string) => void;
+}) => {
+    const canApprove = clients.some((c) => c.approver);
+    const [kind, setKind] = useState<"acknowledge" | "approve">(canApprove ? "approve" : "acknowledge");
+    const [to, setTo] = useState<Set<string>>(
+        new Set(
+            clients
+                .filter((c) => (canApprove ? c.approver : true))
+                .map((c) => c.userId)
+                .slice(0, 1),
+        ),
+    );
+    const [summary, setSummary] = useState(`Here is version ${version} of the plan for your ${canApprove ? "approval" : "review"}.`);
+    const [due, setDue] = useState("");
+    const [error, setError] = useState<string | null>(null);
+    const [pending, start] = useTransition();
+    const eligible = clients.filter((c) => kind === "acknowledge" || c.approver);
+    const send = () =>
+        start(async () => {
+            setError(null);
+            if (preview) return setError("This is a preview. Nothing is sent.");
+            const recipients = [...to].filter((id) => eligible.some((c) => c.userId === id));
+            const r = await sendBaselineAction(projectId, { version, kind, summary, recipients, dueDate: due || null }).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
+            if (!r.ok) return setError(r.message);
+            onSent(r.message ?? "Sent.");
+        });
+    return (
+        <Sheet
+            open
+            onClose={onClose}
+            title={`Send plan v${version} to the client`}
+            description="They see the plan in their portal and answer there. The first answer from the people you pick counts."
+            actions={
+                <>
+                    <Button color="secondary" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button isLoading={pending} onClick={send} isDisabled={!to.size}>
+                        Send
+                    </Button>
+                </>
+            }
+        >
+            {error && <FormAlert>{error}</FormAlert>}
+            <fieldset className="flex flex-col gap-2 text-sm">
+                <legend className="mb-1 font-medium text-secondary">What you need</legend>
+                <label className="flex items-center gap-2">
+                    <input type="radio" name="kind" checked={kind === "approve"} disabled={!canApprove} onChange={() => setKind("approve")} /> Approval
+                    {!canApprove && <span className="text-xs text-quaternary">No client user on this project is an Approver.</span>}
+                </label>
+                <label className="flex items-center gap-2">
+                    <input type="radio" name="kind" checked={kind === "acknowledge"} onChange={() => setKind("acknowledge")} /> Acknowledgement
+                </label>
+            </fieldset>
+            <fieldset className="flex flex-col gap-2 text-sm">
+                <legend className="mb-1 font-medium text-secondary">Who answers</legend>
+                {eligible.map((c) => (
+                    <label key={c.userId} className="flex items-center gap-2">
+                        <input
+                            type="checkbox"
+                            checked={to.has(c.userId)}
+                            onChange={(e) =>
+                                setTo((x) => {
+                                    const n = new Set(x);
+                                    if (e.target.checked) n.add(c.userId);
+                                    else n.delete(c.userId);
+                                    return n;
+                                })
+                            }
+                        />
+                        {c.name}
+                        {c.approver && <span className="text-xs text-tertiary">Approver</span>}
+                    </label>
+                ))}
+            </fieldset>
+            <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-secondary">Note for the client</span>
+                <textarea
+                    rows={3}
+                    maxLength={5000}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-secondary">Answer by (optional)</span>
+                <input
+                    type="date"
+                    value={due}
+                    onChange={(e) => setDue(e.target.value)}
+                    className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset"
+                />
+            </label>
+        </Sheet>
     );
 };

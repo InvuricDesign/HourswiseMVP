@@ -2,7 +2,7 @@
 
 import { Archive } from "@untitledui/icons";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
-import { BudgetAccessForm, DangerZone, HealthSettingsForm, ProjectDetailsForm } from "@/components/hourswise/projects/project-details-form";
+import { BudgetAccessForm, ClientStatusForm, DangerZone, HealthSettingsForm, ProjectDetailsForm } from "@/components/hourswise/projects/project-details-form";
 import type { BudgetVisibility } from "@/server/domain/project";
 import type { DetailsValues } from "@/components/hourswise/projects/details-fields";
 import type { HealthSettings } from "@/server/domain/health";
@@ -28,6 +28,8 @@ export const ProjectSettingsScreen = (p: {
     workspaceBudgetRule: BudgetVisibility;
     /** Daily check-ins for this project (Spec C M08.02). */
     checkIns?: CheckInSettingsView | null;
+    /** Spec D M14.02: the status is hidden from the client portal. */
+    clientStatusHidden?: boolean;
 }) => (
     <>
         <ProjectHeader projectId={p.projectId} projectName={p.projectName} active="settings" assistant={!p.preview} />
@@ -59,6 +61,7 @@ export const ProjectSettingsScreen = (p: {
                     {p.canSeeBudget && <BudgetAccessForm projectId={p.projectId} value={p.budgetVisibility} workspaceDefault={p.workspaceBudgetRule} preview={p.preview} />}
                     {p.checkIns && <CheckInSettingsForm projectId={p.projectId} view={p.checkIns} preview={p.preview} />}
                     <HealthSettingsForm projectId={p.projectId} initial={p.health} preview={p.preview} />
+                    {p.kind === "client" && <ClientStatusForm projectId={p.projectId} hidden={!!p.clientStatusHidden} preview={p.preview} />}
                     <section className="hw-rise rounded-xl border border-secondary p-5">
                         <h2 className="font-display text-md font-semibold text-primary">Changes to the agreed plan</h2>
                         <p className="text-sm text-tertiary">

@@ -9,8 +9,7 @@
 --   log links to a change request: 1 | PM saves a scan: 1
 --   member sees requests 2, costs 0, member setting a cost: refused, member deciding someone else's request: captured
 --   member sees scans 0, member saving a scan: refused | stranger sees requests 0, costs 0, scans 0
--- A client user's own answer (respond_change_request) needs a client account; its rules are in the unit tests until
--- the portal (Spec D) adds a client to this check.
+-- The client's answer now goes through portal_respond (Spec D, 18 Dec migration); see 20261218090000_client_portal.sql.
 
 do $$
 declare
@@ -40,8 +39,6 @@ begin
     out := out || ' | FAIL: the PM recorded the client''s approval';
   exception when others then out := out || ' | PM writing the client''s answer: refused';
   end;
-  r := public.respond_change_request(c1, 1, 'approved', null);
-  out := out || ' | non client answering: ' || (r->>'reason');
 
   r := public.save_baseline(p1, '{"items":[],"dependencies":[]}'::jsonb, 'approval', '{}'::jsonb);
   r := public.save_baseline(p1, '{"items":[],"dependencies":[]}'::jsonb, 'change_request', jsonb_build_object('changeRequestId', c1));

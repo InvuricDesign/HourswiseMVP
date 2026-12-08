@@ -1,3 +1,4 @@
+import { workingDaysOverdue } from "@/server/domain/client-action";
 import { todayIn } from "@/lib/time-zones";
 import { readStaleSettings, staleFlags } from "@/server/domain/check-in";
 import { WorkspaceConfig } from "@/server/domain/company";
@@ -22,6 +23,8 @@ export class HealthService {
         private readonly risks: Pick<RiskRepository, "openBlockers"> | null = null,
         /** Last progress per item (Spec C M08.06): stale in progress tasks count toward health. */
         private readonly activity: Pick<CheckInRepository, "activity"> | null = null,
+        /** Client actions (Spec D M14): overdue past the escalation threshold make the project At risk (M05.05). */
+        private readonly clientActions: { clientActions(projectIds: string[]): Promise<{ projectId: string; title: string; status: string; dueDate: string | null }[]> } | null = null,
     ) {}
 
     async forProjects(projects: HealthProject[], company: { settings: unknown; timezone?: string | null }): Promise<Map<string, HealthView>> {
@@ -32,6 +35,7 @@ export class HealthService {
             this.risks ? this.risks.openBlockers(ids) : Promise.resolve(new Map()),
         ]);
         const activity = this.activity ? await this.activity.activity(ids).catch(() => new Map()) : new Map();
+        const client = this.clientActions ? await this.clientActions.clientActions(ids).catch(() => []) : [];
         const { calendar } = PlanService.calendarFor(company.settings);
         const today = todayIn(company.timezone ?? null);
         const escalationDays = WorkspaceConfig.fromStored(company.settings).governance.escalationDays;
@@ -50,9 +54,14 @@ export class HealthService {
                       .filter((f) => f.kind === "stale")
                       .map((f) => f.itemId)
                 : [];
+            const overdueClientActions = client
+                .filter((a) => a.projectId === p.id && a.status === "open")
+                .map((a) => ({ title: a.title, workingDaysOverdue: workingDaysOverdue(a.dueDate, today, calendar) }))
+                .filter((a) => a.workingDaysOverdue > 0);
             out.set(
                 p.id,
                 projectHealth({
+                    overdueClientActions,
                     project: p,
                     plan,
                     baseline: baselines.get(p.id) ?? null,

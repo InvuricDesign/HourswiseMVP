@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, Copy01, MessageQuestionCircle, Plus, Send01, Stars02 } from "@untitledui/icons";
+import { sendQuestionsAction } from "@/app/(app)/coordination-actions";
 import { addGapAction, draftQuestionsAction, gapStatusAction, resolveGapAction, saveQuestionsAction } from "@/app/(app)/projects/[id]/documents/actions";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
@@ -76,7 +77,11 @@ export const GapsTab = ({ data }: { data: DocumentsData }) => {
                     </button>
                 ))}
                 <span className="flex-1" />
-                {blocking > 0 && <span className="text-sm font-semibold text-error-primary">{blocking} block{blocking === 1 ? "s" : ""} the start</span>}
+                {blocking > 0 && (
+                    <span className="text-sm font-semibold text-error-primary">
+                        {blocking} block{blocking === 1 ? "s" : ""} the start
+                    </span>
+                )}
                 {data.canWork && (
                     <Button size="sm" color="secondary" iconLeading={Plus} onClick={() => setAdding(true)}>
                         Add a gap
@@ -107,7 +112,9 @@ export const GapsTab = ({ data }: { data: DocumentsData }) => {
             )}
 
             {shown.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-secondary px-5 py-10 text-center text-sm text-tertiary">No {filter === "all" ? "" : filter} gaps.</p>
+                <p className="rounded-xl border border-dashed border-secondary px-5 py-10 text-center text-sm text-tertiary">
+                    No {filter === "all" ? "" : filter} gaps.
+                </p>
             ) : (
                 <ul className="flex flex-col gap-3">
                     {shown.map((g) => (
@@ -143,9 +150,20 @@ const AddGap = ({ data, onClose }: { data: DocumentsData; onClose: () => void })
     return (
         <SectionCard title="Add a gap" className="hw-rise">
             <div className="flex flex-col gap-3">
-                <Input aria-label="What is missing or unclear" value={text} onChange={setText} placeholder="e.g. The SOW doesn't say who hosts the app" autoFocus />
+                <Input
+                    aria-label="What is missing or unclear"
+                    value={text}
+                    onChange={setText}
+                    placeholder="e.g. The SOW doesn't say who hosts the app"
+                    autoFocus
+                />
                 <div className="flex flex-wrap items-center gap-3">
-                    <Select value={type} onChange={(v) => setType(v as Gap["type"])} options={Object.entries(GAP_TYPE_LABELS).map(([value, label]) => ({ value, label }))} className="w-52" />
+                    <Select
+                        value={type}
+                        onChange={(v) => setType(v as Gap["type"])}
+                        options={Object.entries(GAP_TYPE_LABELS).map(([value, label]) => ({ value, label }))}
+                        className="w-52"
+                    />
                     <Select
                         value={importance}
                         onChange={(v) => setImportance(v as Gap["importance"])}
@@ -201,7 +219,13 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
         <li className={cx("hw-rise rounded-xl border bg-primary p-4", selected ? "border-brand" : "border-secondary")}>
             <div className="flex gap-3">
                 {live && data.canWork && (
-                    <input type="checkbox" aria-label={`Select: ${gap.text}`} className="mt-1 size-4 accent-brand-600" checked={selected} onChange={(e) => onSelect(e.target.checked)} />
+                    <input
+                        type="checkbox"
+                        aria-label={`Select: ${gap.text}`}
+                        className="mt-1 size-4 accent-brand-600"
+                        checked={selected}
+                        onChange={(e) => onSelect(e.target.checked)}
+                    />
                 )}
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -212,7 +236,7 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
                                 <Stars02 className="size-3" /> Suggested
                             </Chip>
                         )}
-                        {gap.status === "resolved" && <Chip className="bg-success-primary text-success-primary ring-success_subtle">Resolved</Chip>}
+                        {gap.status === "resolved" && <Chip className="ring-success_subtle bg-success-primary text-success-primary">Resolved</Chip>}
                         {gap.status === "dismissed" && <Chip className="bg-secondary text-tertiary ring-secondary">Dismissed</Chip>}
                         {gap.askedAt && live && <Chip className="bg-secondary text-tertiary ring-secondary">Asked</Chip>}
                     </div>
@@ -232,11 +256,22 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
 
                     {mode === "dismiss" && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <Input aria-label="Why dismiss" className="min-w-64 flex-1" value={reason} onChange={setReason} placeholder="Why it doesn't matter" autoFocus />
+                            <Input
+                                aria-label="Why dismiss"
+                                className="min-w-64 flex-1"
+                                value={reason}
+                                onChange={setReason}
+                                placeholder="Why it doesn't matter"
+                                autoFocus
+                            />
                             <Button size="sm" color="secondary" onClick={() => setMode("none")}>
                                 Cancel
                             </Button>
-                            <Button size="sm" isDisabled={!reason.trim() || pending} onClick={() => act(() => gapStatusAction(data.projectId, gap.id, "dismiss", reason))}>
+                            <Button
+                                size="sm"
+                                isDisabled={!reason.trim() || pending}
+                                onClick={() => act(() => gapStatusAction(data.projectId, gap.id, "dismiss", reason))}
+                            >
                                 Dismiss
                             </Button>
                         </div>
@@ -267,13 +302,25 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
                                             setRequirementId(id);
                                             setValue(data.requirements.find((r) => r.id === id)?.statement ?? "");
                                         }}
-                                        options={[{ value: "", label: "Choose" }, ...data.requirements.map((r) => ({ value: r.id, label: `${requirementCode(r.number)} ${r.statement.slice(0, 60)}` }))]}
+                                        options={[
+                                            { value: "", label: "Choose" },
+                                            ...data.requirements.map((r) => ({
+                                                value: r.id,
+                                                label: `${requirementCode(r.number)} ${r.statement.slice(0, 60)}`,
+                                            })),
+                                        ]}
                                         className="w-72"
                                     />
                                 )}
                             </div>
                             {(target === "requirement" || target === "new_requirement") && (
-                                <TextArea aria-label="Requirement as it now stands" value={value} onChange={setValue} rows={2} placeholder="The requirement as it now stands" />
+                                <TextArea
+                                    aria-label="Requirement as it now stands"
+                                    value={value}
+                                    onChange={setValue}
+                                    rows={2}
+                                    placeholder="The requirement as it now stands"
+                                />
                             )}
                             <div className="flex gap-2">
                                 <Button size="sm" color="secondary" onClick={() => setMode("none")}>
@@ -282,7 +329,9 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
                                 <Button
                                     size="sm"
                                     isDisabled={!answer.trim() || pending}
-                                    onClick={() => act(() => resolveGapAction(data.projectId, gap.id, { answer, target, value, requirementId: requirementId || null }))}
+                                    onClick={() =>
+                                        act(() => resolveGapAction(data.projectId, gap.id, { answer, target, value, requirementId: requirementId || null }))
+                                    }
                                 >
                                     Resolve
                                 </Button>
@@ -294,7 +343,13 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
                 {data.canWork && mode === "none" && (
                     <div className="flex shrink-0 flex-wrap items-start justify-end gap-2">
                         {gap.status === "suggested" && (
-                            <Button size="sm" color="secondary" iconLeading={Check} isDisabled={pending} onClick={() => act(() => gapStatusAction(data.projectId, gap.id, "keep"))}>
+                            <Button
+                                size="sm"
+                                color="secondary"
+                                iconLeading={Check}
+                                isDisabled={pending}
+                                onClick={() => act(() => gapStatusAction(data.projectId, gap.id, "keep"))}
+                            >
                                 Keep
                             </Button>
                         )}
@@ -309,7 +364,12 @@ const GapCard = ({ data, gap, selected, onSelect }: { data: DocumentsData; gap: 
                             </>
                         )}
                         {!live && (
-                            <Button size="sm" color="tertiary" isDisabled={pending} onClick={() => act(() => gapStatusAction(data.projectId, gap.id, "reopen"))}>
+                            <Button
+                                size="sm"
+                                color="tertiary"
+                                isDisabled={pending}
+                                onClick={() => act(() => gapStatusAction(data.projectId, gap.id, "reopen"))}
+                            >
                                 Reopen
                             </Button>
                         )}
@@ -327,6 +387,8 @@ const QuestionsDialog = ({ data, gapIds, onClose, onDone }: { data: DocumentsDat
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
     const [copied, setCopied] = useState(false);
+    const [to, setTo] = useState(data.clients?.[0]?.userId ?? "");
+    const [due, setDue] = useState("");
 
     const draft = () =>
         start(async () => {
@@ -335,7 +397,10 @@ const QuestionsDialog = ({ data, gapIds, onClose, onDone }: { data: DocumentsDat
                 setGroups([{ topic: "Questions", questions: gapIds.map((id) => ({ gapId: id, question: data.gaps.find((g) => g.id === id)?.text ?? "" })) }]);
                 return;
             }
-            const r = await draftQuestionsAction(data.projectId, gapIds).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+            const r = await draftQuestionsAction(data.projectId, gapIds).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
             if (!r.ok) return setError(r.message);
             setGroups(r.groups);
             setByAi(r.byAi);
@@ -352,6 +417,18 @@ const QuestionsDialog = ({ data, gapIds, onClose, onDone }: { data: DocumentsDat
     const flat = (groups ?? []).flatMap((g) => g.questions);
     const edit = (gi: number, qi: number, question: string) =>
         setGroups((gs) => gs!.map((g, i) => (i !== gi ? g : { ...g, questions: g.questions.map((q, j) => (j === qi ? { ...q, question } : q)) })));
+
+    const send = () =>
+        start(async () => {
+            setError(null);
+            if (data.preview) return setError("This is a preview. Nothing is sent.");
+            const r = await sendQuestionsAction(data.projectId, { ownerId: to, dueDate: due || null, questions: flat }).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
+            if (!r.ok) return setError(r.message);
+            onDone();
+        });
 
     const copy = () =>
         start(async () => {
@@ -381,10 +458,12 @@ const QuestionsDialog = ({ data, gapIds, onClose, onDone }: { data: DocumentsDat
             }
             actions={
                 <>
-                    <span className="mr-auto self-center">
-                        <ComingNote>Send to the client arrives with the client portal.</ComingNote>
-                    </span>
-                    <Button color="secondary" iconLeading={Send01} isDisabled>
+                    {!data.clients?.length && (
+                        <span className="mr-auto self-center">
+                            <ComingNote>Invite a client user to this project to send questions to their portal.</ComingNote>
+                        </span>
+                    )}
+                    <Button color="secondary" iconLeading={Send01} isDisabled={!groups || pending || !to} onClick={send}>
                         Send to client
                     </Button>
                     <Button iconLeading={copied ? Check : Copy01} isDisabled={!groups || pending} onClick={copy}>
@@ -399,11 +478,38 @@ const QuestionsDialog = ({ data, gapIds, onClose, onDone }: { data: DocumentsDat
                 </p>
             )}
             {error && <FormAlert>{error}</FormAlert>}
+            {!!data.clients?.length && groups && (
+                <div className="flex flex-wrap items-end gap-3 rounded-lg bg-secondary p-3">
+                    <Select
+                        label="Send to"
+                        className="min-w-48 flex-1"
+                        value={to}
+                        onChange={setTo}
+                        options={data.clients.map((c) => ({ value: c.userId, label: c.name }))}
+                    />
+                    <label className="flex flex-col gap-1.5 text-sm">
+                        <span className="font-medium text-secondary">Answer by</span>
+                        <input
+                            type="date"
+                            value={due}
+                            onChange={(e) => setDue(e.target.value)}
+                            className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset"
+                        />
+                    </label>
+                    <p className="w-full text-xs text-tertiary">They answer each question in their portal; the gaps are marked Asked.</p>
+                </div>
+            )}
             {groups?.map((g, gi) => (
                 <div key={`${g.topic}-${gi}`} className="flex flex-col gap-2">
                     <p className="font-display text-sm font-semibold text-primary">{g.topic}</p>
                     {g.questions.map((q, qi) => (
-                        <TextArea key={q.gapId} aria-label={`Question ${qi + 1} about ${g.topic}`} value={q.question} onChange={(v) => edit(gi, qi, v)} rows={2} />
+                        <TextArea
+                            key={q.gapId}
+                            aria-label={`Question ${qi + 1} about ${g.topic}`}
+                            value={q.question}
+                            onChange={(v) => edit(gi, qi, v)}
+                            rows={2}
+                        />
                     ))}
                 </div>
             ))}

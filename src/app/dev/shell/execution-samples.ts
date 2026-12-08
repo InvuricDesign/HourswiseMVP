@@ -125,6 +125,7 @@ export const registerSample = (empty = false): RegisterView => ({
         { userId: U.dev, name: "Dev Mehta" },
         { userId: U.priya, name: "Priya Nair" },
     ],
+    clients: [{ userId: "client-paul", name: "Paul Grant" }],
     tasks: items.filter((i) => i.type !== "phase").map((i) => ({ id: i.id, title: i.title, type: i.type })),
     redAfterDays: 2,
 });

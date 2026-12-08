@@ -173,24 +173,18 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 
 ### M14 Client portal
 
-- [ ] M10.01: Create client action on a blocker waiting on the client (shown disabled until the portal). The blocker then follows that client action's status, reminders and escalation.
-- [ ] M10.01: a blocker caused by a client action is client visible.
+Built in Spec D Part 1 (8 Dec 2026), removed from this list: Create client action on a blocker and the blocker becoming client visible (M10.01); overdue client actions past the threshold make health At risk (M05.05); the portal home with status and pending actions (M01.06.S2, M01.11.S1); only Approvers can be asked to approve, in the portal too (M03.05.S1); the Clients list counts pending client actions (M03.03); rejected requests and overdue client actions in Needs your attention (M04.03 types 3 and 4); Requests I'm chasing (M04.04); a client owned action appears in the portal (M09.02); the client approves a change request in the portal with name, date and version (M11.04 AC); a client requests a change from the portal (M11.01); the portal shows changes with their status (M11.07).
 
-- [ ] M05.10: Given a deleted project, when a client user opens a link to it, then they see "This project is no longer available." Built for workspace members; the portal page arrives with M14. Archived projects stay readable to client users in the portal.
-- [ ] M05.05: overdue client actions past the escalation threshold make health At risk (rule built and unit tested; client actions arrive with M14).
+Still open:
 
-- [ ] M01.06.S2 and M01.11.S1: the full portal home (status, pending actions). Spec A ships the portal welcome and a simple portal home listing the client's projects.
-- [ ] M03.05.S1: Given a client user without Approver, when a PM sends an Approve request, then that person cannot be chosen; Acknowledge requests can still go to them.
+- [ ] M05.10: Given a deleted project, when a client user opens a link to it, then they see "This project is no longer available." Archived projects stay readable to client users in the portal.
 - [ ] M03.05: removing Approver from someone with pending approval requests asks the PM to reassign them.
 - [ ] M03.07: removing a client user flags their pending client actions and requests to the PM.
-- [ ] M03.03: the Clients list counts pending client actions (shows None until client actions exist).
-- [ ] M03.03: a client's holidays are skipped when counting due dates and overdue days for client actions and approvals, and shown on the project timeline (the holidays are stored and edited today).
-- [ ] M04.03.S1: approval rejected or request expired (type 3) and client action overdue below threshold (type 4) appear.
-- [ ] M04.04.S1: PM's "Requests I'm chasing" group lists client actions and approvals they sent.
-- [ ] M09.02: Given an action owned by Charito (client), when kept, then it appears in her portal as a client action, with reminders and escalation. The action is stored and readable by her today; the portal shows it with M14.
-- [ ] M09.01: a client visible log entry shows in the portal (the PM can mark it today).
-- [ ] M11.04 AC: Given an Approve request, when Paul approves in the portal, then the change request shows "Approved by Paul" with the date and the version he saw. The answer function, the version check and the screen are built; the portal button arrives with M14.
-- [ ] M11.04: reminders and escalation for a change request the client hasn't answered follow the governance rules (M13, M14).
-- [ ] M11.01: a client user requests a change from the portal; it arrives as a Captured request (source "portal" is ready).
-- [ ] M11.07: the portal shows client visible changes that were sent, agreed or applied.
-- [ ] M03.05.S1 (respond side): the database answer function also checks Approver when the portal adds the client's own approval. Sending already lets only approvers be asked to approve.
+- [ ] M03.03: a client's holidays are skipped when counting due dates and overdue days for client actions and approvals, and shown on the project timeline.
+- [ ] M04.03 type 3: a request that expired without an answer (needs the reminder rules of M13).
+- [ ] M09.01: a client visible log entry shows in the portal's Recent updates (decisions marked client visible show today; documents shared and milestones completed are not yet listed there).
+- [ ] M11.04 and M14.03: reminders and escalation for client actions and requests follow the governance rules (M13, Spec D Part 2).
+- [ ] M14.02.S2: timeline zoom, and a link from a moved item to the change that moved it (the first agreed date shows faintly today).
+- [ ] M14.05.S1: attachments on an approval request (the summary and version show today).
+- [ ] M14.06.S1: reports and demos in the portal (M15.04, M16.03); the tab shows an empty state until then.
+- [ ] M14 human testing with a real client account: answering, uploading, reassigning and away dates are checked by unit tests and the database functions, not yet in the live database, because test client accounts can't be created from here.

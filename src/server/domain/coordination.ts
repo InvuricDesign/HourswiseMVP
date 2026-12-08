@@ -1,3 +1,4 @@
+import type { ClientKind, Question, SubjectType } from "@/server/domain/client-action";
 import { z } from "zod";
 import { type PlanDependency, type PlanItem, WorkCalendar, toDay } from "@/server/domain/plan";
 
@@ -32,9 +33,9 @@ export type LogEntry = {
     links: { planItemIds: string[]; riskIds: string[]; documentIds: string[]; changeRequestIds?: string[] };
 };
 
-export const ACTION_STATUSES = ["open", "done", "cancelled"] as const;
+export const ACTION_STATUSES = ["open", "waiting", "done", "cancelled"] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
-export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = { open: "Open", done: "Done", cancelled: "Cancelled" };
+export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = { open: "Open", waiting: "Waiting for confirmation", done: "Done", cancelled: "Cancelled" };
 
 export type ActionItem = {
     id: string;
@@ -44,7 +45,7 @@ export type ActionItem = {
     ownerName: string | null;
     dueDate: string | null;
     status: ActionStatus;
-    source: "manual" | "meeting" | "task" | "risk" | "check_in" | "next_step";
+    source: "manual" | "meeting" | "task" | "risk" | "check_in" | "next_step" | "gaps" | "change_request" | "baseline";
     logEntryId: string | null;
     planItemId: string | null;
     riskId: string | null;
@@ -52,6 +53,26 @@ export type ActionItem = {
     completedAt: string | null;
     createdBy: string | null;
     createdAt: string;
+    /** Spec D M14: what kind of action it is (client actions); internal actions are "task". */
+    kind?: ClientKind;
+    details?: string | null;
+    questions?: Question[];
+    answers?: string[] | null;
+    subjectType?: SubjectType | null;
+    subjectId?: string | null;
+    subjectVersion?: number | null;
+    summary?: string | null;
+    response?: "approved" | "acknowledged" | "rejected" | null;
+    responseReason?: string | null;
+    respondedBy?: string | null;
+    respondedAt?: string | null;
+    sharedLink?: string | null;
+    clientNote?: string | null;
+    documentIds?: string[];
+    submittedAt?: string | null;
+    confirmedAt?: string | null;
+    /** Owned by a client user: a client action in their portal (kept by the database). */
+    forClient?: boolean;
 };
 
 export function checkEntry(e: { kind: string; title: string; occurredOn: string; notes?: string | null; sourceLink?: string | null }): string | null {

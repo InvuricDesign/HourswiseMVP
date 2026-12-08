@@ -47,6 +47,8 @@ export type ProjectRecord = {
     healthNote: { text: string; by: string | null; at: string } | null;
     /** M05.05 thresholds, as stored; read with readHealthSettings. */
     healthSettings: unknown;
+    /** M14.02: the PM hid the status from the client portal. */
+    clientStatusHidden: boolean;
     /** Who sees the budget on this project; null follows the workspace (budget visibility, 8 Dec 2026). */
     budgetVisibility: BudgetVisibility | null;
     /** Whether the person reading this record may see the budget. When false the budget fields are always null. */
@@ -61,6 +63,7 @@ export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
 export type NewProjectRecord = Omit<
     ProjectRecord,
     | "id"
+    | "clientStatusHidden"
     | "status"
     | "createdAt"
     | "updatedAt"

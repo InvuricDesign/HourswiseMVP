@@ -40,6 +40,8 @@ import { ChangeService } from "@/server/services/change-service";
 import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
 import { ClientService } from "@/server/services/client-service";
 import { CoordinationService } from "@/server/services/coordination-service";
+import { SupabasePortalRepository } from "@/server/adapters/supabase/portal-repository";
+import { PortalService } from "@/server/services/portal-service";
 import { DocumentReader } from "@/server/services/document-reader";
 import { DocumentService } from "@/server/services/document-service";
 import { AvailabilityService, ProgressService, RiskService } from "@/server/services/execution-services";
@@ -102,9 +104,11 @@ export const services = cache(async () => {
     const checkInRepo = new SupabaseCheckInRepository(db);
     const workload = new WorkloadService(new SupabaseWorkloadRepository(db), availabilityRepo, planRepo, plans, ai);
     const progressRepo = new SupabaseProgressRepository(db);
-    const health = new HealthService(planRepo, riskRepo, checkInRepo);
+    const coordinationRepo = new SupabaseCoordinationRepository(db);
+    const health = new HealthService(planRepo, riskRepo, checkInRepo, coordinationRepo);
+    const portalRepo = new SupabasePortalRepository(db);
     const coordination: CoordinationService = new CoordinationService(
-        new SupabaseCoordinationRepository(db),
+        coordinationRepo,
         planRepo,
         plans,
         people,
@@ -113,6 +117,9 @@ export const services = cache(async () => {
         ai,
         notifications,
         history,
+        portalRepo,
+        riskRepo,
+        docRepo,
     );
     const checkIns = new CheckInService(checkInRepo, notifications, history, new CheckInLinks(serverEnv.checkInLinkSecret), systemCheckIns());
     const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
@@ -130,6 +137,7 @@ export const services = cache(async () => {
         ai,
         notifications,
         history,
+        coordination,
     );
     const riskScan = new RiskScanService(
         new SupabaseRiskScanRepository(db),
@@ -182,6 +190,7 @@ export const services = cache(async () => {
         coordination,
         changes,
         riskScan,
+        portal: new PortalService(portalRepo, storage),
         reader,
         progress: new ProgressService(progressRepo, risks, notifications),
         workload,
