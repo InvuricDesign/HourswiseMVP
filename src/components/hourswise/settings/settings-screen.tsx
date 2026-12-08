@@ -5,6 +5,7 @@ import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/mod
 import { Tabs } from "@/components/application/tabs/tabs";
 import { Button } from "@/components/base/buttons/button";
 import { PlanUsage } from "@/components/hourswise/plan/plan-usage";
+import { IntegrationsTab } from "@/components/hourswise/settings/integrations-tab";
 import {
     CompanyTab,
     type CompanyValues,
@@ -46,6 +47,7 @@ const TABS = [
     { id: "governance", label: "Governance" },
     { id: "ai", label: "AI" },
     { id: "projects", label: "Projects" },
+    { id: "integrations", label: "Integrations" },
     { id: "plan", label: "Plan and usage" },
     { id: "danger", label: "Danger zone" },
 ] as const;
@@ -124,6 +126,9 @@ export const SettingsScreen = ({ data, initialTab }: { data: SettingsScreenData;
                     </Tabs.Panel>
                     <Tabs.Panel id="projects">
                         <ProjectsTab initial={data.projects} members={data.members} />
+                    </Tabs.Panel>
+                    <Tabs.Panel id="integrations">
+                        <IntegrationsTab />
                     </Tabs.Panel>
                     <Tabs.Panel id="plan">
                         <PlanUsage view={data.plan} />

@@ -108,63 +108,6 @@ export const ClientsEmpty = ({ hrefFor = id }: Linker) => (
     </PageFrame>
 );
 
-type Tool = { name: string; monogram: string; category: string; description: string };
-
-const TOOLS: { group: string; description: string; tools: Tool[] }[] = [
-    {
-        group: "Task tracking",
-        description: "Task status and updates flow in automatically. These tools stay the source of truth.",
-        tools: [
-            { name: "Jira", monogram: "J", category: "Task tracking", description: "Sync issues, status and check-in updates both ways." },
-            { name: "Asana", monogram: "A", category: "Task tracking", description: "Bring tasks and progress into project health." },
-            { name: "Monday", monogram: "M", category: "Task tracking", description: "Follow boards and items without double entry." },
-        ],
-    },
-    {
-        group: "Communication",
-        description: "Send check-ins and updates where your team already talks.",
-        tools: [
-            { name: "Microsoft Teams", monogram: "T", category: "Communication", description: "Check-ins, alerts and meeting notes in Teams." },
-            { name: "Slack", monogram: "S", category: "Communication", description: "Daily check-ins and blocker alerts in channels." },
-            { name: "Google Workspace", monogram: "G", category: "Communication", description: "Calendar for meetings, Drive for documents." },
-        ],
-    },
-];
-
-export const IntegrationsCatalog = () => (
-    <PageFrame title="Integrations" description="Connect the tools your team already uses. Everything in Hourswise also works without them.">
-        <div className="flex flex-col gap-10">
-            {TOOLS.map((section, s) => (
-                <section key={section.group} className="flex hw-rise flex-col gap-4" style={{ animationDelay: `${60 + s * 60}ms` }}>
-                    <div>
-                        <h2 className="font-display text-md font-semibold text-primary">{section.group}</h2>
-                        <p className="text-sm text-tertiary">{section.description}</p>
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                        {section.tools.map((tool) => (
-                            <div key={tool.name} className="flex flex-col gap-5 rounded-xl border border-secondary bg-primary p-5 transition hover:shadow-sm">
-                                <div className="flex items-start justify-between">
-                                    <span className="flex size-10 items-center justify-center rounded-lg bg-secondary font-display text-md font-semibold text-secondary ring-1 ring-secondary">
-                                        {tool.monogram}
-                                    </span>
-                                    <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-tertiary">Coming soon</span>
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <h3 className="text-md font-semibold text-primary">{tool.name}</h3>
-                                    <p className="text-sm text-tertiary">{tool.description}</p>
-                                </div>
-                                <Button size="sm" color="secondary" isDisabled className="w-fit">
-                                    Connect
-                                </Button>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-            ))}
-        </div>
-    </PageFrame>
-);
-
 export const SettingsPlaceholder = () => (
     <PageFrame title="Settings" description="Your profile and workspace settings.">
         <EmptyState size="md" icon={Settings01} title="Settings are on the way" description="Profile, workspace and notification settings will live here." />

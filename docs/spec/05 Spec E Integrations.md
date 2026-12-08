@@ -173,6 +173,10 @@ The connector framework is built once with Jira; each later integration reuses i
 - Linked files follow Hourswise visibility, but access is still controlled by the provider: a client user may need access granted in SharePoint itself; Hourswise says so when they can't open it.
 - A client action marked Shared elsewhere with a SharePoint link (Spec D, M14.04) can be confirmed by the PM directly from the linked file.
 
+## Placeholder build notes (8 December 2026)
+
+Agreed with Ankit in the build plan (8 December 2026): until the connectors are built, Settings has an Integrations tab for Admins that lists every tool as Coming soon, in the build order above, with what it will do and who connects it. This replaces "hidden until built" in M18.01 for the Settings page only. No connection, sync or write back exists yet; nothing on the page can be clicked to connect. The PM's project level Integrations (project settings) stays hidden until built. Each integration is detailed in its own session before it is built (needs an engineer: provider apps, OAuth and webhooks).
+
 ## Spec E decisions needed
 
 All confirmed by Ankit on 7 December 2026 as the first version.
