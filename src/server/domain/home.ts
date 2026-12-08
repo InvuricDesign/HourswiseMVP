@@ -20,6 +20,9 @@ export type HomeProject = {
     hasScope: boolean;
     hasBaseline: boolean;
     nextMilestone: { title: string; date: string } | null;
+    /** Client users on the project or invited to it (setup item, M05.03). */
+    clientPeople: number;
+    setupMarks: { no_documents?: boolean; no_checkins?: boolean };
 };
 
 /* ------------------------------------ Health ------------------------------------ */

@@ -99,6 +99,17 @@ export class SupabaseJobsRepository implements JobsRepository {
         return data.length;
     }
 
+    async purgeOldDrafts(): Promise<number> {
+        const { data, error } = await this.db.rpc("purge_old_setup_drafts");
+        if (error || !Array.isArray(data)) return 0;
+        for (const d of data as { company_id: string; draft_id: string }[]) {
+            const files = await this.listAll("project-documents", `${d.company_id}/drafts/${d.draft_id}`);
+            // Only drafts never created reach here: Create removes the draft row and the files stay with the project.
+            if (files.length) await this.db.storage.from("project-documents").remove(files);
+        }
+        return data.length;
+    }
+
     /** Every file under a folder, walking sub folders. */
     private async listAll(bucket: string, prefix: string): Promise<string[]> {
         const out: string[] = [];

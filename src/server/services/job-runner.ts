@@ -25,7 +25,7 @@ export class JobRunner {
     async runAll(): Promise<JobReport[]> {
         // System notification emails first, so they can go out in this same run.
         const systemEmails = await this.emailSystemNotifications();
-        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces()];
+        return [systemEmails, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts()];
     }
 
     async sendDueEmails(): Promise<JobReport> {
@@ -72,6 +72,13 @@ export class JobRunner {
         if (!this.jobs) return { job: "purge_deleted_workspaces", ran: false, detail: SKIPPED };
         const removed = await this.jobs.purgeDeletedWorkspaces();
         return { job: "purge_deleted_workspaces", ran: true, detail: `${removed} removed.` };
+    }
+
+    /** M05.04: project drafts are kept 30 days, then removed with their files. */
+    async purgeOldDrafts(): Promise<JobReport> {
+        if (!this.jobs) return { job: "purge_old_drafts", ran: false, detail: SKIPPED };
+        const removed = await this.jobs.purgeOldDrafts();
+        return { job: "purge_old_drafts", ran: true, detail: `${removed} removed.` };
     }
 
     async purgeUnverified(): Promise<JobReport> {

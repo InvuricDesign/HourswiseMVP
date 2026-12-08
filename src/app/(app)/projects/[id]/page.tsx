@@ -25,8 +25,7 @@ export default async function ProjectPage({
     return (
         <ProjectOverview
             project={overview.project}
-            setupItems={overview.entity.outstandingSetupItems()}
-            setupProgress={overview.entity.setupProgress()}
+            setupItems={overview.setup}
             contacts={overview.contacts}
             documents={overview.documents}
             banner={created ? "created" : updated ? "updated" : null}

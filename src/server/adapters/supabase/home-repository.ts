@@ -24,6 +24,8 @@ type Row = {
     has_baseline: boolean;
     next_milestone: string | null;
     next_milestone_date: string | null;
+    client_people: number | null;
+    setup_marks: unknown;
 };
 
 /** Home (Spec A, M04): one read of the visible projects, the checklist facts, and per person state. */
@@ -51,6 +53,8 @@ export class SupabaseHomeRepository implements HomeRepository {
             hasScope: Boolean(r.scope_summary) || r.deliverable_count > 0,
             hasBaseline: r.has_baseline,
             nextMilestone: r.next_milestone && r.next_milestone_date ? { title: r.next_milestone, date: r.next_milestone_date } : null,
+            clientPeople: Number(r.client_people) || 0,
+            setupMarks: (r.setup_marks ?? {}) as HomeProject["setupMarks"],
         }));
     }
 

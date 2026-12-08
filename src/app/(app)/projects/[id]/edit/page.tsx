@@ -1,34 +1,36 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageFrame } from "@/components/hourswise/app-shell";
-import { EditProjectForm } from "@/components/hourswise/projects/project-overview";
+import { ProjectDetailsForm } from "@/components/hourswise/projects/project-details-form";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Edit project" };
 
 export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const { services } = await requireWorkspace();
-    const overview = await services.projects.overview(id);
+    const { company, config, services } = await requireWorkspace();
+    const [overview, rows] = await Promise.all([services.projects.overview(id), services.projects.rows(company.id)]);
     if (!overview) notFound();
     const p = overview.project;
     return (
         <PageFrame title="Edit project" description={p.name}>
-            <EditProjectForm
+            <ProjectDetailsForm
                 projectId={p.id}
-                existingContacts={overview.contacts}
+                kind={p.kind}
+                clientName={p.clientName}
+                workingHours={config.workTime.workingHours}
+                otherProjectNames={rows.filter((r) => r.id !== p.id && !r.archivedAt).map((r) => r.name)}
                 initial={{
                     name: p.name,
-                    kind: p.kind,
-                    clientName: p.clientName ?? "",
-                    description: p.description ?? "",
+                    scopeSummary: p.scopeSummary ?? "",
                     startDate: p.startDate ?? "",
                     endDate: p.endDate ?? "",
-                    timezone: p.timezone ?? "",
-                    scopeSummary: p.scopeSummary ?? "",
+                    timezone: p.timezone ?? company.timezone ?? "",
+                    clientTimezone: p.clientTimezone ?? "",
+                    budgetAmount: p.budgetAmount === null ? "" : String(p.budgetAmount),
+                    budgetCurrency: p.budgetCurrency ?? "",
+                    budgetNote: p.budgetNote ?? "",
                     deliverables: p.deliverables,
-                    budget: p.budget ?? "",
-                    contacts: [],
                 }}
             />
         </PageFrame>

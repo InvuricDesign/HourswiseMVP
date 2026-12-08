@@ -134,6 +134,8 @@ const project = (over: Partial<HomeProject>): HomeProject => ({
     hasScope: false,
     hasBaseline: false,
     nextMilestone: null,
+    clientPeople: 0,
+    setupMarks: {},
     ...over,
 });
 assert(healthOf(project({ hasBaseline: false }), "on_track") === "no_data", "no baseline: Not enough data, never On track (M04.05)");
@@ -249,6 +251,10 @@ const homeRepo = {
             hasScope: true,
             memberCount: 3,
             contactCount: 2,
+            documentCount: 1,
+            clientPeople: 2,
+            hasBaseline: true,
+            setupMarks: { no_checkins: true },
             status: "active",
         }),
         project({ id: "p3", name: "Not mine", myRole: null }),

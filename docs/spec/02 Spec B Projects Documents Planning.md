@@ -24,6 +24,8 @@ This spec defines how modules M05 Projects, M06 Documents and Requirements and M
 
 **Status.** Signed off by Ankit on 7 December 2026.
 
+**Build answers (9 December 2026, Ankit).** Buttons that lead into Spec C or D are shown disabled, marked with when they arrive. The real AI checks on the mock SOWs run on Ankit's Mac after M06 and after M07. Existing projects were converted automatically: free text clients linked to organisations, plain budgets split into amount and currency, and free text owners matched to members in M07 (otherwise Unassigned).
+
 ## Journeys in this spec
 
 **J5. Project from documents to approved baseline**

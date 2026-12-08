@@ -3,7 +3,7 @@ import mammoth from "mammoth";
 import type { AIDocument, DocumentStorage, StoredFile } from "@/server/ports";
 
 /** Text sent to AI per document is capped so one huge file can't crowd out the rest. */
-const MAX_TEXT_CHARS = 120_000;
+const MAX_TEXT_CHARS = 180_000;
 
 /**
  * Turns stored documents into something AI can read: PDFs as files,
@@ -25,12 +25,21 @@ export class DocumentReader {
         if (file.mimeType.includes("wordprocessingml")) {
             try {
                 const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-                return { name: file.fileName, kind: "text", text: value.slice(0, MAX_TEXT_CHARS) };
+                return this.text(file.fileName, value);
             } catch {
                 return null;
             }
         }
-        if (file.mimeType.startsWith("text/")) return { name: file.fileName, kind: "text", text: new TextDecoder().decode(bytes).slice(0, MAX_TEXT_CHARS) };
+        if (file.mimeType.startsWith("text/")) return this.text(file.fileName, new TextDecoder().decode(bytes));
         return null; // old .doc files are stored but can't be read by AI
+    }
+
+    /** Long text is cut at the cap, and what was cut is named so it can be listed as unread. */
+    private text(name: string, value: string): AIDocument {
+        if (value.length <= MAX_TEXT_CHARS) return { name, kind: "text", text: value };
+        const kept = value.slice(0, MAX_TEXT_CHARS);
+        const share = Math.round((1 - MAX_TEXT_CHARS / value.length) * 100);
+        const lastWords = kept.slice(-80).replace(/\s+/g, " ").trim();
+        return { name, kind: "text", text: kept, omitted: `the last ${share}% of the document, after "${lastWords.slice(-60)}"` };
     }
 }

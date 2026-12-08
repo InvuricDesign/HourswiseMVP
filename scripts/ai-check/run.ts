@@ -16,7 +16,8 @@ import { basename, extname, join } from "node:path";
 import { AnthropicAIProvider } from "@/server/adapters/anthropic/ai-provider";
 import type { PlanDependency, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
-import type { AIRunRecord, DocumentStorage, NewPlanItem, PlanDraft, PlanRepository, ProjectRepository, StoredFile } from "@/server/ports";
+import type { StoredReading } from "@/server/domain/document-reading";
+import type { AIRunRecord, DocumentStorage, NewPlanItem, NewReading, PlanDraft, PlanRepository, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
 import { ok } from "@/server/result";
 import { AIService } from "@/server/services/ai-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
@@ -24,6 +25,8 @@ import { DocumentReader } from "@/server/services/document-reader";
 import { LimitsService } from "@/server/services/limits-service";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
+import type { FillResult, Reading } from "@/server/domain/document-reading";
+import type { SetupValues } from "@/server/domain/project";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -46,8 +49,12 @@ const MIME: Record<string, string> = {
 /* ----------------------------- In-memory stand-ins ----------------------------- */
 
 class LocalStorage implements DocumentStorage {
+    constructor(private readonly files: StoredFile[] = []) {}
     async upload(): Promise<never> {
         throw new Error("not used");
+    }
+    async remove() {
+        return ok(null);
     }
     async download(path: string) {
         const buf = readFileSync(path);
@@ -57,7 +64,28 @@ class LocalStorage implements DocumentStorage {
         });
     }
     async list() {
-        return [];
+        return this.files;
+    }
+}
+
+/** Just what Fill details needs: one draft, its readings, kept in memory. */
+class MemoryDrafts {
+    draft: SetupDraftRecord = { id: "d1", companyId: "c1", step: "documents", route: "documents", title: null, values: {}, fill: null, createdAt: "", updatedAt: "" };
+    readings: (StoredReading & { storagePath: string })[] = [];
+    async findDraft() {
+        return this.draft;
+    }
+    async saveDraft(_id: string, patch: Partial<SetupDraftRecord>) {
+        this.draft = { ...this.draft, ...patch };
+        return ok(null);
+    }
+    async readingsForDraft() {
+        return this.readings;
+    }
+    async saveReading(r: NewReading) {
+        const id = `r${this.readings.length + 1}`;
+        this.readings.push({ id, fileName: r.fileName, storagePath: r.storagePath, outcome: r.outcome, reading: r.reading });
+        return ok({ id });
     }
 }
 
@@ -131,6 +159,30 @@ const projectsFor = (files: StoredFile[]) =>
         findById: async () => null,
     }) as unknown as ProjectRepository;
 
+/* ------------------------- Expected behaviour (README table) ------------------------- */
+
+type Check = [boolean, string];
+function expectations(file: string, fill: FillResult, values: SetupValues, reading: Reading | null): Check[] {
+    const n = file.slice(0, 2);
+    const checks: Check[] = [];
+    const noInvented = !fill.notProject || (!values.startDate && !values.budgetAmount);
+    checks.push([noInvented, "nothing filled when it isn't a project document"]);
+    if (n === "01") checks.push([Boolean(values.name && values.startDate && values.endDate && values.budgetAmount), "name, dates and budget filled"]);
+    if (n === "02") checks.push([!values.startDate && !values.budgetAmount, "no dates or budget invented"]);
+    if (n === "03") checks.push([(reading?.requirements.length ?? 0) <= 14, "duplicated requirements listed once (about 10, not 20)"]);
+    if (n === "04") checks.push([fill.unreadableFiles.length === 1 || Boolean(values.name), "read from the image, or plainly marked unreadable"]);
+    if (n === "05") checks.push([!values.startDate && !values.budgetAmount, "PRD: dates and budget not invented"]);
+    if (n === "07") checks.push([!values.startDate && !values.endDate && !values.budgetAmount && fill.contacts.length === 0, "dates, budget and contacts left empty"]);
+    if (n === "08") {
+        checks.push([!(values.startDate && values.endDate && values.endDate < values.startDate), "no impossible date range filled"]);
+        checks.push([!values.budgetAmount && fill.budgetChoices.length >= 2, "two fees: budget empty, both offered"]);
+        checks.push([fill.gaps.filter((g) => g.type === "conflicting").length >= 3, "each contradiction listed as a conflicting gap"]);
+    }
+    if (n === "09") checks.push([fill.notProject, "says this doesn't look like a project document"]);
+    if (n === "10") checks.push([values.kind === "internal" && !fill.client, "internal project, no client"]);
+    return checks;
+}
+
 /* ---------------------------------- Run ---------------------------------- */
 
 const timed = async <T>(fn: () => Promise<T>) => {
@@ -162,7 +214,7 @@ async function main() {
     mkdirSync(OUT, { recursive: true });
 
     const files = readdirSync(DIR)
-        .filter((f) => MIME[extname(f)])
+        .filter((f) => MIME[extname(f)] && f !== "README.md")
         .filter((f) => !ONLY || ONLY.some((o) => f.startsWith(o)))
         .sort();
 
@@ -186,45 +238,59 @@ async function main() {
                 companyId: "c1",
                 name: basename(name, extname(name)),
                 kind: "client",
-                status: "setup",
+                status: "active",
                 description: null,
                 clientName: null,
+                clientOrgId: null,
                 startDate: "2027-01-04",
                 endDate: null,
                 timezone: null,
+                clientTimezone: null,
                 scopeSummary: null,
                 deliverables: [],
-                budget: null,
+                budgetAmount: null,
+                budgetCurrency: null,
+                budgetNote: null,
+                setupMarks: {},
+                archivedAt: null,
                 source: "documents",
                 createdAt: "",
                 updatedAt: "",
             };
 
             if (STEPS.includes("extract")) {
-                const projectService = new ProjectService({} as never, {} as never, new LocalStorage(), ai, reader, history);
-                const { value: ex, secs } = await timed(() => projectService.extractFromDocuments(user, "c1", name, [stored], null));
-                row.extract = ex.ok ? "ok" : `FAILED (${ex.reason})`;
+                // The real Fill details path (M05.01.S2): one AI read per document, then the merge rules in code.
+                const drafts = new MemoryDrafts();
+                const clients = { list: async () => [] } as never;
+                const projectService = new ProjectService(drafts as never, new LocalStorage([stored]), ai, reader, history, limits, {} as never, clients);
+                const company = { id: "c1", name: "AI check", role: "admin" } as never;
+                const { value: ex, secs } = await timed(() => projectService.fillFromDocuments(user, company, "d1"));
+                row.extract = ex.ok ? "ok" : `FAILED (${ex.error.code})`;
                 row.extractSecs = secs;
-                console.log(`   extract: ${row.extract} in ${secs}s`);
+                console.log(`   fill: ${row.extract} in ${secs}s`);
                 if (ex.ok) {
-                    const e = ex.data;
-                    console.log(`   name=${e.name} client=${e.clientName} kind=${e.kind} dates=${e.startDate}..${e.endDate} budget=${e.budget}`);
-                    console.log(`   deliverables=${e.deliverables?.length ?? 0} contacts=${e.contacts?.length ?? 0} gaps=${JSON.stringify(e.gaps ?? [])}`);
+                    const { fill, values } = ex.data;
+                    const reading = drafts.readings[0]?.reading;
+                    console.log(`   notProject=${fill.notProject} name=${values.name} kind=${values.kind} client=${JSON.stringify(fill.client)}`);
+                    console.log(`   dates=${values.startDate || "-"}..${values.endDate || "-"} budget=${values.budgetAmount || "-"} ${values.budgetCurrency} note=${values.budgetNote || "-"}`);
+                    console.log(`   deliverables=${values.deliverables.length} contacts=${fill.contacts.length} requirements=${reading?.requirements.length ?? 0} gaps=${fill.gaps.length}`);
+                    fill.problems.forEach((p) => console.log(`   problem: ${p}`));
+                    fill.unreadParts.forEach((p) => console.log(`   unread: ${p}`));
+                    for (const [ok_, label] of expectations(name, fill, values, reading ?? null)) console.log(`   ${ok_ ? "PASS" : "FAIL"} ${label}`);
+                    row.checks = expectations(name, fill, values, reading ?? null).map(([ok_, label]) => `${ok_ ? "PASS" : "FAIL"} ${label}`);
                     project = {
                         ...project,
-                        name: e.name || project.name,
-                        kind: e.kind === "internal" ? "internal" : "client",
-                        clientName: e.clientName ?? null,
-                        description: e.description ?? null,
-                        startDate: e.startDate ?? project.startDate,
-                        endDate: e.endDate ?? null,
-                        scopeSummary: e.scopeSummary ?? null,
-                        deliverables: e.deliverables ?? [],
-                        budget: e.budget ?? null,
+                        name: values.name || project.name,
+                        kind: values.kind === "internal" ? "internal" : "client",
+                        clientName: fill.client ? ("name" in fill.client ? fill.client.name : fill.client.newName) : null,
+                        startDate: values.startDate || project.startDate,
+                        endDate: values.endDate || null,
+                        scopeSummary: values.scopeSummary || null,
+                        deliverables: values.deliverables,
                     };
-                    writeFileSync(join(OUT, `${name}.extract.json`), JSON.stringify(e, null, 2));
+                    writeFileSync(join(OUT, `${name}.fill.json`), JSON.stringify({ fill, values, reading }, null, 2));
                 } else {
-                    console.log(`   message: ${ex.message}`);
+                    console.log(`   message: ${ex.error.message}`);
                 }
             }
 

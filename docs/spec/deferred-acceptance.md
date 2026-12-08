@@ -62,7 +62,16 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 
 ### M05.01 Project creation
 
-- [ ] M03.03: Given a new client created during project creation, when the PM opens Clients, then it is listed with that project (works today through the client name; Spec B picks the client directly).
+- [x] M03.03: Given a new client created during project creation, when the PM opens Clients, then it is listed with that project (9 Dec 2026: creation now picks or creates the organisation directly).
+
+### Spec B part 1 (M05.00 to M05.04), built 9 Dec 2026: what can't pass yet
+
+- [ ] M05.01.S2 tests: run the 10 mock SOWs through real AI on Ankit's Mac (`npm run ai-check -- --steps extract`) and confirm every PASS line (decision of 9 Dec 2026: run after M06 and again after M07; the key never leaves the Mac). Unit tests cover the rules with a stand-in today.
+- [ ] M05.00: the Health and Progress columns show real values (needs M05.05 health rules and M07 task status; today every project honestly shows Not enough data and "No baseline" or "Not tracked yet").
+- [ ] M05.00 and M05.10: the Archived tab lists archived projects (the tab, its empty state and the archived_at field exist; Archive and Restore are built in M05.10).
+- [ ] M05.03: the Check-ins setup item ticks when check-ins are turned on (Spec C, M09); today it can only be marked "Not using check-ins".
+- [ ] M05.01 step 4: invites sent at Create arrive by email (needs real email; the invites are created and Copy invite link works from People and the project Team page).
+- [ ] M05.01.S1 test 3 for real: with 2 active projects on Free, New project shows the limit message (Ankit's workspace is at 2 of 2 today, so it shows; creating a third needs Archive, M05.10, or a higher test limit).
 
 ### M05.05 Project overview and health
 
@@ -92,6 +101,11 @@ Home's start box (M04.01) already answers from what Hourswise knows (status, dat
 - [ ] M04.03 Internal Leadership version: missed milestones (milestones have no done status until tasks have owners and statuses).
 - [ ] M04.04 PM version: My work's fourth group, Requests I'm chasing (needs client actions, Spec D).
 - [ ] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs).
+
+### Spec B links into Spec C and D (decision of 9 Dec 2026: shown, marked as coming)
+
+- [ ] M06.02 and M07.07.S2: Raise a change request (Spec C, M11).
+- [ ] M06.06 and M07.07.S1: Send to the client as a client action or approval request, and the client's answers (Spec D, M14).
 
 ## Waiting on Spec C
 
