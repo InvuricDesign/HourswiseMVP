@@ -67,7 +67,8 @@ await p.getByRole("button", { name: "Client view" }).click();
 // Item panel (M07.01, M07.06)
 await p.getByRole("button", { name: "Wireframes", exact: true }).click();
 const panel = p.getByRole("complementary", { name: "Item details" });
-for (const f of ["Title", "Start", "End", "Status", "Priority", "Effort in hours (optional)", "Description"]) check(await panel.getByLabel(f, { exact: true }).isVisible(), `panel field: ${f}`);
+for (const f of ["Title", "Start", "End", "Priority", "Effort in hours (optional)", "Description"]) check(await panel.getByLabel(f, { exact: true }).isVisible(), `panel field: ${f}`);
+check(await panel.getByText("Progress", { exact: true }).isVisible(), "panel shows Progress (status and percent, M08.01)");
 check(await panel.getByText("Priya Shah").isVisible(), "owner is a project member");
 check(await panel.getByText("Requirements").isVisible() && (await panel.getByRole("checkbox", { name: /R01/ }).isChecked()), "requirements link to the item");
 check(await panel.getByText("Client visible").isVisible() && !(await panel.getByRole("checkbox", { name: /Client visible/ }).isChecked()), "tasks are not client visible by default");

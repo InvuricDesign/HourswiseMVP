@@ -38,6 +38,8 @@ import { NotificationService } from "@/server/services/notification-service";
 import { PeopleService } from "@/server/services/people-service";
 import { HealthService } from "@/server/services/health-service";
 import { insightLoader } from "@/server/services/insight-loader";
+import { AvailabilityService, ProgressService, RiskService } from "@/server/services/execution-services";
+import { SupabaseAvailabilityRepository, SupabaseProgressRepository, SupabaseRiskRepository } from "@/server/adapters/supabase/execution-repositories";
 import { ProjectInsightService } from "@/server/services/project-insight-service";
 import { SupabaseInsightRepository } from "@/server/adapters/supabase/insight-repository";
 import { PlanService } from "@/server/services/plan-service";
@@ -81,7 +83,10 @@ export const services = cache(async () => {
 
     const projects = new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients);
     const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo);
-    const health = new HealthService(planRepo);
+    const riskRepo = new SupabaseRiskRepository(db);
+    const availabilityRepo = new SupabaseAvailabilityRepository(db);
+    const health = new HealthService(planRepo, riskRepo);
+    const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
@@ -98,11 +103,14 @@ export const services = cache(async () => {
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         people,
         clients,
-        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, { risks: riskRepo, availability: availabilityRepo, plans: planRepo }),
         projects,
         plans,
         health,
         documents,
+        risks,
+        progress: new ProgressService(new SupabaseProgressRepository(db), risks, notifications),
+        availability: new AvailabilityService(availabilityRepo, planRepo, notifications),
         insights: new ProjectInsightService(ai, new SupabaseInsightRepository(db), insightLoader({ projects, plans, health, documents, docRepo })),
     };
 });

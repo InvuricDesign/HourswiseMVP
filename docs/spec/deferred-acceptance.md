@@ -171,6 +171,9 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 
 ### M14 Client portal
 
+- [ ] M10.01: Create client action on a blocker waiting on the client (shown disabled until the portal). The blocker then follows that client action's status, reminders and escalation.
+- [ ] M10.01: a blocker caused by a client action is client visible.
+
 - [ ] M05.10: Given a deleted project, when a client user opens a link to it, then they see "This project is no longer available." Built for workspace members; the portal page arrives with M14. Archived projects stay readable to client users in the portal.
 - [ ] M05.05: overdue client actions past the escalation threshold make health At risk (rule built and unit tested; client actions arrive with M14).
 

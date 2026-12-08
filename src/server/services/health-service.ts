@@ -3,7 +3,8 @@ import { type HealthView, projectHealth, readHealthSettings } from "@/server/dom
 import { PlanGraph } from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
 import { todayIn } from "@/lib/time-zones";
-import type { PlanRepository } from "@/server/ports";
+import { isRed } from "@/server/domain/risk";
+import type { PlanRepository, RiskRepository } from "@/server/ports";
 import { PlanService } from "@/server/services/plan-service";
 
 type HealthProject = Pick<ProjectRecord, "id" | "startDate" | "endDate"> & { healthSettings?: unknown };
@@ -14,11 +15,15 @@ type HealthProject = Pick<ProjectRecord, "id" | "startDate" | "endDate"> & { hea
  * Blockers (M10), client actions (M14) and stale tasks (M08) join the inputs when those modules exist.
  */
 export class HealthService {
-    constructor(private readonly plans: Pick<PlanRepository, "loadMany" | "latestBaselines">) {}
+    constructor(
+        private readonly plans: Pick<PlanRepository, "loadMany" | "latestBaselines">,
+        /** Open blockers (Spec C M10): red ones count toward health. */
+        private readonly risks: Pick<RiskRepository, "openBlockers"> | null = null,
+    ) {}
 
     async forProjects(projects: HealthProject[], company: { settings: unknown; timezone?: string | null }): Promise<Map<string, HealthView>> {
         const ids = projects.map((p) => p.id);
-        const [plans, baselines] = await Promise.all([this.plans.loadMany(ids), this.plans.latestBaselines(ids)]);
+        const [plans, baselines, open] = await Promise.all([this.plans.loadMany(ids), this.plans.latestBaselines(ids), this.risks ? this.risks.openBlockers(ids) : Promise.resolve(new Map())]);
         const { calendar } = PlanService.calendarFor(company.settings);
         const today = todayIn(company.timezone ?? null);
         const escalationDays = WorkspaceConfig.fromStored(company.settings).governance.escalationDays;
@@ -26,7 +31,13 @@ export class HealthService {
         for (const p of projects) {
             const plan = plans.get(p.id) ?? { items: [], dependencies: [] };
             const critical = new PlanGraph(plan.items, plan.dependencies, calendar).analyse().critical;
-            out.set(p.id, projectHealth({ project: p, plan, baseline: baselines.get(p.id) ?? null, today, calendar, settings: readHealthSettings(p.healthSettings), critical, escalationDays }));
+            const settings = readHealthSettings(p.healthSettings);
+            const blockers = (open.get(p.id) ?? []).map((b: import("@/server/domain/risk").RiskItem) => ({
+                itemId: b.linkedItemIds.find((id) => critical.has(id)) ?? b.linkedItemIds[0] ?? null,
+                title: b.title,
+                red: isRed(b, { critical, cal: calendar, today, redAfterDays: settings.redBlockerDays }),
+            }));
+            out.set(p.id, projectHealth({ project: p, plan, baseline: baselines.get(p.id) ?? null, today, calendar, settings, critical, escalationDays, blockers }));
         }
         return out;
     }

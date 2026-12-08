@@ -25,7 +25,12 @@ import {
 } from "@/server/domain/home";
 import { LIMIT_LABELS, type LimitKey } from "@/server/domain/limits";
 import { pendingSetup, setupItems } from "@/server/domain/project";
-import type { ClientRepository, HomeRepository, PeopleRepository } from "@/server/ports";
+import type { AvailabilityRepository, ClientRepository, HomeRepository, PeopleRepository, PlanRepository, RiskRepository } from "@/server/ports";
+import { todayIn } from "@/lib/time-zones";
+import { dueDuringLeave, leaveLabel } from "@/server/domain/availability";
+import { readHealthSettings } from "@/server/domain/health";
+import { RiskService } from "@/server/services/execution-services";
+import type { PlanSnapshot } from "@/server/domain/plan";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "./ai-service";
 import type { LimitsService } from "./limits-service";
@@ -97,7 +102,78 @@ export class HomeService {
         private readonly ai: AIService,
         /** Calculated health (Spec B M05.05); without it Home shows Not enough data. */
         private readonly health: Pick<HealthService, "forProjects"> | null = null,
+        /** Spec C: red blockers, overdue register items and due work during leave join Needs your attention. */
+        private readonly execution: {
+            risks: Pick<RiskRepository, "mine">;
+            availability: Pick<AvailabilityRepository, "leave">;
+            plans: Pick<PlanRepository, "loadMany">;
+        } | null = null,
     ) {}
+
+    /** Items from execution (Spec C): computed on view, never stored. */
+    private async executionItems(company: CompanyRecord, projects: HomeProject[], userId: string | null): Promise<AttentionItem[]> {
+        if (!this.execution || !userId) return [];
+        const out: AttentionItem[] = [];
+        const today = todayIn(company.timezone ?? null);
+        const byId = new Map(projects.map((p) => [p.id, p]));
+        const led = projects.filter((p) => p.myRole === "pm" && p.status !== "closed");
+        const [open, leave] = await Promise.all([
+            this.execution.risks.mine(company.id),
+            led.length ? this.execution.availability.leave(company.id, { from: today, to: addDaysIso(today, 30) }) : Promise.resolve([]),
+        ]);
+        const relevant = open.filter((r) => byId.has(r.projectId) && (r.ownerId === userId || byId.get(r.projectId)!.myRole === "pm"));
+        const planIds = [...new Set([...relevant.filter((r) => r.type === "blocker").map((r) => r.projectId), ...(leave.length ? led.map((p) => p.id) : [])])];
+        const plans: Map<string, PlanSnapshot> = planIds.length ? await this.execution.plans.loadMany(planIds) : new Map();
+        // Type 2: red blockers on my projects, or that I own.
+        for (const projectId of new Set(relevant.filter((r) => r.type === "blocker").map((r) => r.projectId))) {
+            const p = byId.get(projectId)!;
+            const assessed = RiskService.assess(relevant.filter((r) => r.projectId === projectId && r.type === "blocker"), plans.get(projectId) ?? { items: [], dependencies: [] }, company.settings, today, readHealthSettings(p.healthSettings).redBlockerDays);
+            for (const b of assessed.filter((x) => x.red))
+                out.push({
+                    key: `red_blocker:${b.id}`,
+                    type: "red_blocker",
+                    title: b.title,
+                    detail: `Blocked ${b.daysOpen} working day${b.daysOpen === 1 ? "" : "s"}${b.linked[0] ? `, holding up ${b.linked[0].title}` : ""}${b.delay?.onCriticalPath ? " on the critical path" : ""}.`,
+                    projectId,
+                    projectName: p.name,
+                    since: b.openedAt,
+                    action: { label: "Open", href: `/projects/${projectId}/risks?item=${b.id}` },
+                    level: 2,
+                });
+        }
+        // Open items past their target date (M10.03).
+        for (const r of relevant.filter((x) => x.targetDate && x.targetDate < today))
+            out.push({
+                key: `risk_overdue:${r.id}`,
+                type: "risk_overdue",
+                title: `${r.title} is past its target date`,
+                detail: `Target was ${r.targetDate}.`,
+                projectId: r.projectId,
+                projectName: byId.get(r.projectId)!.name,
+                since: r.targetDate!,
+                action: { label: "Open", href: `/projects/${r.projectId}/risks?item=${r.id}` },
+                level: 1,
+            });
+        // Due work during someone's leave, on projects I lead (M12.01).
+        for (const e of leave) {
+            for (const p of led) {
+                const due = dueDuringLeave(e, plans.get(p.id)?.items ?? []);
+                if (!due.length) continue;
+                out.push({
+                    key: `leave:${e.id}:${p.id}`,
+                    type: "leave_due_work",
+                    title: `${due.length} task${due.length > 1 ? "s are" : " is"} due while their owner is away ${leaveLabel(e)}`,
+                    detail: due.map((d) => d.title).join(", "),
+                    projectId: p.id,
+                    projectName: p.name,
+                    since: e.fromDate,
+                    action: { label: "Reassign", href: `/projects/${p.id}/plan?item=${due[0].id}` },
+                    level: due.length,
+                });
+            }
+        }
+        return out;
+    }
 
     /**
      * The start box (M04.01): the rules answer first, instantly and at no cost. Only a sentence they can't
@@ -143,12 +219,12 @@ export class HomeService {
     }
 
     /** Needs attention for one project (M05.05): the same items as Home, this project only. Setup has its own card there. */
-    async attentionFor(company: CompanyRecord, projectId: string, opts: { isPm: boolean }): Promise<AttentionItem[]> {
-        const v = await this.view(company, { isPm: opts.isPm, canCreate: false, showChecklist: false });
+    async attentionFor(company: CompanyRecord, projectId: string, opts: { isPm: boolean; userId?: string }): Promise<AttentionItem[]> {
+        const v = await this.view(company, { isPm: opts.isPm, canCreate: false, showChecklist: false, userId: opts.userId });
         return v.attention.filter((a) => a.projectId === projectId && a.type !== "setup");
     }
 
-    async view(company: CompanyRecord, opts: { isPm: boolean; canCreate: boolean; showChecklist?: boolean; now?: Date }): Promise<HomeView> {
+    async view(company: CompanyRecord, opts: { isPm: boolean; canCreate: boolean; showChecklist?: boolean; now?: Date; userId?: string }): Promise<HomeView> {
         const now = opts.now ?? new Date();
         const role: HomeRole = company.role === "member" ? (opts.isPm ? "pm" : "member") : company.role;
         const isAdmin = role === "admin";
@@ -211,6 +287,7 @@ export class HomeService {
                 level: reached ? 2 : 1,
             });
         }
+        items.push(...(await this.executionItems(company, projects, opts.userId ?? null).catch(() => [])));
         const attention = arrangeAttention(items, snoozes, now);
 
         // Getting started (M04.02): per person; hidden, done and seen, or shown again from the Help menu.
@@ -306,3 +383,5 @@ export class HomeService {
         return this.home.setState(companyId, { settingsReviewed: true });
     }
 }
+
+const addDaysIso = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

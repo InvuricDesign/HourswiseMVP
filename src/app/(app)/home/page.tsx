@@ -10,7 +10,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const { checklist } = await searchParams;
     // The Help menu's "Show getting started checklist" brings a hidden checklist back.
     const [shown, ai] = await Promise.all([
-        services.home.view(company, { isPm, canCreate: canCreateProjects, showChecklist: checklist === "show" }),
+        services.home.view(company, { isPm, canCreate: canCreateProjects, showChecklist: checklist === "show", userId: user.id }),
         services.projects.aiStatus(company.id),
     ]);
 

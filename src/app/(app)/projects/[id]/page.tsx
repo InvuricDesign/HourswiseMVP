@@ -25,7 +25,7 @@ export default async function ProjectPage({
         services.plans.view(id, company),
         services.insights.summary(id, viewer),
         services.insights.nextSteps(id, viewer),
-        services.home.attentionFor(company, id, { isPm }),
+        services.home.attentionFor(company, id, { isPm, userId: user.id }),
     ]);
     if (!overview) {
         // A deleted project, or one this person can't see (M05.10).

@@ -235,13 +235,21 @@ This module keeps an honest, current picture of progress without the PM chasing 
 
 - Given a milestone moved from 10 to 15 January without a new baseline, when Variance opens, then it shows 3 working days late (with the weekend skipped).
 
+### Part 1 build notes (8 December 2026)
+
+- Who changes a task's status and percent (Ankit, 8 Dec 2026): the task's owner, the project's PM and Admins. Team Members with "Can edit the plan" change dates and structure, not someone else's progress. The database enforces it; every change is logged with who, when and from where (task, My work, check-in, PM, plan).
+- Progress weighting uses one rule for health and workload: a task's effort where set, otherwise 4 hours per working day (M12.02). A Blocked task keeps the percent it had reached.
+- Blocked from a task or My work asks what is blocking it, who or what it waits on, and how serious it is, then raises a blocker linked to the task (origin "task"), tells the PM, and shows Create client action when it waits on the client (the action itself arrives with the client portal, Spec D M14).
+- A blocker turns red after the number of working days set in Project settings, Health rules (default 2).
+- Leave is managed on the Availability and leave page (account menu). Admins manage anyone's; PMs manage the people on projects they lead. When leave covers due work, each affected project's PMs get a notification and a Needs your attention item naming the tasks, with Reassign.
+
 ### M08 decisions needed
 
 All confirmed by Ankit on 7 December 2026:
 
 1. Progress is status plus optional percent, weighted by effort, otherwise by working days.
 2. One combined check-in per person per day across all their projects.
-3. Check-ins can be answered from email without signing in, through a single use, short lived link.
+3. Check-ins can be answered from email without signing in, through a short lived link. Clarified by Ankit on 8 Dec 2026: the link is reusable for that one check-in (so answers can be edited) until the end of the person's next working day, and can do nothing else.
 4. AI end of day summary once per project per working day, only when something moved.
 
 ## M09 Team Coordination

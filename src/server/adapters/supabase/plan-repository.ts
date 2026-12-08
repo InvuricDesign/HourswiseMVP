@@ -26,10 +26,11 @@ type ItemRow = {
     basis: PlanItem["basis"];
     review: "pending" | null;
     assumption_refs: number[];
+    percent_complete: number | null;
 };
 
 const ITEM_COLUMNS =
-    "id, parent_id, type, title, description, owner_id, owner_role, source_requirement, start_date, end_date, sort_order, created_by_ai, status, priority, effort_hours, client_visible, checklist, basis, review, assumption_refs";
+    "id, parent_id, type, title, description, owner_id, owner_role, source_requirement, start_date, end_date, sort_order, created_by_ai, status, priority, effort_hours, client_visible, checklist, basis, review, assumption_refs, percent_complete";
 
 const toItem = (r: ItemRow, requirementIds: string[]): PlanItem => ({
     id: r.id,
@@ -47,6 +48,7 @@ const toItem = (r: ItemRow, requirementIds: string[]): PlanItem => ({
     status: r.status,
     priority: r.priority,
     effortHours: r.effort_hours === null ? null : Number(r.effort_hours),
+    percentComplete: r.percent_complete ?? null,
     clientVisible: r.client_visible,
     checklist: Array.isArray(r.checklist) ? r.checklist : [],
     basis: r.basis,
@@ -70,6 +72,7 @@ const COLUMN: Record<Exclude<keyof NewPlanItem, "requirementIds">, string> = {
     status: "status",
     priority: "priority",
     effortHours: "effort_hours",
+    percentComplete: "percent_complete",
     clientVisible: "client_visible",
     checklist: "checklist",
     basis: "basis",
@@ -376,7 +379,7 @@ export class SupabasePlanRepository implements PlanRepository {
     async assignedTo(userId: string, companyId: string): Promise<AssignedItem[]> {
         const { data } = await this.db
             .from("plan_items")
-            .select("id, project_id, type, title, start_date, end_date, status, priority, projects!inner(name, archived_at)")
+            .select("id, project_id, type, title, start_date, end_date, status, priority, percent_complete, projects!inner(name, archived_at)")
             .eq("owner_id", userId)
             .eq("company_id", companyId)
             .is("review", null)
@@ -394,6 +397,7 @@ export class SupabasePlanRepository implements PlanRepository {
             endDate: r.end_date as string | null,
             status: r.status as PlanItem["status"],
             priority: r.priority as PlanItem["priority"],
+            percentComplete: (r.percent_complete as number | null) ?? null,
         }));
     }
 
