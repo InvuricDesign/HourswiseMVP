@@ -451,16 +451,14 @@ export class SupabaseDocumentRepository implements DocumentRepository {
     }
     async saveComparison(fromVersion: string, toVersion: string, projectId: string, companyId: string, createdBy: string, result: Comparison) {
         const money = result.differences.filter((d) => d.area === "budget");
-        const { error } = await this.db
-            .from("document_comparisons")
-            .upsert({
-                from_version: fromVersion,
-                to_version: toVersion,
-                project_id: projectId,
-                company_id: companyId,
-                created_by: createdBy,
-                result: { differences: result.differences.filter((d) => d.area !== "budget") },
-            });
+        const { error } = await this.db.from("document_comparisons").upsert({
+            from_version: fromVersion,
+            to_version: toVersion,
+            project_id: projectId,
+            company_id: companyId,
+            created_by: createdBy,
+            result: { differences: result.differences.filter((d) => d.area !== "budget") },
+        });
         if (!error && money.length)
             await this.db
                 .from("comparison_budgets")

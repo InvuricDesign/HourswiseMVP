@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { ArrowLeft, Download01, Edit05, Eye, File06, SwitchHorizontal01, Lock01, RefreshCcw01, Stars02, Trash01, UploadCloud02 } from "@untitledui/icons";
+import { ArrowLeft, Download01, Edit05, Eye, File06, Lock01, RefreshCcw01, Stars02, SwitchHorizontal01, Trash01, UploadCloud02 } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
 import {
     compareVersionsAction,
     deleteDocumentAction,
@@ -23,7 +23,7 @@ import { AIUnavailableNotice, InlineSpinner } from "@/components/hourswise/state
 import { ACCEPT_ATTRIBUTE, checkFile, formatBytes } from "@/lib/files";
 import { DOC_TYPES, DOC_TYPE_LABELS, type DocType, type DocumentVersion, type ReadState } from "@/server/domain/documents";
 import { cx } from "@/utils/cx";
-import { Chip, ComingNote, READ_LABELS, SectionCard, dayLabel } from "./documents-kit";
+import { Chip, READ_LABELS, SectionCard, dayLabel } from "./documents-kit";
 
 export type DocumentPageProps = {
     projectId: string;
@@ -87,8 +87,16 @@ export const DocumentPage = (p: DocumentPageProps) => {
     const read = () =>
         start(async () => {
             if (p.gallery) return;
-            const r = await readDocumentsAction(p.projectId, [p.doc.id]).catch(() => ({ ok: false as const, reason: "network", message: "We couldn't reach Hourswise. Try again." }));
-            setReadMsg(r.ok ? { ok: true, text: r.read ? "Read. The project summary is up to date." : "Already read. Nothing new to pay for." } : { ok: false, text: r.message });
+            const r = await readDocumentsAction(p.projectId, [p.doc.id]).catch(() => ({
+                ok: false as const,
+                reason: "network",
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
+            setReadMsg(
+                r.ok
+                    ? { ok: true, text: r.read ? "Read. The project summary is up to date." : "Already read. Nothing new to pay for." }
+                    : { ok: false, text: r.message },
+            );
             if (r.ok) router.refresh();
         });
 
@@ -98,7 +106,10 @@ export const DocumentPage = (p: DocumentPageProps) => {
         <>
             {!p.gallery && <ProjectHeader projectId={p.projectId} projectName={p.projectName} active="documents" />}
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
-                <a href={`/projects/${p.projectId}/documents`} className="flex w-max items-center gap-1.5 text-sm font-semibold text-tertiary transition hover:text-secondary">
+                <a
+                    href={`/projects/${p.projectId}/documents`}
+                    className="flex w-max items-center gap-1.5 text-sm font-semibold text-tertiary transition hover:text-secondary"
+                >
                     <ArrowLeft className="size-4" /> All documents
                 </a>
                 <div className="flex hw-rise flex-wrap items-start gap-4">
@@ -109,7 +120,16 @@ export const DocumentPage = (p: DocumentPageProps) => {
                         {editingTitle ? (
                             <div className="flex flex-wrap items-center gap-2">
                                 <Input aria-label="Document name" value={title} onChange={setTitle} className="min-w-72" autoFocus />
-                                <Button size="sm" isDisabled={!title.trim() || pending} onClick={() => run(() => setDocumentDetailsAction(p.projectId, p.doc.id, title, null), () => setEditingTitle(false))}>
+                                <Button
+                                    size="sm"
+                                    isDisabled={!title.trim() || pending}
+                                    onClick={() =>
+                                        run(
+                                            () => setDocumentDetailsAction(p.projectId, p.doc.id, title, null),
+                                            () => setEditingTitle(false),
+                                        )
+                                    }
+                                >
                                     Save
                                 </Button>
                                 <Button size="sm" color="secondary" onClick={() => setEditingTitle(false)}>
@@ -120,7 +140,12 @@ export const DocumentPage = (p: DocumentPageProps) => {
                             <h1 className="flex items-center gap-2 font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] break-all text-primary">
                                 {title}
                                 {canEdit && (
-                                    <button type="button" aria-label="Rename" onClick={() => setEditingTitle(true)} className="text-fg-quaternary transition hover:text-fg-secondary">
+                                    <button
+                                        type="button"
+                                        aria-label="Rename"
+                                        onClick={() => setEditingTitle(true)}
+                                        className="text-fg-quaternary transition hover:text-fg-secondary"
+                                    >
                                         <Edit05 className="size-5" />
                                     </button>
                                 )}
@@ -128,14 +153,15 @@ export const DocumentPage = (p: DocumentPageProps) => {
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-tertiary">
                             <span>
-                                Version {current?.version ?? 1}  ·  {current ? formatBytes(current.sizeBytes) : ""}  ·  {current?.uploadedByName ?? "Someone"}, {current ? dayLabel(current.createdAt) : ""}
+                                Version {current?.version ?? 1} · {current ? formatBytes(current.sizeBytes) : ""} · {current?.uploadedByName ?? "Someone"},{" "}
+                                {current ? dayLabel(current.createdAt) : ""}
                             </span>
                             {p.doc.visibility === "client" ? (
-                                <Chip className="bg-success-primary text-success-primary ring-success_subtle">
+                                <Chip className="ring-success_subtle bg-success-primary text-success-primary">
                                     <Eye className="size-3" /> Client visible
                                 </Chip>
                             ) : p.doc.visibility === "restricted" ? (
-                                <Chip className="bg-warning-primary text-warning-primary ring-warning-200">
+                                <Chip className="ring-warning-200 bg-warning-primary text-warning-primary">
                                     <Lock01 className="size-3" /> Budget holders only
                                 </Chip>
                             ) : (
@@ -198,7 +224,13 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                     <span className="text-sm font-medium text-secondary">Who can see it</span>
                                     {p.isPm && !p.doc.fromClient && p.doc.visibility === "restricted" ? (
                                         p.canRestrict ? (
-                                            <Button size="sm" color="secondary" iconLeading={Lock01} isDisabled={pending} onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "internal"))}>
+                                            <Button
+                                                size="sm"
+                                                color="secondary"
+                                                iconLeading={Lock01}
+                                                isDisabled={pending}
+                                                onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "internal"))}
+                                            >
                                                 Lift the restriction
                                             </Button>
                                         ) : (
@@ -210,17 +242,33 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                                 Make client visible
                                             </Button>
                                         ) : (
-                                            <Button size="sm" color="secondary" iconLeading={Lock01} isDisabled={pending} onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "internal"))}>
+                                            <Button
+                                                size="sm"
+                                                color="secondary"
+                                                iconLeading={Lock01}
+                                                isDisabled={pending}
+                                                onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "internal"))}
+                                            >
                                                 Make internal only
                                             </Button>
                                         )
                                     ) : (
                                         <p className="text-sm text-tertiary">
-                                            {p.doc.fromClient ? "The client gave this file, so it stays visible to them." : p.doc.visibility === "client" ? "Client visible." : "Internal only."}
+                                            {p.doc.fromClient
+                                                ? "The client gave this file, so it stays visible to them."
+                                                : p.doc.visibility === "client"
+                                                  ? "Client visible."
+                                                  : "Internal only."}
                                         </p>
                                     )}
                                     {p.isPm && p.canRestrict && !p.doc.fromClient && p.doc.visibility === "internal" && (
-                                        <Button size="sm" color="tertiary" iconLeading={Lock01} isDisabled={pending} onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "restricted"))}>
+                                        <Button
+                                            size="sm"
+                                            color="tertiary"
+                                            iconLeading={Lock01}
+                                            isDisabled={pending}
+                                            onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "restricted"))}
+                                        >
                                             Restrict to budget holders
                                         </Button>
                                     )}
@@ -238,7 +286,7 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                                 type="button"
                                                 onClick={read}
                                                 disabled={pending || p.read.state === "read" || p.read.state === "unreadable" || p.read.state === "not_project"}
-                                                className="hw-gradient inline-flex w-max items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-50"
+                                                className="inline-flex w-max items-center gap-2 rounded-lg hw-gradient px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-50"
                                             >
                                                 {pending ? <InlineSpinner label="Reading" /> : <Stars02 className="size-4" />}
                                                 {p.read.state === "outdated" ? "Read again" : p.read.state === "read" ? "Read" : "Read with AI"}
@@ -264,13 +312,13 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                         <div className="flex items-center gap-2">
                                             <span className="text-sm font-semibold text-primary">Version {v.version}</span>
                                             {i === 0 ? (
-                                                <Chip className="bg-success-primary text-success-primary ring-success_subtle">Current</Chip>
+                                                <Chip className="ring-success_subtle bg-success-primary text-success-primary">Current</Chip>
                                             ) : (
                                                 <Chip className="bg-secondary text-tertiary ring-secondary">Superseded</Chip>
                                             )}
                                         </div>
                                         <p className="truncate text-xs text-tertiary">
-                                            {v.fileName}  ·  {v.uploadedByName ?? "Someone"}, {dayLabel(v.createdAt)}
+                                            {v.fileName} · {v.uploadedByName ?? "Someone"}, {dayLabel(v.createdAt)}
                                         </p>
                                         {v.note && <p className="text-sm text-secondary">"{v.note}"</p>}
                                         <div className="flex flex-wrap gap-3 pt-1">
@@ -281,7 +329,12 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                                 Download
                                             </button>
                                             {i > 0 && p.canUpload && (
-                                                <button type="button" className="flex items-center gap-1 text-xs font-semibold text-brand-secondary" disabled={pending} onClick={() => run(() => restoreVersionAction(p.projectId, v.id))}>
+                                                <button
+                                                    type="button"
+                                                    className="flex items-center gap-1 text-xs font-semibold text-brand-secondary"
+                                                    disabled={pending}
+                                                    onClick={() => run(() => restoreVersionAction(p.projectId, v.id))}
+                                                >
                                                     <RefreshCcw01 className="size-3" /> Restore
                                                 </button>
                                             )}
@@ -305,7 +358,15 @@ export const DocumentPage = (p: DocumentPageProps) => {
                             <Button color="secondary" onClick={() => setDialog(null)}>
                                 Cancel
                             </Button>
-                            <Button isDisabled={pending} onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "client"), () => setDialog(null))}>
+                            <Button
+                                isDisabled={pending}
+                                onClick={() =>
+                                    run(
+                                        () => setVisibilityAction(p.projectId, p.doc.id, "client"),
+                                        () => setDialog(null),
+                                    )
+                                }
+                            >
                                 Make client visible
                             </Button>
                         </>
@@ -390,12 +451,26 @@ const NewVersionDialog = ({ p, onClose, onDone }: { p: DocumentPageProps; onClos
                 </>
             }
         >
-            <input ref={input} type="file" accept={ACCEPT_ATTRIBUTE} className="sr-only" aria-label="Choose the new version" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <input
+                ref={input}
+                type="file"
+                accept={ACCEPT_ATTRIBUTE}
+                className="sr-only"
+                aria-label="Choose the new version"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
             <Button color="secondary" iconLeading={UploadCloud02} onClick={() => input.current?.click()}>
                 {file ? file.name : "Choose file"}
             </Button>
             {problem && <p className="text-sm text-error-primary">{problem}</p>}
-            <Input label="Note" value={note} onChange={setNote} placeholder="e.g. Client feedback round 2" maxLength={300} hint="Optional. Shown in Versions." />
+            <Input
+                label="Note"
+                value={note}
+                onChange={setNote}
+                placeholder="e.g. Client feedback round 2"
+                maxLength={300}
+                hint="Optional. Shown in Versions."
+            />
             {error && <FormAlert>{error}</FormAlert>}
         </Sheet>
     );
@@ -406,17 +481,34 @@ const WhatChanged = ({ p }: { p: DocumentPageProps }) => {
     const [from, setFrom] = useState(p.versions[1]?.id ?? "");
     const [to, setTo] = useState(p.versions[0]?.id ?? "");
     const [pending, start] = useTransition();
-    const [result, setResult] = useState<{ differences: Difference[] } | { error: string; texts?: { before: string | null; after: string | null } } | null>(null);
+    const [result, setResult] = useState<{ differences: Difference[] } | { error: string; texts?: { before: string | null; after: string | null } } | null>(
+        null,
+    );
     if (p.versions.length < 2) return null;
     const options = p.versions.map((v) => ({ value: v.id, label: `Version ${v.version}` }));
 
     const compare = () =>
         start(async () => {
             if (p.gallery) {
-                setResult({ differences: [{ area: "dates", summary: "The end date moved from 30 April to 14 May 2027.", before: "30 April 2027", after: "14 May 2027", whereBefore: "page 5", whereAfter: "page 5" }] });
+                setResult({
+                    differences: [
+                        {
+                            area: "dates",
+                            summary: "The end date moved from 30 April to 14 May 2027.",
+                            before: "30 April 2027",
+                            after: "14 May 2027",
+                            whereBefore: "page 5",
+                            whereAfter: "page 5",
+                        },
+                    ],
+                });
                 return;
             }
-            const r = await compareVersionsAction(from, to).catch(() => ({ ok: false as const, reason: "network", message: "We couldn't reach Hourswise. Try again." }));
+            const r = await compareVersionsAction(from, to).catch(() => ({
+                ok: false as const,
+                reason: "network",
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
             setResult(r.ok ? { differences: r.differences } : { error: r.message, texts: "texts" in r ? r.texts : undefined });
         });
 
@@ -430,7 +522,7 @@ const WhatChanged = ({ p }: { p: DocumentPageProps }) => {
                         type="button"
                         onClick={compare}
                         disabled={pending || !from || !to || from === to}
-                        className="hw-gradient inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-lg hw-gradient px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-50"
                     >
                         {pending ? <InlineSpinner label="Comparing" /> : <SwitchHorizontal01 className="size-4" />} Compare
                     </button>
@@ -441,7 +533,9 @@ const WhatChanged = ({ p }: { p: DocumentPageProps }) => {
             {result && "differences" in result && (
                 <div className="mt-4 flex flex-col gap-3">
                     {result.differences.length === 0 ? (
-                        <p className="text-sm text-tertiary">Nothing that matters to the project changed: scope, dates, budget, deliverables and requirements are the same.</p>
+                        <p className="text-sm text-tertiary">
+                            Nothing that matters to the project changed: scope, dates, budget, deliverables and requirements are the same.
+                        </p>
                     ) : (
                         result.differences.map((d, i) => (
                             <div key={`${d.summary}-${i}`} className="flex flex-col gap-1.5 rounded-lg p-3 ring-1 ring-secondary ring-inset">
@@ -456,12 +550,29 @@ const WhatChanged = ({ p }: { p: DocumentPageProps }) => {
                                         {d.after && `After: ${d.after}${d.whereAfter ? ` (${d.whereAfter})` : ""}`}
                                     </p>
                                 )}
-                                <div className="flex items-center gap-2">
-                                    <Button size="sm" color="secondary" isDisabled>
-                                        Raise a change request
-                                    </Button>
-                                    <ComingNote>Arrives with change control.</ComingNote>
-                                </div>
+                                {p.canWork && (
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            size="sm"
+                                            color="secondary"
+                                            href={
+                                                p.gallery
+                                                    ? "#"
+                                                    : `/projects/${p.projectId}/changes/new?doc=${p.doc.id}&title=${encodeURIComponent(d.summary.slice(0, 200))}&detail=${encodeURIComponent(
+                                                          [
+                                                              d.before && `Before: ${d.before}${d.whereBefore ? ` (${d.whereBefore})` : ""}`,
+                                                              d.after && `After: ${d.after}${d.whereAfter ? ` (${d.whereAfter})` : ""}`,
+                                                          ]
+                                                              .filter(Boolean)
+                                                              .join("\n")
+                                                              .slice(0, 1500),
+                                                      )}`
+                                            }
+                                        >
+                                            Raise a change request
+                                        </Button>
+                                    </div>
+                                )}
                             </div>
                         ))
                     )}
@@ -473,7 +584,10 @@ const WhatChanged = ({ p }: { p: DocumentPageProps }) => {
                     {result.texts && (result.texts.before || result.texts.after) && (
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             {[result.texts.before, result.texts.after].map((t, i) => (
-                                <pre key={i} className="max-h-96 overflow-auto rounded-lg bg-secondary p-3 font-body text-xs leading-5 whitespace-pre-wrap text-secondary ring-1 ring-secondary ring-inset">
+                                <pre
+                                    key={i}
+                                    className="max-h-96 overflow-auto rounded-lg bg-secondary p-3 font-body text-xs leading-5 whitespace-pre-wrap text-secondary ring-1 ring-secondary ring-inset"
+                                >
                                     {t ?? "No text to show for this version. Open it instead."}
                                 </pre>
                             ))}

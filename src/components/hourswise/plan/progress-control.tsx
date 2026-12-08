@@ -6,11 +6,17 @@ import { updateProgressAction } from "@/app/(app)/execution-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
-import { SEVERITIES, SEVERITY_LABELS, WAITING_ON, WAITING_ON_LABELS, type Severity, type WaitingOn } from "@/server/domain/risk";
+import { SEVERITIES, SEVERITY_LABELS, type Severity, WAITING_ON, WAITING_ON_LABELS, type WaitingOn } from "@/server/domain/risk";
 import { cx } from "@/utils/cx";
 
 export type ProgressStatus = "not_started" | "in_progress" | "done" | "blocked" | "cancelled";
-export const STATUS_LABELS: Record<ProgressStatus, string> = { not_started: "Not started", in_progress: "In progress", done: "Done", blocked: "Blocked", cancelled: "Cancelled" };
+export const STATUS_LABELS: Record<ProgressStatus, string> = {
+    not_started: "Not started",
+    in_progress: "In progress",
+    done: "Done",
+    blocked: "Blocked",
+    cancelled: "Cancelled",
+};
 const QUICK: ProgressStatus[] = ["not_started", "in_progress", "done", "blocked"];
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 
@@ -42,7 +48,11 @@ export const ProgressControl = ({
     const [blocking, setBlocking] = useState(false);
     const [pending, start] = useTransition();
 
-    const send = (next: ProgressStatus, pct: number | null, blocked?: { reason: string; waitingOn: WaitingOn; waitingOnText: string | null; waitingOnUserId: string | null; severity: Severity }) =>
+    const send = (
+        next: ProgressStatus,
+        pct: number | null,
+        blocked?: { reason: string; waitingOn: WaitingOn; waitingOnText: string | null; waitingOnUserId: string | null; severity: Severity },
+    ) =>
         start(async () => {
             setError(null);
             const before = { status, percent };
@@ -52,7 +62,10 @@ export const ProgressControl = ({
                 onDone?.("This is a preview. Nothing is saved.");
                 return;
             }
-            const r = await updateProgressAction(item.id, { status: next, percent: pct, source, blocked }).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+            const r = await updateProgressAction(item.id, { status: next, percent: pct, source, blocked }).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
             if (!r.ok) {
                 setStatus(before.status);
                 setPercent(before.percent);
@@ -86,9 +99,9 @@ export const ProgressControl = ({
                             "rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition disabled:opacity-60",
                             status === s
                                 ? s === "done"
-                                    ? "bg-success-primary text-success-primary ring-success-200"
+                                    ? "ring-success-200 bg-success-primary text-success-primary"
                                     : s === "blocked"
-                                      ? "bg-error-primary text-error-primary ring-error-200"
+                                      ? "ring-error-200 bg-error-primary text-error-primary"
                                       : "bg-brand-primary text-brand-secondary ring-brand-200"
                                 : "bg-primary text-tertiary ring-secondary hover:bg-primary_hover hover:text-secondary",
                         )}
@@ -97,7 +110,12 @@ export const ProgressControl = ({
                     </button>
                 ))}
                 {!compact && status !== "cancelled" && (
-                    <button type="button" disabled={pending} onClick={() => send("cancelled", null)} className="rounded-full px-2.5 py-1 text-xs font-semibold text-quaternary transition hover:text-secondary">
+                    <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => send("cancelled", null)}
+                        className="rounded-full px-2.5 py-1 text-xs font-semibold text-quaternary transition hover:text-secondary"
+                    >
                         Cancel task
                     </button>
                 )}
@@ -114,14 +132,23 @@ export const ProgressControl = ({
                         aria-label="Percent complete"
                         onChange={(e) => setPercent(Number(e.target.value))}
                         onPointerUp={(e) => send(status, Number((e.target as HTMLInputElement).value))}
-                        onKeyUp={(e) => ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) && send(status, Number((e.target as HTMLInputElement).value))}
+                        onKeyUp={(e) =>
+                            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) && send(status, Number((e.target as HTMLInputElement).value))
+                        }
                         className="w-32 accent-[var(--color-brand-600)]"
                     />
                     <span className="w-16 text-xs text-tertiary tabular-nums">{percent === null ? "Not set" : `${percent}%`}</span>
                 </div>
             )}
             {error && <p className="text-xs text-error-primary">{error}</p>}
-            <BlockedDialog open={blocking} title={item.title} members={members} pending={pending} onClose={() => setBlocking(false)} onSubmit={(b) => send("blocked", percent, b)} />
+            <BlockedDialog
+                open={blocking}
+                title={item.title}
+                members={members}
+                pending={pending}
+                onClose={() => setBlocking(false)}
+                onSubmit={(b) => send("blocked", percent, b)}
+            />
         </div>
     );
 };
@@ -151,7 +178,13 @@ export const BlockedDialog = ({
     const submit = () => {
         if (!reason.trim()) return setError("Say what is blocking it.");
         setError(null);
-        onSubmit({ reason: reason.trim(), waitingOn, waitingOnText: text.trim() || null, waitingOnUserId: waitingOn === "teammate" && who ? who : null, severity });
+        onSubmit({
+            reason: reason.trim(),
+            waitingOn,
+            waitingOnText: text.trim() || null,
+            waitingOnUserId: waitingOn === "teammate" && who ? who : null,
+            severity,
+        });
     };
     return (
         <Sheet
@@ -173,7 +206,14 @@ export const BlockedDialog = ({
             {error && <FormAlert>{error}</FormAlert>}
             <label className="flex flex-col gap-1.5 text-sm">
                 <span className="font-medium text-secondary">What is blocking it</span>
-                <input className={field} value={reason} maxLength={200} autoFocus onChange={(e) => setReason(e.target.value)} placeholder="For example: waiting for the client's brand assets" />
+                <input
+                    className={field}
+                    value={reason}
+                    maxLength={200}
+                    autoFocus
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="For example: waiting for the client's brand assets"
+                />
             </label>
             <fieldset className="flex flex-col gap-1.5 text-sm">
                 <legend className="mb-1.5 font-medium text-secondary">Waiting on</legend>
@@ -184,7 +224,12 @@ export const BlockedDialog = ({
                             type="button"
                             aria-pressed={waitingOn === w}
                             onClick={() => setWaitingOn(w)}
-                            className={cx("rounded-full px-3 py-1 text-sm ring-1 transition", waitingOn === w ? "bg-brand-primary font-semibold text-brand-secondary ring-brand-200" : "text-secondary ring-secondary hover:bg-primary_hover")}
+                            className={cx(
+                                "rounded-full px-3 py-1 text-sm ring-1 transition",
+                                waitingOn === w
+                                    ? "bg-brand-primary font-semibold text-brand-secondary ring-brand-200"
+                                    : "text-secondary ring-secondary hover:bg-primary_hover",
+                            )}
                         >
                             {WAITING_ON_LABELS[w]}
                         </button>
@@ -206,7 +251,13 @@ export const BlockedDialog = ({
             ) : (
                 <label className="flex flex-col gap-1.5 text-sm">
                     <span className="font-medium text-secondary">Who or what (optional)</span>
-                    <input className={field} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder={waitingOn === "client" ? "For example: Charito at Flick" : "For example: the payment gateway vendor"} />
+                    <input
+                        className={field}
+                        value={text}
+                        maxLength={200}
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder={waitingOn === "client" ? "For example: Charito at Flick" : "For example: the payment gateway vendor"}
+                    />
                 </label>
             )}
             <label className="flex flex-col gap-1.5 text-sm">

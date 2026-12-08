@@ -34,8 +34,13 @@ const entrySchema = z.object({
     sourceLink: z.string().trim().max(500).nullable().default(null),
     clientVisible: z.boolean().default(false),
     links: z
-        .object({ planItemIds: z.array(uuid).max(50), riskIds: z.array(uuid).max(50), documentIds: z.array(uuid).max(50) })
-        .default({ planItemIds: [], riskIds: [], documentIds: [] }),
+        .object({
+            planItemIds: z.array(uuid).max(50),
+            riskIds: z.array(uuid).max(50),
+            documentIds: z.array(uuid).max(50),
+            changeRequestIds: z.array(uuid).max(50).default([]),
+        })
+        .default({ planItemIds: [], riskIds: [], documentIds: [], changeRequestIds: [] }),
 });
 
 export async function addEntryAction(projectId: string, input: unknown): Promise<Done> {

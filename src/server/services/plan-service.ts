@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type ChangeOp, diffToOps, isNewId, newId, previewChange } from "@/server/domain/change";
 import { type CompanyRecord, type PlanChangePolicy, WEEKDAYS, WorkspaceConfig, WorkspaceSettings } from "@/server/domain/company";
 import type { PartValue, SummaryPartView } from "@/server/domain/documents";
 import {
@@ -81,7 +82,26 @@ export type DraftRequest = z.infer<typeof draftRequestSchema>;
 
 /** What a plan change needs from the PM before it is saved. */
 export type ChangeOutcome =
-    { saved: true; flagged: number; message?: string; version?: number } | { saved: false; changes: string[]; policy: PlanChangePolicy };
+    | { saved: true; flagged: number; message?: string; version?: number }
+    | { saved: false; changes: string[]; policy: PlanChangePolicy }
+    /** Raise a change request: nothing saved; the request holds the edit (Spec C M11.01). */
+    | { saved: false; changeRequestId: string; number: number };
+
+/** Change control (Spec C M11): a plan edit raised as a change request. */
+export interface PlanChangeCapture {
+    captureFromPlan(ctx: Ctx, project: ProjectRecord, ops: ChangeOp[], lines: string[]): Promise<Result<{ id: string; number: number }>>;
+}
+
+/** How an applied change request was agreed, for its baseline (M11.05). */
+export type ChangeApplyRecord = {
+    changeRequestId: string;
+    reason: string;
+    agreedByUser: string | null;
+    agreedByName: string | null;
+    agreedHow: "email" | "call" | "meeting" | "other" | null;
+    agreedOn: string | null;
+    attachmentPath: string | null;
+};
 
 /** The project summary for chosen documents (DocumentService.summaryFor). */
 export interface PlanSources {
@@ -138,9 +158,7 @@ export type PlanView = {
 
 const DEFAULT_DURATION: Record<Exclude<PlanItemType, "phase">, number> = { task: 4, deliverable: 4, milestone: 0 };
 const NOT_FOUND = "That item no longer exists. Refresh to see the latest plan.";
-const CR_COMING = "Change requests arrive with change control (Spec C). Choose Apply now if the client already agreed, or Undo.";
-const CR_ONLY =
-    "This project sends every baseline change through a change request, which arrives with change control (Spec C). Undo for now, or ask an Admin to change the setting.";
+const CR_ONLY = "This project sends every baseline change through a change request. Choose Raise a change request, or Undo.";
 
 type Ctx = { user: AuthUser; company: CompanyRecord };
 
@@ -162,6 +180,7 @@ export class PlanService {
                 d: { changes: string[]; reason: string; agreedBy: string | null; agreedHow: string | null; agreedOn: string; version: number },
             ): Promise<void>;
         } | null = null,
+        private readonly changeCapture: PlanChangeCapture | null = null,
     ) {}
 
     /** Working days from the workspace settings, as 0 (Mon) to 6 (Sun), and the company's holidays (M02.02). */
@@ -260,7 +279,12 @@ export class PlanService {
         if (changes.length && !(await this.plans.canApprove(project.id)))
             return fail("needs_pm", `This changes the agreed plan (${changes.join("; ")}). Ask the project's PM to make it.`);
         if (changes.length && !decision) return ok({ saved: false, changes, policy });
-        if (changes.length && decision?.kind === "change_request") return fail("change_request_coming", CR_COMING);
+        if (changes.length && decision?.kind === "change_request") {
+            if (!this.changeCapture) return fail("unavailable", "Change requests aren't available here. Choose Apply now or Undo.");
+            const raised = await this.changeCapture.captureFromPlan(ctx, project, diffToOps(inPlan(current), inPlan(proposed)), changes);
+            if (!raised.ok) return raised as Result<never>;
+            return ok({ saved: false, changeRequestId: raised.data.id, number: raised.data.number });
+        }
         if (changes.length && policy === "change_request") return fail("change_request_only", CR_ONLY);
 
         const written = await write();
@@ -1012,7 +1036,11 @@ export class PlanService {
     async applyProjectDates(ctx: Ctx, projectId: string, changes: string[], decision: BaselineDecision): Promise<Result<{ version: number }>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
-        if (decision.kind === "change_request") return fail("change_request_coming", CR_COMING);
+        if (decision.kind === "change_request")
+            return fail(
+                "change_request_dates",
+                "New project dates go through a change request from the Changes section. Choose Apply now here once the dates are agreed.",
+            );
         if (PlanService.policy(project, ctx.company.settings) === "change_request") return fail("change_request_only", CR_ONLY);
         const plan = inPlan(await this.plans.load(projectId));
         const { kind: _k, ...record } = decision;
@@ -1038,6 +1066,103 @@ export class PlanService {
                 email: true,
             });
         return ok({ version: saved.data.version });
+    }
+
+    /**
+     * Applies an agreed change request (Spec C M11.05): the previewed plan changes are made, then
+     * baseline v(n+1) is saved linked to the request. The preview is worked out again from the plan
+     * as it is now, so a plan that moved since is respected. Dependents the change pushes are moved.
+     */
+    async applyChange(
+        ctx: Ctx,
+        projectId: string,
+        ops: readonly ChangeOp[],
+        record: ChangeApplyRecord,
+    ): Promise<Result<{ version: number; createdIds: string[]; before: PlanSnapshot; after: PlanSnapshot; lines: string[] }>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        if (!(await this.plans.canApprove(projectId))) return fail("needs_pm", "Only the project's PM or an Admin can apply a change.");
+        if (!(await this.plans.latestBaseline(projectId))) return fail("no_baseline", "Approve the plan first. A change request changes an agreed plan.");
+        const { calendar } = PlanService.calendarFor(ctx.company.settings);
+        const before = inPlan(found.current);
+        const preview = previewChange(before, ops, calendar);
+        if (preview.problems.length) return fail("stale_change", `Update the plan changes first: ${preview.problems[0]}`);
+        const { project } = found;
+        const proposed = new Map(preview.proposed.items.map((i) => [i.id, i]));
+
+        // 1. New items (phases first, then the rest; a new item's parent may be another new item).
+        const adds = ops.filter((o): o is Extract<ChangeOp, { op: "add" }> => o.op === "add");
+        let ids = new Map<string, string>();
+        if (adds.length) {
+            const created = await this.plans.addItems(
+                projectId,
+                project.companyId,
+                adds.map((o) => {
+                    const p = proposed.get(newId(o.key))!;
+                    return {
+                        key: o.key,
+                        type: o.type,
+                        title: o.title,
+                        parentId: o.parentId,
+                        ownerId: o.ownerId,
+                        effortHours: o.effortHours,
+                        startDate: p.startDate,
+                        endDate: p.endDate,
+                        sortOrder: p.sortOrder,
+                        requirementIds: o.requirementIds,
+                        status: "not_started",
+                        clientVisible: o.type !== "task",
+                    };
+                }),
+            );
+            if (!created.ok) return created as Result<never>;
+            ids = created.data;
+        }
+        const real = (id: string) => (isNewId(id) ? (ids.get(id.slice(4)) ?? null) : id);
+        // 2. Links to and from new items.
+        const known = new Set(before.dependencies.map((d) => `${d.predecessorId}>${d.successorId}`));
+        for (const d of preview.proposed.dependencies) {
+            const p = real(d.predecessorId);
+            const q = real(d.successorId);
+            if (!p || !q || known.has(`${p}>${q}`)) continue;
+            const r = await this.plans.addDependency(projectId, project.companyId, p, q, d.lagDays ?? 0);
+            if (!r.ok) return fail(r.error.code, `Some of the change was applied, but a link wasn't: ${r.error.message}`);
+        }
+        // 3. Moves, including the work the change pushes later.
+        const dates = [...preview.moved]
+            .map((id) => proposed.get(id))
+            .filter((i): i is PlanItem => !!i && !!i.startDate && !!i.endDate && !isNewId(i.id))
+            .map((i) => ({ id: i.id, startDate: i.startDate!, endDate: i.endDate! }));
+        if (dates.length) {
+            const r = await this.plans.updateDates(dates);
+            if (!r.ok) return fail(r.error.code, `Some of the change was applied, but dates weren't: ${r.error.message}`);
+        }
+        // 4. Removals.
+        if (preview.removed.length) {
+            const r = await this.plans.deleteItems(preview.removed);
+            if (!r.ok) return fail(r.error.code, `Some of the change was applied, but items weren't removed: ${r.error.message}`);
+        }
+        // 5. Baseline v(n+1), linked to the request.
+        const after = inPlan(await this.plans.load(projectId));
+        const saved = await this.plans.saveBaseline(projectId, "change_request", after, {
+            reason: record.reason,
+            agreedByUser: record.agreedByUser,
+            agreedByName: record.agreedByName,
+            agreedHow: record.agreedHow,
+            agreedOn: record.agreedOn,
+            attachmentPath: record.attachmentPath,
+            changes: preview.lines,
+            changeRequestId: record.changeRequestId,
+        } as Partial<BaselineRecord>);
+        if (!saved.ok) return fail(saved.error.code, `The plan changed, but the new baseline wasn't saved: ${saved.error.message}`);
+        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "baseline_changed", {
+            version: saved.data.version,
+            changes: preview.lines,
+            reason: record.reason,
+            changeRequestId: record.changeRequestId,
+            applied: "Change request applied",
+        });
+        return ok({ version: saved.data.version, createdIds: [...ids.values()], before, after, lines: preview.lines });
     }
 
     /** My work (M07.06 acceptance): what a person owns across their projects. */

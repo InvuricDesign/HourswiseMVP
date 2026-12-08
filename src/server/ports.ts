@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { Availability, LeaveEntry } from "@/server/domain/availability";
+import type { AgreedRecord, ChangeSource, ChangeStatus, ChangeType, Impact } from "@/server/domain/change";
 import type {
     CheckInAnswer,
     CheckInPerson,
@@ -32,6 +33,7 @@ import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, Emai
 import type { Baseline, BaselineKind, BaselineRecord, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
 import type { RiskItem, RiskStatus } from "@/server/domain/risk";
+import type { ScanFact, ScanSuggestion } from "@/server/domain/risk-scan";
 import type { AuthUser } from "@/server/domain/user";
 import type { WorkloadTask } from "@/server/domain/workload";
 import type { Result } from "@/server/result";
@@ -959,4 +961,102 @@ export interface CoordinationRepository {
     reply(checkInId: string, projectId: string, text: string): Promise<Result<{ userId: string; question: string }>>;
     /** When each done item was marked done. */
     doneAt(itemIds: string[]): Promise<Map<string, string>>;
+}
+
+/* ------------------------------ Change control (Spec C M11) ------------------------------ */
+
+export type ChangeAttachment = { path: string; fileName: string };
+
+export type ChangeRequestRecord = {
+    id: string;
+    projectId: string;
+    companyId: string;
+    number: number;
+    title: string;
+    description: string | null;
+    requestedByUser: string | null;
+    requestedByName: string | null;
+    requestedOn: string;
+    reason: string | null;
+    types: ChangeType[];
+    source: ChangeSource;
+    sourceDocumentId: string | null;
+    sourceLogEntryId: string | null;
+    impact: Impact;
+    affectedItemIds: string[];
+    endEffectDays: number | null;
+    status: ChangeStatus;
+    decidedBy: string | null;
+    decidedAt: string | null;
+    decisionReason: string | null;
+    deferUntil: string | null;
+    version: number;
+    sendKind: "acknowledge" | "approve" | null;
+    sentVersion: number | null;
+    sentAt: string | null;
+    sentBy: string | null;
+    recipients: string[];
+    dueOn: string | null;
+    showCost: boolean;
+    clientSummary: string | null;
+    response: "approved" | "acknowledged" | "rejected" | null;
+    responseBy: string | null;
+    responseVersion: number | null;
+    responseAt: string | null;
+    responseReason: string | null;
+    appliedAt: string | null;
+    appliedBy: string | null;
+    baselineVersion: number | null;
+    agreed: AgreedRecord | null;
+    createdItemIds: string[];
+    broadcastAt: string | null;
+    attachments: ChangeAttachment[];
+    createdBy: string | null;
+    createdAt: string;
+};
+
+export type NewChangeRequest = Pick<
+    ChangeRequestRecord,
+    | "projectId"
+    | "title"
+    | "description"
+    | "requestedByUser"
+    | "requestedByName"
+    | "requestedOn"
+    | "reason"
+    | "types"
+    | "source"
+    | "sourceDocumentId"
+    | "sourceLogEntryId"
+    | "impact"
+    | "affectedItemIds"
+    | "endEffectDays"
+>;
+
+export type ChangeCost = { amount: number; currency: string | null; note: string | null };
+
+export interface ChangeRepository {
+    list(projectId: string): Promise<ChangeRequestRecord[]>;
+    get(id: string): Promise<ChangeRequestRecord | null>;
+    create(companyId: string, userId: string, input: NewChangeRequest): Promise<Result<{ id: string; number: number }>>;
+    update(
+        id: string,
+        patch: Partial<Omit<ChangeRequestRecord, "id" | "projectId" | "companyId" | "number" | "createdBy" | "createdAt">>,
+    ): Promise<Result<null>>;
+    remove(id: string): Promise<Result<null>>;
+    /** Cost changes the viewer may see (budget holders only; others get an empty map). */
+    costs(projectId: string): Promise<Map<string, ChangeCost>>;
+    setCost(projectId: string, companyId: string, changeId: string, userId: string, cost: ChangeCost | null): Promise<Result<null>>;
+    /** Deferred requests whose revisit date has come, on the given projects (Needs your attention). */
+    deferredDue(projectIds: string[], today: string): Promise<{ id: string; projectId: string; number: number; title: string; deferUntil: string }[]>;
+}
+
+export type RiskScanRecord = { id: string; factsHash: string; facts: ScanFact[]; suggestions: ScanSuggestion[]; createdAt: string };
+
+export interface RiskScanRepository {
+    latest(projectId: string): Promise<RiskScanRecord | null>;
+    save(companyId: string, userId: string, projectId: string, scan: Omit<RiskScanRecord, "id" | "createdAt">): Promise<Result<{ id: string }>>;
+    updateSuggestions(scanId: string, suggestions: ScanSuggestion[]): Promise<Result<null>>;
+    dismissed(projectId: string): Promise<Set<string>>;
+    dismiss(projectId: string, companyId: string, userId: string, d: { signature: string; title: string; reason: string | null }): Promise<Result<null>>;
 }

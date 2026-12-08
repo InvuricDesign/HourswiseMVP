@@ -179,17 +179,15 @@ export class SupabaseProjectRepository implements ProjectRepository {
         const empty = b.amount === null && !b.note;
         const { error } = empty
             ? await this.db.from("project_budgets").delete().eq("project_id", projectId)
-            : await this.db
-                  .from("project_budgets")
-                  .upsert({
-                      project_id: projectId,
-                      company_id: companyId,
-                      amount: b.amount,
-                      currency: b.amount === null ? null : b.currency,
-                      note: b.note,
-                      updated_by: by,
-                      updated_at: new Date().toISOString(),
-                  });
+            : await this.db.from("project_budgets").upsert({
+                  project_id: projectId,
+                  company_id: companyId,
+                  amount: b.amount,
+                  currency: b.amount === null ? null : b.currency,
+                  note: b.note,
+                  updated_by: by,
+                  updated_at: new Date().toISOString(),
+              });
         return error ? fail("update_failed", "We couldn't save the budget. Please try again.") : ok(null);
     }
 

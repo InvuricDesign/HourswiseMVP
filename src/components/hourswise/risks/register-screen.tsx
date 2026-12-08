@@ -1,37 +1,41 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { AlertTriangle, Download01, Grid01, List, Plus, ShieldTick, Trash01, XClose } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
 import { deleteRiskAction, raiseRiskAction, riskToIssueAction, setRiskStatusAction, updateRiskAction } from "@/app/(app)/execution-actions";
 import { Button } from "@/components/base/buttons/button";
+import { AiButton } from "@/components/hourswise/changes/change-dialogs";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { RiskScanDialog } from "@/components/hourswise/risks/risk-scan-dialog";
 import {
     LEVELS,
+    type Level,
     RISK_STATUS_LABELS,
     RISK_TYPE_LABELS,
-    SEVERITIES,
-    SEVERITY_LABELS,
-    WAITING_ON,
-    WAITING_ON_LABELS,
-    type Level,
     type Rating,
     type RiskStatus,
     type RiskType,
+    SEVERITIES,
+    SEVERITY_LABELS,
     type Severity,
+    WAITING_ON,
+    WAITING_ON_LABELS,
     type WaitingOn,
     canBecomeClientAction,
     isOpenStatus,
     riskRating,
 } from "@/server/domain/risk";
 import type { RegisterView, RiskView } from "@/server/services/execution-services";
+import type { ScanView } from "@/server/services/risk-scan-service";
 import { cx } from "@/utils/cx";
 
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
-const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand disabled:bg-disabled_subtle disabled:text-disabled";
+const field =
+    "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand disabled:bg-disabled_subtle disabled:text-disabled";
 const LEVEL_LABEL: Record<Level, string> = { low: "Low", medium: "Medium", high: "High" };
 const RATING_TONE: Record<Rating, string> = {
     critical: "bg-error-primary text-error-primary ring-error-200",
@@ -39,15 +43,43 @@ const RATING_TONE: Record<Rating, string> = {
     medium: "bg-secondary text-secondary ring-secondary",
     low: "bg-primary text-tertiary ring-secondary",
 };
-const fmtDay = (iso: string | null) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
+const fmtDay = (iso: string | null) =>
+    iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
 
-const RatingPill = ({ rating }: { rating: Rating }) => <span className={cx("inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ring-1 ring-inset", RATING_TONE[rating])}>{rating}</span>;
+const RatingPill = ({ rating }: { rating: Rating }) => (
+    <span className={cx("inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ring-1 ring-inset", RATING_TONE[rating])}>{rating}</span>
+);
 const RedDot = () => <span className="inline-block size-2 shrink-0 rounded-full bg-error-solid" title="Red blocker" aria-label="Red blocker" />;
 
-type Filters = { type: "all" | RiskType; status: "open" | "all" | "closed"; rating: "all" | Rating; owner: "all" | string; redOnly: boolean; cell: { l: Level; i: Level } | null };
+type Filters = {
+    type: "all" | RiskType;
+    status: "open" | "all" | "closed";
+    rating: "all" | Rating;
+    owner: "all" | string;
+    redOnly: boolean;
+    cell: { l: Level; i: Level } | null;
+};
 
 /** Risks, issues and blockers (M10.06): the register with filters, the risk grid, and each item's panel. */
-export const RegisterScreen = ({ projectId, projectName, data, initialItem = null, archived = false, preview = false }: { projectId: string; projectName: string; data: RegisterView; initialItem?: string | null; archived?: boolean; preview?: boolean }) => {
+export const RegisterScreen = ({
+    projectId,
+    projectName,
+    data,
+    initialItem = null,
+    archived = false,
+    preview = false,
+    scan = null,
+}: {
+    projectId: string;
+    projectName: string;
+    data: RegisterView;
+    initialItem?: string | null;
+    archived?: boolean;
+    preview?: boolean;
+    /** Scan for risks (M10.05), for the PM: whether AI is on and the last scan. */
+    scan?: { aiAvailable: boolean; latest: ScanView | null } | null;
+}) => {
+    const [scanning, setScanning] = useState(false);
     const router = useRouter();
     const [filters, setFilters] = useState<Filters>({ type: "all", status: "open", rating: "all", owner: "all", redOnly: false, cell: null });
     const [view, setView] = useState<"list" | "grid">("list");
@@ -60,7 +92,8 @@ export const RegisterScreen = ({ projectId, projectName, data, initialItem = nul
         const list = data.items.filter(
             (i) =>
                 (filters.type === "all" || i.type === filters.type) &&
-                (filters.status === "all" || (filters.status === "open" ? isOpenStatus(i.status) || i.status === "suggested" : !isOpenStatus(i.status) && i.status !== "suggested")) &&
+                (filters.status === "all" ||
+                    (filters.status === "open" ? isOpenStatus(i.status) || i.status === "suggested" : !isOpenStatus(i.status) && i.status !== "suggested")) &&
                 (filters.rating === "all" || i.rating === filters.rating) &&
                 (filters.owner === "all" || i.ownerId === filters.owner) &&
                 (!filters.redOnly || i.red) &&
@@ -95,13 +128,35 @@ export const RegisterScreen = ({ projectId, projectName, data, initialItem = nul
                         <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Risks and issues</h1>
                         <p className="text-md text-tertiary">Everything that threatens delivery, with an owner and an outcome.</p>
                     </div>
-                    {data.items.length > 0 && (
-                        <a href={preview ? "#" : `/projects/${projectId}/risks/export`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary transition hover:text-secondary" download>
-                            <Download01 className="size-4" /> Export CSV
-                        </a>
-                    )}
+                    <span className="flex flex-wrap items-center gap-4">
+                        {scan && data.canManage && !archived && (
+                            <AiButton busy={false} onClick={() => setScanning(true)}>
+                                Scan for risks
+                            </AiButton>
+                        )}
+                        {data.items.length > 0 && (
+                            <a
+                                href={preview ? "#" : `/projects/${projectId}/risks/export`}
+                                className="inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary transition hover:text-secondary"
+                                download
+                            >
+                                <Download01 className="size-4" /> Export CSV
+                            </a>
+                        )}
+                    </span>
                 </div>
                 {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+                {scan && scanning && (
+                    <RiskScanDialog
+                        open
+                        onClose={() => setScanning(false)}
+                        projectId={projectId}
+                        aiAvailable={scan.aiAvailable}
+                        latest={scan.latest}
+                        preview={preview}
+                        onAddByHand={() => (setScanning(false), setCreating(true))}
+                    />
+                )}
 
                 {data.items.length === 0 ? (
                     <PreviewEmptyState
@@ -120,29 +175,84 @@ export const RegisterScreen = ({ projectId, projectName, data, initialItem = nul
                 ) : (
                     <>
                         <div className="flex hw-rise flex-wrap items-center gap-2" style={{ animationDelay: "60ms" }}>
-                            <Select value={filters.type} onChange={(v) => setFilters((f) => ({ ...f, type: v as Filters["type"] }))} label="Type" options={[["all", "All types"], ["risk", "Risks"], ["issue", "Issues"], ["blocker", "Blockers"]]} />
-                            <Select value={filters.status} onChange={(v) => setFilters((f) => ({ ...f, status: v as Filters["status"] }))} label="Status" options={[["open", "Open"], ["closed", "Closed"], ["all", "Any status"]]} />
-                            <Select value={filters.rating} onChange={(v) => setFilters((f) => ({ ...f, rating: v as Filters["rating"] }))} label="Rating" options={[["all", "Any rating"], ["critical", "Critical"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]]} />
-                            <Select value={filters.owner} onChange={(v) => setFilters((f) => ({ ...f, owner: v }))} label="Owner" options={[["all", "Any owner"], ...data.members.map((m) => [m.userId, m.name] as [string, string])]} />
+                            <Select
+                                value={filters.type}
+                                onChange={(v) => setFilters((f) => ({ ...f, type: v as Filters["type"] }))}
+                                label="Type"
+                                options={[
+                                    ["all", "All types"],
+                                    ["risk", "Risks"],
+                                    ["issue", "Issues"],
+                                    ["blocker", "Blockers"],
+                                ]}
+                            />
+                            <Select
+                                value={filters.status}
+                                onChange={(v) => setFilters((f) => ({ ...f, status: v as Filters["status"] }))}
+                                label="Status"
+                                options={[
+                                    ["open", "Open"],
+                                    ["closed", "Closed"],
+                                    ["all", "Any status"],
+                                ]}
+                            />
+                            <Select
+                                value={filters.rating}
+                                onChange={(v) => setFilters((f) => ({ ...f, rating: v as Filters["rating"] }))}
+                                label="Rating"
+                                options={[
+                                    ["all", "Any rating"],
+                                    ["critical", "Critical"],
+                                    ["high", "High"],
+                                    ["medium", "Medium"],
+                                    ["low", "Low"],
+                                ]}
+                            />
+                            <Select
+                                value={filters.owner}
+                                onChange={(v) => setFilters((f) => ({ ...f, owner: v }))}
+                                label="Owner"
+                                options={[["all", "Any owner"], ...data.members.map((m) => [m.userId, m.name] as [string, string])]}
+                            />
                             <button
                                 type="button"
                                 aria-pressed={filters.redOnly}
                                 onClick={() => setFilters((f) => ({ ...f, redOnly: !f.redOnly }))}
-                                className={cx("inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold ring-1 transition", filters.redOnly ? "bg-error-primary text-error-primary ring-error-200" : "text-secondary ring-primary hover:bg-primary_hover")}
+                                className={cx(
+                                    "inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold ring-1 transition",
+                                    filters.redOnly
+                                        ? "ring-error-200 bg-error-primary text-error-primary"
+                                        : "text-secondary ring-primary hover:bg-primary_hover",
+                                )}
                             >
                                 <RedDot /> Red blockers ({redCount})
                             </button>
                             <span className="flex-1" />
                             <div className="flex rounded-lg ring-1 ring-primary" role="group" aria-label="View">
                                 {(["list", "grid"] as const).map((v) => (
-                                    <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx("inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold transition first:rounded-l-lg last:rounded-r-lg", view === v ? "bg-secondary text-primary" : "text-tertiary hover:text-secondary")}>
+                                    <button
+                                        key={v}
+                                        type="button"
+                                        aria-pressed={view === v}
+                                        onClick={() => setView(v)}
+                                        className={cx(
+                                            "inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold transition first:rounded-l-lg last:rounded-r-lg",
+                                            view === v ? "bg-secondary text-primary" : "text-tertiary hover:text-secondary",
+                                        )}
+                                    >
                                         {v === "list" ? <List className="size-4" /> : <Grid01 className="size-4" />} {v === "list" ? "List" : "Risk grid"}
                                     </button>
                                 ))}
                             </div>
                         </div>
 
-                        {view === "grid" && <RiskGrid items={data.items} cell={filters.cell} onCell={(cell) => setFilters((f) => ({ ...f, cell, type: cell ? "risk" : f.type }))} />}
+                        {view === "grid" && (
+                            <RiskGrid
+                                items={data.items}
+                                cell={filters.cell}
+                                onCell={(cell) => setFilters((f) => ({ ...f, cell, type: cell ? "risk" : f.type }))}
+                            />
+                        )}
 
                         <div className="hw-rise overflow-x-auto rounded-xl border border-secondary" style={{ animationDelay: "120ms" }}>
                             <table className="w-full min-w-[900px] text-left text-sm">
@@ -159,7 +269,14 @@ export const RegisterScreen = ({ projectId, projectName, data, initialItem = nul
                                 </thead>
                                 <tbody className="divide-y divide-secondary">
                                     {shown.map((i) => (
-                                        <tr key={i.id} className={cx("relative cursor-pointer transition hover:bg-primary_hover", selectedId === i.id && "bg-brand-primary/40")} onClick={() => setSelectedId(i.id)}>
+                                        <tr
+                                            key={i.id}
+                                            className={cx(
+                                                "relative cursor-pointer transition hover:bg-primary_hover",
+                                                selectedId === i.id && "bg-brand-primary/40",
+                                            )}
+                                            onClick={() => setSelectedId(i.id)}
+                                        >
                                             <td className="py-3 pr-3 pl-5">
                                                 <button type="button" className="flex items-center gap-2 text-left" onClick={() => setSelectedId(i.id)}>
                                                     {i.red && <RedDot />}
@@ -173,10 +290,16 @@ export const RegisterScreen = ({ projectId, projectName, data, initialItem = nul
                                                 <RatingPill rating={i.rating} />
                                             </td>
                                             <td className="px-3 py-3 text-secondary">{RISK_STATUS_LABELS[i.status]}</td>
-                                            <td className="px-3 py-3 text-secondary">{i.ownerId ? (names.get(i.ownerId) ?? "Someone") : <span className="text-quaternary">No owner</span>}</td>
-                                            <td className="px-3 py-3 text-secondary">{i.waitingOn ? WAITING_ON_LABELS[i.waitingOn] : <span className="text-quaternary">None</span>}</td>
+                                            <td className="px-3 py-3 text-secondary">
+                                                {i.ownerId ? (names.get(i.ownerId) ?? "Someone") : <span className="text-quaternary">No owner</span>}
+                                            </td>
+                                            <td className="px-3 py-3 text-secondary">
+                                                {i.waitingOn ? WAITING_ON_LABELS[i.waitingOn] : <span className="text-quaternary">None</span>}
+                                            </td>
                                             <td className="px-3 py-3 text-secondary tabular-nums">{isOpenStatus(i.status) ? `${i.daysOpen}d` : "Closed"}</td>
-                                            <td className="py-3 pr-5 pl-3 text-tertiary">{i.linked.length ? i.linked.map((l) => l.title).join(", ") : "None"}</td>
+                                            <td className="py-3 pr-5 pl-3 text-tertiary">
+                                                {i.linked.length ? i.linked.map((l) => l.title).join(", ") : "None"}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -221,7 +344,12 @@ export const RegisterScreen = ({ projectId, projectName, data, initialItem = nul
 };
 
 const Select = ({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: [string, string][] }) => (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand">
+    <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+    >
         {options.map(([v, l]) => (
             <option key={v} value={v}>
                 {l}
@@ -257,7 +385,11 @@ const RiskGrid = ({ items, cell, onCell }: { items: RiskView[]; cell: Filters["c
                                             onClick={() => onCell(active ? null : { l, i })}
                                             aria-pressed={active}
                                             aria-label={`${LEVEL_LABEL[l]} likelihood, ${LEVEL_LABEL[i]} impact: ${here.length} risks`}
-                                            className={cx("flex h-16 flex-col items-center justify-center rounded-lg ring-1 ring-inset transition hover:opacity-90", RATING_TONE[rating], active && "ring-2 ring-brand")}
+                                            className={cx(
+                                                "flex h-16 flex-col items-center justify-center rounded-lg ring-1 transition ring-inset hover:opacity-90",
+                                                RATING_TONE[rating],
+                                                active && "ring-2 ring-brand",
+                                            )}
                                         >
                                             <span className="font-display text-lg font-semibold">{here.length || ""}</span>
                                             <span className="text-[11px] capitalize opacity-80">{rating}</span>
@@ -302,7 +434,20 @@ type Draft = {
     targetDate: string;
     linkedItemIds: string[];
 };
-const emptyDraft = (type: RiskType = "risk"): Draft => ({ type, title: "", description: "", ownerId: "", likelihood: "", impact: "", severity: type === "risk" ? "" : "medium", waitingOn: "", waitingOnUserId: "", waitingOnText: "", targetDate: "", linkedItemIds: [] });
+const emptyDraft = (type: RiskType = "risk"): Draft => ({
+    type,
+    title: "",
+    description: "",
+    ownerId: "",
+    likelihood: "",
+    impact: "",
+    severity: type === "risk" ? "" : "medium",
+    waitingOn: "",
+    waitingOnUserId: "",
+    waitingOnText: "",
+    targetDate: "",
+    linkedItemIds: [],
+});
 const toInput = (d: Draft) => ({
     type: d.type,
     title: d.title,
@@ -319,7 +464,19 @@ const toInput = (d: Draft) => ({
 });
 
 /** The fields shared by New item and the item panel. */
-const RiskFields = ({ d, set, data, disabled, showType }: { d: Draft; set: (p: Partial<Draft>) => void; data: RegisterView; disabled?: boolean; showType: boolean }) => {
+const RiskFields = ({
+    d,
+    set,
+    data,
+    disabled,
+    showType,
+}: {
+    d: Draft;
+    set: (p: Partial<Draft>) => void;
+    data: RegisterView;
+    disabled?: boolean;
+    showType: boolean;
+}) => {
     const [taskQuery, setTaskQuery] = useState("");
     const tasks = data.tasks.filter((t) => !taskQuery || t.title.toLowerCase().includes(taskQuery.toLowerCase())).slice(0, 8);
     return (
@@ -332,21 +489,42 @@ const RiskFields = ({ d, set, data, disabled, showType }: { d: Draft; set: (p: P
                             type="button"
                             aria-pressed={d.type === t}
                             onClick={() => set({ type: t, severity: t === "risk" ? "" : d.severity || "medium" })}
-                            className={cx("flex-1 rounded-lg px-3 py-2 text-sm ring-1 transition", d.type === t ? "bg-brand-primary font-semibold text-brand-secondary ring-brand-200" : "text-secondary ring-secondary hover:bg-primary_hover")}
+                            className={cx(
+                                "flex-1 rounded-lg px-3 py-2 text-sm ring-1 transition",
+                                d.type === t
+                                    ? "bg-brand-primary font-semibold text-brand-secondary ring-brand-200"
+                                    : "text-secondary ring-secondary hover:bg-primary_hover",
+                            )}
                         >
                             <span className="block">{RISK_TYPE_LABELS[t]}</span>
-                            <span className="block text-xs font-normal text-tertiary">{t === "risk" ? "Might happen" : t === "issue" ? "Happening now" : "Stopping a task"}</span>
+                            <span className="block text-xs font-normal text-tertiary">
+                                {t === "risk" ? "Might happen" : t === "issue" ? "Happening now" : "Stopping a task"}
+                            </span>
                         </button>
                     ))}
                 </div>
             )}
             <label className="flex flex-col gap-1.5 text-sm">
                 <span className="font-medium text-secondary">Title</span>
-                <input className={field} value={d.title} maxLength={200} disabled={disabled} onChange={(e) => set({ title: e.target.value })} placeholder={d.type === "risk" ? "For example: the payment vendor may not finish their API in time" : "For example: staging server is down"} />
+                <input
+                    className={field}
+                    value={d.title}
+                    maxLength={200}
+                    disabled={disabled}
+                    onChange={(e) => set({ title: e.target.value })}
+                    placeholder={d.type === "risk" ? "For example: the payment vendor may not finish their API in time" : "For example: staging server is down"}
+                />
             </label>
             <label className="flex flex-col gap-1.5 text-sm">
                 <span className="font-medium text-secondary">Details (optional)</span>
-                <textarea className={cx(field, "h-auto py-2")} rows={3} value={d.description} maxLength={4000} disabled={disabled} onChange={(e) => set({ description: e.target.value })} />
+                <textarea
+                    className={cx(field, "h-auto py-2")}
+                    rows={3}
+                    value={d.description}
+                    maxLength={4000}
+                    disabled={disabled}
+                    onChange={(e) => set({ description: e.target.value })}
+                />
             </label>
             {d.type === "risk" ? (
                 <div className="grid grid-cols-2 gap-3">
@@ -435,7 +613,13 @@ const RiskFields = ({ d, set, data, disabled, showType }: { d: Draft; set: (p: P
                     ) : d.waitingOn ? (
                         <label className="flex flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">Who or what</span>
-                            <input className={field} value={d.waitingOnText} maxLength={200} disabled={disabled} onChange={(e) => set({ waitingOnText: e.target.value })} />
+                            <input
+                                className={field}
+                                value={d.waitingOnText}
+                                maxLength={200}
+                                disabled={disabled}
+                                onChange={(e) => set({ waitingOnText: e.target.value })}
+                            />
                         </label>
                     ) : null}
                 </div>
@@ -445,7 +629,10 @@ const RiskFields = ({ d, set, data, disabled, showType }: { d: Draft; set: (p: P
                 {d.linkedItemIds.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                         {d.linkedItemIds.map((id) => (
-                            <span key={id} className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary ring-1 ring-secondary">
+                            <span
+                                key={id}
+                                className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary ring-1 ring-secondary"
+                            >
                                 {data.tasks.find((t) => t.id === id)?.title ?? "A removed task"}
                                 {!disabled && (
                                     <button type="button" aria-label="Unlink" onClick={() => set({ linkedItemIds: d.linkedItemIds.filter((x) => x !== id) })}>
@@ -458,7 +645,13 @@ const RiskFields = ({ d, set, data, disabled, showType }: { d: Draft; set: (p: P
                 )}
                 {!disabled && (
                     <>
-                        <input className={field} value={taskQuery} onChange={(e) => setTaskQuery(e.target.value)} placeholder={data.tasks.length ? "Find a task to link" : "The plan has no tasks yet"} aria-label="Find a task to link" />
+                        <input
+                            className={field}
+                            value={taskQuery}
+                            onChange={(e) => setTaskQuery(e.target.value)}
+                            placeholder={data.tasks.length ? "Find a task to link" : "The plan has no tasks yet"}
+                            aria-label="Find a task to link"
+                        />
                         {taskQuery && (
                             <div className="flex flex-col rounded-lg ring-1 ring-secondary">
                                 {tasks.length === 0 && <p className="px-3 py-2 text-sm text-tertiary">No task matches.</p>}
@@ -484,7 +677,21 @@ const RiskFields = ({ d, set, data, disabled, showType }: { d: Draft; set: (p: P
     );
 };
 
-const NewItemSheet = ({ open, projectId, data, preview, onClose, onCreated }: { open: boolean; projectId: string; data: RegisterView; preview: boolean; onClose: () => void; onCreated: (id: string) => void }) => {
+const NewItemSheet = ({
+    open,
+    projectId,
+    data,
+    preview,
+    onClose,
+    onCreated,
+}: {
+    open: boolean;
+    projectId: string;
+    data: RegisterView;
+    preview: boolean;
+    onClose: () => void;
+    onCreated: (id: string) => void;
+}) => {
     const [d, setD] = useState<Draft>(emptyDraft());
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
@@ -526,7 +733,23 @@ const NewItemSheet = ({ open, projectId, data, preview, onClose, onCreated }: { 
 };
 
 /** One item: its fields, its outcome, and for a blocker what it is holding up (M10.01 to M10.04). */
-const RiskPanel = ({ projectId, item, data, canWork, preview, onClose, onDone }: { projectId: string; item: RiskView; data: RegisterView; canWork: boolean; preview: boolean; onClose: () => void; onDone: (text: string | null, next?: string | null) => void }) => {
+const RiskPanel = ({
+    projectId,
+    item,
+    data,
+    canWork,
+    preview,
+    onClose,
+    onDone,
+}: {
+    projectId: string;
+    item: RiskView;
+    data: RegisterView;
+    canWork: boolean;
+    preview: boolean;
+    onClose: () => void;
+    onDone: (text: string | null, next?: string | null) => void;
+}) => {
     const [d, setD] = useState<Draft>({
         type: item.type,
         title: item.title,
@@ -561,23 +784,36 @@ const RiskPanel = ({ projectId, item, data, canWork, preview, onClose, onDone }:
             onDone(text, next === undefined ? undefined : (next ?? r.id ?? null));
         });
     const { type: _t, ...patch } = toInput(d);
-    const status = (s: RiskStatus) => run(() => setRiskStatusAction(projectId, item.id, s, s === "resolved" || s === "accepted" ? outcome : null), `Marked ${RISK_STATUS_LABELS[s]}.`);
+    const status = (s: RiskStatus) =>
+        run(() => setRiskStatusAction(projectId, item.id, s, s === "resolved" || s === "accepted" ? outcome : null), `Marked ${RISK_STATUS_LABELS[s]}.`);
 
     return (
-        <aside className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[460px] flex-col border-l border-secondary bg-primary shadow-xl" aria-label={item.title}>
+        <aside
+            className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[460px] flex-col border-l border-secondary bg-primary shadow-xl"
+            aria-label={item.title}
+        >
             <header className="flex items-start gap-3 border-b border-secondary px-5 py-4">
                 <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 text-xs font-medium text-tertiary">
                         {item.red && <RedDot />}
-                        {RISK_TYPE_LABELS[item.type]}  ·  {RISK_STATUS_LABELS[item.status]}  ·  <RatingPill rating={item.rating} />
+                        {RISK_TYPE_LABELS[item.type]} · {RISK_STATUS_LABELS[item.status]} · <RatingPill rating={item.rating} />
                     </p>
                     <h2 className="mt-1 font-display text-lg font-semibold text-primary">{item.title}</h2>
                     <p className="text-xs text-tertiary">
                         Opened {fmtDay(item.openedAt)}
-                        {isOpenStatus(item.status) ? `, ${item.daysOpen} working day${item.daysOpen === 1 ? "" : "s"} ago` : item.closedAt ? `, closed ${fmtDay(item.closedAt)}` : ""}
+                        {isOpenStatus(item.status)
+                            ? `, ${item.daysOpen} working day${item.daysOpen === 1 ? "" : "s"} ago`
+                            : item.closedAt
+                              ? `, closed ${fmtDay(item.closedAt)}`
+                              : ""}
                     </p>
                 </div>
-                <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-fg-quaternary hover:bg-primary_hover hover:text-fg-secondary">
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close"
+                    className="rounded-lg p-2 text-fg-quaternary hover:bg-primary_hover hover:text-fg-secondary"
+                >
                     <XClose className="size-5" />
                 </button>
             </header>
@@ -618,7 +854,9 @@ const RiskPanel = ({ projectId, item, data, canWork, preview, onClose, onDone }:
                                 <Button size="sm" color="secondary" isDisabled>
                                     Create client action
                                 </Button>
-                                <p className="mt-1 text-xs text-quaternary">Turning this into a client action for the client to complete arrives with the client portal.</p>
+                                <p className="mt-1 text-xs text-quaternary">
+                                    Turning this into a client action for the client to complete arrives with the client portal.
+                                </p>
                             </div>
                         )}
                     </section>
@@ -655,7 +893,15 @@ const RiskPanel = ({ projectId, item, data, canWork, preview, onClose, onDone }:
                     <div className="mt-5 flex flex-col gap-2 rounded-xl p-4 ring-1 ring-secondary">
                         <label className="flex flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">{outcomeFor === "resolved" ? "How was it resolved?" : "Why is it accepted?"}</span>
-                            <textarea className={cx(field, "h-auto py-2")} rows={2} autoFocus maxLength={1000} value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder={outcomeFor === "resolved" ? "For example: vendor delivered on 12 Jan" : "For example: we launch without dark mode"} />
+                            <textarea
+                                className={cx(field, "h-auto py-2")}
+                                rows={2}
+                                autoFocus
+                                maxLength={1000}
+                                value={outcome}
+                                onChange={(e) => setOutcome(e.target.value)}
+                                placeholder={outcomeFor === "resolved" ? "For example: vendor delivered on 12 Jan" : "For example: we launch without dark mode"}
+                            />
                         </label>
                         <div className="flex gap-2">
                             <Button size="sm" isLoading={pending} onClick={() => status(outcomeFor)}>
@@ -687,7 +933,19 @@ const RiskPanel = ({ projectId, item, data, canWork, preview, onClose, onDone }:
                                 </Button>
                             )}
                             {item.type === "risk" && (
-                                <Button size="sm" color="tertiary" isDisabled={pending} iconLeading={AlertTriangle} onClick={() => run(() => riskToIssueAction(projectId, item.id, "high"), "It is now an issue. The risk is kept, closed, with its history.", null)}>
+                                <Button
+                                    size="sm"
+                                    color="tertiary"
+                                    isDisabled={pending}
+                                    iconLeading={AlertTriangle}
+                                    onClick={() =>
+                                        run(
+                                            () => riskToIssueAction(projectId, item.id, "high"),
+                                            "It is now an issue. The risk is kept, closed, with its history.",
+                                            null,
+                                        )
+                                    }
+                                >
                                     It happened
                                 </Button>
                             )}
@@ -709,11 +967,21 @@ const RiskPanel = ({ projectId, item, data, canWork, preview, onClose, onDone }:
                     )}
                     {data.canManage &&
                         (confirmDelete ? (
-                            <Button size="sm" color="primary-destructive" isLoading={pending} onClick={() => run(() => deleteRiskAction(projectId, item.id), "Deleted.", null)}>
+                            <Button
+                                size="sm"
+                                color="primary-destructive"
+                                isLoading={pending}
+                                onClick={() => run(() => deleteRiskAction(projectId, item.id), "Deleted.", null)}
+                            >
                                 Delete for good
                             </Button>
                         ) : (
-                            <button type="button" aria-label="Delete" onClick={() => setConfirmDelete(true)} className="rounded-lg p-2 text-fg-quaternary hover:bg-primary_hover hover:text-fg-error-primary">
+                            <button
+                                type="button"
+                                aria-label="Delete"
+                                onClick={() => setConfirmDelete(true)}
+                                className="rounded-lg p-2 text-fg-quaternary hover:bg-primary_hover hover:text-fg-error-primary"
+                            >
                                 <Trash01 className="size-4" />
                             </button>
                         ))}

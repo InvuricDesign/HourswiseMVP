@@ -21,7 +21,7 @@ export default async function CommunicationPage({ params, searchParams }: { para
         from: day(q.from),
         to: day(q.to),
     };
-    const [overview, view, team, plan, register] = await Promise.all([
+    const [overview, view, team, plan, register, changes] = await Promise.all([
         services.projects.overview(id),
         services.coordination.log(id, {
             q: filter.q || null,
@@ -33,12 +33,14 @@ export default async function CommunicationPage({ params, searchParams }: { para
         services.people.team(id),
         services.plans.view(id, company),
         services.risks.register(company, id),
+        services.changes.summaries(id),
     ]);
     if (!overview) notFound();
     const choices = {
         documents: overview.documents.map((d) => ({ id: d.id, title: d.fileName })),
         tasks: (plan?.items ?? []).filter((i) => i.type !== "phase" && i.review === null).map((i) => ({ id: i.id, title: i.title })),
         risks: (register?.items ?? []).map((r) => ({ id: r.id, title: r.title })),
+        changes: changes.map((c) => ({ id: c.id, title: `${c.code} ${c.title}` })),
         people: (team?.members ?? []).filter((m) => m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email, role: m.role })),
     };
     return (

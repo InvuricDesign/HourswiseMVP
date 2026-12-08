@@ -7,6 +7,7 @@ import { ImmediateEmailQueue } from "@/server/adapters/memory/immediate-email-qu
 import { SupabaseAIRunRepository } from "@/server/adapters/supabase/ai-run-repository";
 import { SupabaseAuthGateway } from "@/server/adapters/supabase/auth-gateway";
 import { SupabaseChangeHistoryRepository } from "@/server/adapters/supabase/change-history-repository";
+import { SupabaseChangeRepository, SupabaseRiskScanRepository } from "@/server/adapters/supabase/change-repository";
 import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
 import { getServiceSupabase, getSupabase } from "@/server/adapters/supabase/client";
 import { SupabaseCompanyRepository } from "@/server/adapters/supabase/company-repository";
@@ -35,6 +36,7 @@ import { AIService } from "@/server/services/ai-service";
 import { AuthService } from "@/server/services/auth-service";
 import { VarianceService, WorkloadService } from "@/server/services/capacity-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
+import { ChangeService } from "@/server/services/change-service";
 import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
 import { ClientService } from "@/server/services/client-service";
 import { CoordinationService } from "@/server/services/coordination-service";
@@ -53,6 +55,7 @@ import { PlanService } from "@/server/services/plan-service";
 import { ProjectInsightService } from "@/server/services/project-insight-service";
 import { ProjectService } from "@/server/services/project-service";
 import { ReadingService } from "@/server/services/reading-service";
+import { RiskScanService } from "@/server/services/risk-scan-service";
 import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
 import { WorkspaceService } from "@/server/services/workspace-service";
 
@@ -91,7 +94,9 @@ export const services = cache(async () => {
     const projects = new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients);
     // Apply now records a Decision in the log (M09.01); the coordination service is made below.
     const decisionLog = { recordAppliedChange: (...a: Parameters<CoordinationService["recordAppliedChange"]>) => coordination.recordAppliedChange(...a) };
-    const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo, decisionLog);
+    // Raise a change request from a plan edit (Spec C M11.01); the change service is made below.
+    const changeCapture = { captureFromPlan: (...a: Parameters<ChangeService["captureFromPlan"]>) => changes.captureFromPlan(...a) };
+    const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo, decisionLog, changeCapture);
     const riskRepo = new SupabaseRiskRepository(db);
     const availabilityRepo = new SupabaseAvailabilityRepository(db);
     const checkInRepo = new SupabaseCheckInRepository(db);
@@ -111,6 +116,38 @@ export const services = cache(async () => {
     );
     const checkIns = new CheckInService(checkInRepo, notifications, history, new CheckInLinks(serverEnv.checkInLinkSecret), systemCheckIns());
     const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
+    const changes: ChangeService = new ChangeService(
+        new SupabaseChangeRepository(db),
+        planRepo,
+        plans,
+        projectRepo,
+        people,
+        checkInRepo,
+        documents,
+        docRepo,
+        coordination,
+        storage,
+        ai,
+        notifications,
+        history,
+    );
+    const riskScan = new RiskScanService(
+        new SupabaseRiskScanRepository(db),
+        planRepo,
+        projectRepo,
+        health,
+        checkInRepo,
+        riskRepo,
+        risks,
+        {
+            gaps: (company, projectId) => coordination.gaps(company, projectId),
+            actions: (company, projectId, me) => coordination.actions(company, projectId, me),
+            changes: (projectId) => changes.summaries(projectId),
+            summary: (projectId) => documents.summaryFor(projectId, null),
+        },
+        docRepo,
+        ai,
+    );
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
@@ -134,6 +171,7 @@ export const services = cache(async () => {
             checkIns: checkInRepo,
             capacity: workload,
             coordination,
+            changes,
         }),
         projects,
         plans,
@@ -142,6 +180,8 @@ export const services = cache(async () => {
         risks,
         checkIns,
         coordination,
+        changes,
+        riskScan,
         reader,
         progress: new ProgressService(progressRepo, risks, notifications),
         workload,

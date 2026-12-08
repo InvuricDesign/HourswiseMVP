@@ -3,6 +3,9 @@
 import { Button } from "@/components/base/buttons/button";
 import { AppShell, PageFrame } from "@/components/hourswise/app-shell";
 import { AvailabilityScreen } from "@/components/hourswise/availability/availability-screen";
+import { ChangeCaptureForm } from "@/components/hourswise/changes/change-capture-form";
+import { ChangeLogScreen } from "@/components/hourswise/changes/change-log-screen";
+import { ChangeScreen } from "@/components/hourswise/changes/change-screen";
 import { AppCheckIn, LinkCheckIn } from "@/components/hourswise/check-ins/check-in-screen";
 import { ProgressScreen } from "@/components/hourswise/check-ins/progress-screen";
 import { ClientPage, type ClientPageProps } from "@/components/hourswise/clients/client-page";
@@ -34,6 +37,7 @@ import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { WorkloadScreen } from "@/components/hourswise/workload/workload-screen";
+import { changeDetailSample, changeLogSample, scanSample } from "./change-samples";
 import { checkInSample, checkInSettingsSample, feedSample, responsesSample } from "./check-in-samples";
 import { actionsSample, boardSample, gapsSample, logChoices, logSample } from "./coordination-samples";
 import { registerSample } from "./execution-samples";
@@ -356,6 +360,40 @@ export function DevShell({
             <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample(true) }} preview />
         ),
         risks: <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview />,
+        "risks-scan": (
+            <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview scan={{ aiAvailable: true, latest: scanSample }} />
+        ),
+        ...Object.fromEntries(
+            (
+                [
+                    ["changes", <ChangeLogScreen key="l" projectId={P.flick} view={changeLogSample()} filter={{ status: "", type: "" }} preview />, "Changes"],
+                    [
+                        "changes-empty",
+                        <ChangeLogScreen key="le" projectId={P.flick} view={changeLogSample(true)} filter={{ status: "", type: "" }} preview />,
+                        "Changes",
+                    ],
+                    [
+                        "change-new",
+                        <ChangeCaptureForm key="n" projectId={P.flick} people={changeDetailSample().team} today="2026-12-08" me="u1" prefill={null} preview />,
+                        "New change request",
+                    ],
+                    ["change", <ChangeScreen key="c" view={changeDetailSample("assessed")} today="2026-12-08" preview />, null],
+                    ["change-proceeding", <ChangeScreen key="cp" view={changeDetailSample("proceeding")} today="2026-12-08" preview />, null],
+                    ["change-sent", <ChangeScreen key="cs" view={changeDetailSample("sent")} today="2026-12-08" preview />, null],
+                    ["change-approved", <ChangeScreen key="ca" view={changeDetailSample("approved")} today="2026-12-08" preview />, null],
+                    ["change-applied", <ChangeScreen key="cd" view={changeDetailSample("applied")} today="2026-12-08" preview />, null],
+                ] as const
+            ).map(([section, body, heading]) => [
+                section,
+                <>
+                    <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="changes" assistant={false} />
+                    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
+                        {heading && <h1 className="hw-rise font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{heading}</h1>}
+                        {body}
+                    </div>
+                </>,
+            ]),
+        ),
         "risks-item": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} initialItem="r1" preview />,
         "risks-empty": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample(true)} preview />,
         availability: (

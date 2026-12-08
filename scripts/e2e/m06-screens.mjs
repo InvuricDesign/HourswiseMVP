@@ -141,10 +141,7 @@ await p.getByRole("button", { name: "Cancel" }).click();
 await p.getByRole("button", { name: "Compare" }).click();
 await p.waitForTimeout(300);
 check(await p.getByText("The end date moved from 30 April to 14 May 2027.").isVisible(), "What changed lists the difference");
-check(
-    (await p.getByRole("button", { name: "Raise a change request" }).isDisabled()) && (await p.getByText("Arrives with change control.").isVisible()),
-    "Raise a change request shown, marked as coming",
-);
+check(await p.getByRole("link", { name: "Raise a change request" }).isVisible(), "each difference can raise a change request (Spec C M11.01)");
 await shot("09-what-changed");
 
 // Empty

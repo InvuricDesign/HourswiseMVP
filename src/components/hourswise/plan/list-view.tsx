@@ -29,9 +29,16 @@ type Props = {
 };
 
 const TYPE = { phase: "Phase", task: "Task", milestone: "Milestone", deliverable: "Deliverable" } as const;
-const STATUS: Record<PlanItem["status"], string> = { not_started: "Not started", in_progress: "In progress", done: "Done", blocked: "Blocked", cancelled: "Cancelled" };
+const STATUS: Record<PlanItem["status"], string> = {
+    not_started: "Not started",
+    in_progress: "In progress",
+    done: "Done",
+    blocked: "Blocked",
+    cancelled: "Cancelled",
+};
 const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
-const cell = "h-8 w-full min-w-0 rounded-md bg-transparent px-2 text-sm text-primary outline-none ring-1 ring-transparent ring-inset hover:ring-secondary focus:bg-primary focus:ring-2 focus:ring-brand disabled:hover:ring-transparent";
+const cell =
+    "h-8 w-full min-w-0 rounded-md bg-transparent px-2 text-sm text-primary outline-none ring-1 ring-transparent ring-inset hover:ring-secondary focus:bg-primary focus:ring-2 focus:ring-brand disabled:hover:ring-transparent";
 
 export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisions, onSelect, onSave, onReassign }: Props) => {
     const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -88,8 +95,16 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
     }, [items, sort, ownerFilter, statusFilter, from, to, ownerName, filtering]);
 
     const header = (key: SortKey, label: string, className = "") => (
-        <th scope="col" className={cx("px-2 py-2 text-left text-xs font-medium text-tertiary", className)} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
-            <button type="button" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))} className="inline-flex items-center gap-1 rounded hover:text-secondary">
+        <th
+            scope="col"
+            className={cx("px-2 py-2 text-left text-xs font-medium text-tertiary", className)}
+            aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+        >
+            <button
+                type="button"
+                onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))}
+                className="inline-flex items-center gap-1 rounded hover:text-secondary"
+            >
                 {label}
                 {sort.key === key && (sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
             </button>
@@ -125,7 +140,11 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                     to <input type="date" aria-label="To date" className={select} value={to} onChange={(e) => setTo(e.target.value)} />
                 </label>
                 {filtering && (
-                    <button type="button" onClick={() => (setOwnerFilter("all"), setStatusFilter("all"), setFrom(""), setTo(""))} className="text-sm font-semibold text-brand-secondary hover:underline">
+                    <button
+                        type="button"
+                        onClick={() => (setOwnerFilter("all"), setStatusFilter("all"), setFrom(""), setTo(""))}
+                        className="text-sm font-semibold text-brand-secondary hover:underline"
+                    >
                         Clear filters
                     </button>
                 )}
@@ -134,7 +153,11 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
             {canPick && picked.size > 0 && (
                 <div className="flex items-center gap-3 rounded-lg bg-brand-primary px-4 py-2 text-sm" role="status">
                     <span className="font-semibold text-brand-secondary">{picked.size} selected</span>
-                    <button type="button" onClick={() => onReassign!([...picked])} className="rounded-md bg-primary px-3 py-1 font-semibold text-secondary ring-1 ring-primary transition hover:bg-primary_hover">
+                    <button
+                        type="button"
+                        onClick={() => onReassign!([...picked])}
+                        className="rounded-md bg-primary px-3 py-1 font-semibold text-secondary ring-1 ring-primary transition hover:bg-primary_hover"
+                    >
                         Reassign
                     </button>
                     <button type="button" onClick={() => setPicked(new Set())} className="font-semibold text-tertiary hover:text-secondary">
@@ -174,7 +197,11 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                                         {phase.title}
                                     </button>
                                     <span className="ml-2 text-xs font-normal text-quaternary">{rows.length}</span>
-                                    {phase.review === "pending" && <span className="ml-2 rounded-full bg-brand-primary px-2 py-0.5 text-xs font-medium text-brand-secondary">AI suggestion</span>}
+                                    {phase.review === "pending" && (
+                                        <span className="ml-2 rounded-full bg-brand-primary px-2 py-0.5 text-xs font-medium text-brand-secondary">
+                                            AI suggestion
+                                        </span>
+                                    )}
                                 </th>
                             </tr>
                             {rows.length === 0 && (
@@ -187,7 +214,16 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                             {rows.map((i) => {
                                 const locked = readOnly || i.review === "pending";
                                 return (
-                                    <tr key={i.id} className={cx("border-t border-secondary transition hover:bg-primary_hover", selectedId === i.id && "bg-brand-primary/40", i.review === "pending" && "bg-brand-primary/10", decisions[i.id] === "remove" && "opacity-50")} data-list-row={i.id}>
+                                    <tr
+                                        key={i.id}
+                                        className={cx(
+                                            "border-t border-secondary transition hover:bg-primary_hover",
+                                            selectedId === i.id && "bg-brand-primary/40",
+                                            i.review === "pending" && "bg-brand-primary/10",
+                                            decisions[i.id] === "remove" && "opacity-50",
+                                        )}
+                                        data-list-row={i.id}
+                                    >
                                         <td className="py-1 pr-2 pl-3">
                                             <div className="flex items-center gap-1.5">
                                                 {canPick && (
@@ -196,22 +232,61 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                                                         aria-label={`Select ${i.title}`}
                                                         disabled={i.review === "pending"}
                                                         checked={picked.has(i.id)}
-                                                        onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })}
+                                                        onChange={(e) =>
+                                                            setPicked((s) => {
+                                                                const n = new Set(s);
+                                                                if (e.target.checked) n.add(i.id);
+                                                                else n.delete(i.id);
+                                                                return n;
+                                                            })
+                                                        }
                                                         className="size-4 shrink-0 accent-[var(--color-brand-600)]"
                                                     />
                                                 )}
-                                                <input aria-label={`Title of ${i.title}`} className={cx(cell, "font-medium")} defaultValue={i.title} key={i.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== i.title && onSave(i.id, { title: e.target.value.trim() })} />
-                                                {flagged.has(i.id) && <AlertTriangle className="size-4 shrink-0 text-fg-warning-primary" aria-label="Starts before the work it waits on" />}
-                                                {i.basis === "suggested" && <span className="shrink-0 rounded-full px-1.5 text-[11px] text-tertiary ring-1 ring-secondary ring-inset">Suggested</span>}
-                                                {i.basis === "document" && <Stars02 className="size-3.5 shrink-0 text-fg-brand-primary" aria-label="From your documents" />}
-                                                <button type="button" onClick={() => onSelect(i.id)} className="shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold text-tertiary hover:bg-primary_hover hover:text-secondary">
+                                                <input
+                                                    aria-label={`Title of ${i.title}`}
+                                                    className={cx(cell, "font-medium")}
+                                                    defaultValue={i.title}
+                                                    key={i.title}
+                                                    disabled={locked}
+                                                    onBlur={(e) =>
+                                                        e.target.value.trim() &&
+                                                        e.target.value.trim() !== i.title &&
+                                                        onSave(i.id, { title: e.target.value.trim() })
+                                                    }
+                                                />
+                                                {flagged.has(i.id) && (
+                                                    <AlertTriangle
+                                                        className="size-4 shrink-0 text-fg-warning-primary"
+                                                        aria-label="Starts before the work it waits on"
+                                                    />
+                                                )}
+                                                {i.basis === "suggested" && (
+                                                    <span className="shrink-0 rounded-full px-1.5 text-[11px] text-tertiary ring-1 ring-secondary ring-inset">
+                                                        Suggested
+                                                    </span>
+                                                )}
+                                                {i.basis === "document" && (
+                                                    <Stars02 className="size-3.5 shrink-0 text-fg-brand-primary" aria-label="From your documents" />
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onSelect(i.id)}
+                                                    className="shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold text-tertiary hover:bg-primary_hover hover:text-secondary"
+                                                >
                                                     Open
                                                 </button>
                                             </div>
                                         </td>
                                         <td className="px-2 text-sm text-tertiary">{TYPE[i.type]}</td>
                                         <td className="px-1">
-                                            <select aria-label={`Owner of ${i.title}`} className={cell} value={i.ownerId ?? ""} disabled={locked} onChange={(e) => onSave(i.id, { ownerId: e.target.value || null })}>
+                                            <select
+                                                aria-label={`Owner of ${i.title}`}
+                                                className={cell}
+                                                value={i.ownerId ?? ""}
+                                                disabled={locked}
+                                                onChange={(e) => onSave(i.id, { ownerId: e.target.value || null })}
+                                            >
                                                 <option value="">{i.ownerRole ? `Unassigned (${i.ownerRole})` : "No owner"}</option>
                                                 {owners.map((o) => (
                                                     <option key={o.userId} value={o.userId}>
@@ -221,17 +296,47 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                                             </select>
                                         </td>
                                         <td className="px-1">
-                                            <input type="date" aria-label={`${i.type === "milestone" ? "Date" : "Start"} of ${i.title}`} className={cell} defaultValue={i.startDate ?? ""} key={`s${i.startDate}`} disabled={locked} onChange={(e) => e.target.value && onSave(i.id, i.type === "milestone" ? { startDate: e.target.value, endDate: e.target.value } : { startDate: e.target.value })} />
+                                            <input
+                                                type="date"
+                                                aria-label={`${i.type === "milestone" ? "Date" : "Start"} of ${i.title}`}
+                                                className={cell}
+                                                defaultValue={i.startDate ?? ""}
+                                                key={`s${i.startDate}`}
+                                                disabled={locked}
+                                                onChange={(e) =>
+                                                    e.target.value &&
+                                                    onSave(
+                                                        i.id,
+                                                        i.type === "milestone"
+                                                            ? { startDate: e.target.value, endDate: e.target.value }
+                                                            : { startDate: e.target.value },
+                                                    )
+                                                }
+                                            />
                                         </td>
                                         <td className="px-1">
                                             {i.type === "milestone" ? (
                                                 <span className="px-2 text-sm text-quaternary">Same day</span>
                                             ) : (
-                                                <input type="date" aria-label={`End of ${i.title}`} className={cell} defaultValue={i.endDate ?? ""} key={`e${i.endDate}`} disabled={locked} onChange={(e) => e.target.value && onSave(i.id, { endDate: e.target.value })} />
+                                                <input
+                                                    type="date"
+                                                    aria-label={`End of ${i.title}`}
+                                                    className={cell}
+                                                    defaultValue={i.endDate ?? ""}
+                                                    key={`e${i.endDate}`}
+                                                    disabled={locked}
+                                                    onChange={(e) => e.target.value && onSave(i.id, { endDate: e.target.value })}
+                                                />
                                             )}
                                         </td>
                                         <td className="px-1">
-                                            <select aria-label={`Status of ${i.title}`} className={cell} value={i.status} disabled={locked} onChange={(e) => onSave(i.id, { status: e.target.value as PlanItem["status"] })}>
+                                            <select
+                                                aria-label={`Status of ${i.title}`}
+                                                className={cell}
+                                                value={i.status}
+                                                disabled={locked}
+                                                onChange={(e) => onSave(i.id, { status: e.target.value as PlanItem["status"] })}
+                                            >
                                                 {Object.entries(STATUS).map(([v, l]) => (
                                                     <option key={v} value={v}>
                                                         {l}
@@ -241,7 +346,13 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                                         </td>
                                         <td className="px-1">
                                             {i.type === "task" ? (
-                                                <select aria-label={`Priority of ${i.title}`} className={cell} value={i.priority} disabled={locked} onChange={(e) => onSave(i.id, { priority: e.target.value as PlanItem["priority"] })}>
+                                                <select
+                                                    aria-label={`Priority of ${i.title}`}
+                                                    className={cell}
+                                                    value={i.priority}
+                                                    disabled={locked}
+                                                    onChange={(e) => onSave(i.id, { priority: e.target.value as PlanItem["priority"] })}
+                                                >
                                                     <option value="high">High</option>
                                                     <option value="normal">Normal</option>
                                                     <option value="low">Low</option>

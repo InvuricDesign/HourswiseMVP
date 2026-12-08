@@ -87,8 +87,25 @@ function setup(opts: Setup = {}) {
     const decisions = {
         recordAppliedChange: async (_c: unknown, _p: string, d: { changes: string[]; reason: string; version: number }) => void calls.decisions.push(d),
     };
-    const service = new PlanService(repo, projects as never, sources as never, ai as never, history as never, notifications, audience, decisions);
-    return { repo, service, calls };
+    const raised: { ops: unknown[]; lines: string[] }[] = [];
+    const capture = {
+        captureFromPlan: async (_c: unknown, _p: unknown, ops: unknown[], lines: string[]) => (
+            raised.push({ ops, lines }),
+            { ok: true as const, data: { id: "cr1", number: 4 } }
+        ),
+    };
+    const service = new PlanService(
+        repo,
+        projects as never,
+        sources as never,
+        ai as never,
+        history as never,
+        notifications,
+        audience,
+        decisions,
+        capture as never,
+    );
+    return { repo, service, calls, raised };
 }
 
 const apply: BaselineDecision = {
@@ -287,7 +304,7 @@ const apply: BaselineDecision = {
 
     /* ------------------------- M07.07 Approve and change control ------------------------- */
     {
-        const { repo, service, calls } = setup();
+        const { repo, service, calls, raised } = setup();
         const ph = await service.addItem(ctx, "p1", {
             type: "phase",
             parentId: null,
@@ -345,12 +362,21 @@ const apply: BaselineDecision = {
         assert(
             asked.ok &&
                 !asked.data.saved &&
-                asked.data.changes.some((c) => c.startsWith("Milestone Go live: +5")) &&
+                "changes" in asked.data &&
+                asked.data.changes.some((c: string) => c.startsWith("Milestone Go live: +5")) &&
                 repo.items.find((i) => i.id === msId)!.startDate === "2027-04-20",
             "dragging a milestone 5 days later asks first and saves nothing",
         );
         const cr = await service.updateItem(ctx, "p1", msId, { startDate: "2027-04-27" }, { kind: "change_request" });
-        assert(!cr.ok && cr.error.code === "change_request_coming", "Raise a change request is marked as coming with Spec C");
+        assert(
+            cr.ok &&
+                !cr.data.saved &&
+                "changeRequestId" in cr.data &&
+                cr.data.number === 4 &&
+                JSON.stringify(raised[0]?.ops) === JSON.stringify([{ op: "move", itemId: msId, startDate: "2027-04-27", endDate: "2027-04-27" }]) &&
+                repo.items.find((i) => i.id === msId)!.startDate === "2027-04-20",
+            "M11.01 AC: Raise a change request from a dragged milestone fills in the milestone and its new date, and saves nothing",
+        );
         const applied = await service.updateItem(ctx, "p1", msId, { startDate: "2027-04-27" }, apply);
         const v2 = repo.saved[1];
         assert(

@@ -24,6 +24,7 @@ export type LinkChoices = {
     documents: { id: string; title: string }[];
     tasks: { id: string; title: string }[];
     risks: { id: string; title: string }[];
+    changes?: { id: string; title: string }[];
     people: { userId: string; name: string; role: "pm" | "member" | "client" }[];
 };
 type Filter = { q: string; kind: string; person: string; from: string; to: string };
@@ -38,6 +39,7 @@ type DecisionDraft = {
     sourceLink: string;
     planItemIds: string[];
     riskIds: string[];
+    changeRequestIds: string[];
 };
 
 /**
@@ -71,6 +73,7 @@ export const LogScreen = ({
     const docTitle = new Map(choices.documents.map((d) => [d.id, d.title]));
     const taskTitle = new Map(choices.tasks.map((t) => [t.id, t.title]));
     const riskTitle = new Map(choices.risks.map((r) => [r.id, r.title]));
+    const changeTitle = new Map((choices.changes ?? []).map((c) => [c.id, c.title]));
     const byMeeting = new Map<string, LogEntry[]>();
     for (const e of view.entries) if (e.meetingId) (byMeeting.get(e.meetingId) ?? byMeeting.set(e.meetingId, []).get(e.meetingId)!).push(e);
     const top = view.entries.filter((e) => !e.meetingId || !view.entries.some((m) => m.id === e.meetingId));
@@ -103,7 +106,7 @@ export const LogScreen = ({
             context: draft.context.trim() || null,
             sourceDocumentId: draft.sourceDocumentId || null,
             sourceLink: draft.sourceLink.trim() || null,
-            links: { planItemIds: draft.planItemIds, riskIds: draft.riskIds, documentIds: [] },
+            links: { planItemIds: draft.planItemIds, riskIds: draft.riskIds, documentIds: [], changeRequestIds: draft.changeRequestIds },
         };
         run(
             () => (draft.id ? updateEntryAction(draft.id, input) : addEntryAction(projectId, input)),
@@ -111,7 +114,20 @@ export const LogScreen = ({
         );
     };
 
-    const ctx: EntryCtx = { projectId, preview, canWork, canManage: view.canManage, me, docTitle, taskTitle, riskTitle, byMeeting, run, edit: setDraft };
+    const ctx: EntryCtx = {
+        projectId,
+        preview,
+        canWork,
+        canManage: view.canManage,
+        me,
+        docTitle,
+        taskTitle,
+        riskTitle,
+        changeTitle,
+        byMeeting,
+        run,
+        edit: setDraft,
+    };
     return (
         <div className="flex flex-col gap-5">
             <form
@@ -192,6 +208,7 @@ export const LogScreen = ({
                                     sourceLink: "",
                                     planItemIds: [],
                                     riskIds: [],
+                                    changeRequestIds: [],
                                 })
                             }
                         >
@@ -223,6 +240,7 @@ export const LogScreen = ({
                                         sourceLink: "",
                                         planItemIds: [],
                                         riskIds: [],
+                                        changeRequestIds: [],
                                     })
                                 }
                             >
@@ -343,6 +361,14 @@ export const LogScreen = ({
                             value={draft.riskIds}
                             onChange={(v) => setDraft({ ...draft, riskIds: v })}
                         />
+                        {(choices.changes ?? []).length > 0 && (
+                            <MultiPick
+                                label="Linked change requests"
+                                options={choices.changes ?? []}
+                                value={draft.changeRequestIds}
+                                onChange={(v) => setDraft({ ...draft, changeRequestIds: v })}
+                            />
+                        )}
                     </>
                 )}
             </Sheet>
@@ -369,15 +395,17 @@ type EntryCtx = {
     docTitle: Map<string, string>;
     taskTitle: Map<string, string>;
     riskTitle: Map<string, string>;
+    changeTitle: Map<string, string>;
     byMeeting: Map<string, LogEntry[]>;
     run: (fn: () => Promise<{ ok: boolean; message?: string }>, after?: () => void) => void;
     edit: (d: DecisionDraft) => void;
 };
 
 const Links = ({ e, ctx }: { e: LogEntry; ctx: EntryCtx }) => {
-    const { docTitle, taskTitle, riskTitle } = ctx;
+    const { docTitle, taskTitle, riskTitle, changeTitle } = ctx;
+    const changes = e.links.changeRequestIds ?? [];
     const docs = [...(e.sourceDocumentId ? [e.sourceDocumentId] : []), ...e.links.documentIds];
-    if (!docs.length && !e.sourceLink && !e.links.planItemIds.length && !e.links.riskIds.length) return null;
+    if (!docs.length && !e.sourceLink && !e.links.planItemIds.length && !e.links.riskIds.length && !changes.length) return null;
     return (
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
             {docs.map((d) => (
@@ -417,6 +445,15 @@ const Links = ({ e, ctx }: { e: LogEntry; ctx: EntryCtx }) => {
                     {riskTitle.get(r) ?? "Risk"}
                 </a>
             ))}
+            {changes.map((c) => (
+                <a
+                    key={c}
+                    href={ctx.preview ? "#" : `/projects/${ctx.projectId}/changes/${c}`}
+                    className="rounded-full px-2 py-0.5 text-secondary ring-1 ring-secondary ring-inset hover:underline"
+                >
+                    {changeTitle.get(c) ?? "Change request"}
+                </a>
+            ))}
         </div>
     );
 };
@@ -453,6 +490,14 @@ const Entry = ({ e, ctx, nested = false }: { e: LogEntry; ctx: EntryCtx; nested?
                                 <Eye className="size-4" /> {e.clientVisible ? "Make internal" : "Show to client"}
                             </button>
                         )}
+                        {e.origin !== "apply_now" && ctx.canWork && (
+                            <a
+                                href={ctx.preview ? "#" : `/projects/${ctx.projectId}/changes/new?entry=${e.id}`}
+                                className="text-sm font-semibold text-tertiary hover:text-secondary"
+                            >
+                                Raise a change request
+                            </a>
+                        )}
                         {e.kind === "decision" && (
                             <button
                                 type="button"
@@ -468,6 +513,7 @@ const Entry = ({ e, ctx, nested = false }: { e: LogEntry; ctx: EntryCtx; nested?
                                         sourceLink: e.sourceLink ?? "",
                                         planItemIds: e.links.planItemIds,
                                         riskIds: e.links.riskIds,
+                                        changeRequestIds: e.links.changeRequestIds ?? [],
                                     })
                                 }
                                 className="text-sm font-semibold text-tertiary hover:text-secondary"
