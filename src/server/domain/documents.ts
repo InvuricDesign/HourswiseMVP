@@ -104,7 +104,7 @@ export type SummaryPartView = {
 
 export type ProjectSummary = {
     parts: SummaryPartView[];
-    readDocuments: { documentId: string; title: string; fileName: string; state: ReadState }[];
+    readDocuments: { documentId: string; title: string; fileName: string; state: ReadState; closed?: boolean }[];
     outdated: { documentId: string; title: string }[];
     notProject: string[];
     unreadable: { title: string; reason: string | null }[];

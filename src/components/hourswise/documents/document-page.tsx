@@ -226,7 +226,7 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                     )}
                                     <p className="text-xs text-quaternary">
                                         {p.doc.visibility === "restricted"
-                                            ? "Only the people who see this project's budget see this file. What Hourswise read from it stays with them too."
+                                            ? "Only the people who see this project's budget can open this file. Everyone on the project still gets its scope, requirements and dates; the fee stays hidden."
                                             : "Applies to every version."}
                                     </p>
                                 </div>

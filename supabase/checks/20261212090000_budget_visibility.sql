@@ -4,7 +4,7 @@
 --
 -- Recorded result, 8 Dec 2026, all as expected:
 --   admin sees budget: true, rows 1, money gap flagged true | admin restricts contract: true | readings refuse budgets: ok
---   PM under admins rule: sees false, budget rows 0, reading money 0, money gaps 0, restricted doc 0, its versions 0, its reading 0,
+--   PM under admins rule: sees false, budget rows 0, reading money 0, money gaps 0, restricted doc 0, its versions 0, its reading 1 (scope stays; money apart), named as source 1,
 --     widen to self not_budget_holder, lift restriction not_budget_holder, write 0
 --   PM under pms rule: sees true, rows 1, restricted doc 1, draft budget true | project override to admins: true, sees false
 
@@ -50,6 +50,7 @@ begin
       || ', restricted doc ' || (select count(*) from public.documents where id = doc)
       || ', its versions ' || (select count(*) from public.project_documents where document_id = doc)
       || ', its reading ' || (select count(*) from public.document_readings where id = rd)
+      || ', named as source ' || (select count(*) from public.restricted_document_sources(p1))
       || ', widen to self ' || (public.set_budget_visibility(p1, 'pms')->>'reason')
       || ', lift restriction ' || (public.set_document_visibility(doc, 'internal')->>'reason');
   begin

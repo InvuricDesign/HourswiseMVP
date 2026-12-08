@@ -28,7 +28,8 @@ export function insightLoader(deps: {
         if (!overview || !plan) return null;
         const p = overview.project;
         const health = await deps.health.forProject(p, viewer.company);
-        const titles = new Map(docs.documents.map((d) => [d.title, d.id]));
+        // A restricted document this person can't open is credited by name but never linked.
+        const titles = new Map(docs.documents.filter((d) => !("closed" in d && d.closed)).map((d) => [d.title, d.id]));
         const work = plan.items.filter((i) => i.review !== "pending");
         return {
             project: {

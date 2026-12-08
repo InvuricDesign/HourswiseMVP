@@ -54,6 +54,9 @@ const DOC_FEATURE = { questions: "client_questions", compare: "document_compare"
  * Documents and Requirements (Spec B, M06): the project's single, versioned home for documents,
  * the stored understanding of them (project summary), gaps, client questions and requirements.
  */
+/** A restricted document this person can't open: its file can't be read again, linked or shown. */
+const isClosed = (d: ProjectDocument) => d.versions[0]?.storagePath.startsWith("restricted:") ?? false;
+
 export class DocumentService {
     constructor(
         private readonly docs: DocumentRepository,
@@ -254,7 +257,24 @@ export class DocumentService {
 
     /** Readings of the current version of each live document, in document order (SOW first). */
     private async currentReadings(projectId: string) {
-        const [docs, readings] = await Promise.all([this.docs.list(projectId), this.readings.repository.readingsForProject(projectId)]);
+        const [visible, restricted, readings] = await Promise.all([this.docs.list(projectId), this.docs.restrictedSources(projectId), this.readings.repository.readingsForProject(projectId)]);
+        // A restricted document this person can't open still gives its substance (Ankit, 8 Dec 2026): scope, requirements
+        // and dates count everywhere; its file stays closed and its money was never in the reading.
+        const docs: ProjectDocument[] = [
+            ...visible,
+            ...restricted.map((r) => ({
+                id: r.documentId,
+                projectId,
+                title: r.title,
+                docType: r.docType,
+                visibility: "restricted" as const,
+                fromClient: false,
+                createdBy: null,
+                createdAt: r.createdAt,
+                deletedAt: null,
+                versions: [{ id: r.versionId, version: 1, fileName: r.title, mimeType: "", sizeBytes: 0, storagePath: `restricted:${r.versionId}`, note: null, uploadedBy: null, uploadedByName: null, createdAt: r.createdAt }],
+            })),
+        ];
         const order = ["sow", "contract", "proposal", "prd", "other", "design", "meeting_notes"];
         const sorted = [...docs].sort((a, b) => order.indexOf(a.docType) - order.indexOf(b.docType));
         const pick = (d: ProjectDocument): ProjectReading | null => {
@@ -271,7 +291,7 @@ export class DocumentService {
         const parts = summaryParts(aiParts(usable), corrections).filter((p) => p.part !== "budget" || project?.canSeeBudget);
         return {
             parts,
-            readDocuments: current.filter((c) => c.reading).map((c) => ({ documentId: c.doc.id, title: c.doc.title, fileName: currentVersion(c.doc)?.fileName ?? c.doc.title, state: readStateOf(c.doc, readings).state })),
+            readDocuments: current.filter((c) => c.reading).map((c) => ({ documentId: c.doc.id, title: c.doc.title, fileName: currentVersion(c.doc)?.fileName ?? c.doc.title, state: readStateOf(c.doc, readings).state, closed: isClosed(c.doc) })),
             outdated: docs.filter((d) => readStateOf(d, readings).state === "outdated").map((d) => ({ documentId: d.id, title: d.title })),
             notProject: current.filter((c) => c.reading?.outcome === "not_project").map((c) => c.doc.title),
             unreadable: current.filter((c) => c.reading?.outcome === "unreadable").map((c) => ({ title: c.doc.title, reason: c.reading!.reason })),
@@ -291,7 +311,7 @@ export class DocumentService {
         return {
             parts: summaryParts(aiParts(usable), corrections),
             readings: usable,
-            documents: current.map((c) => ({ id: c.doc.id, title: c.doc.title, outcome: c.reading?.outcome ?? null })),
+            documents: current.map((c) => ({ id: c.doc.id, title: c.doc.title, outcome: c.reading?.outcome ?? null, closed: isClosed(c.doc) })),
             chosenNotProject: chosen.length > 0 && chosen.every((c) => c.reading?.outcome === "not_project"),
         };
     }
@@ -299,7 +319,7 @@ export class DocumentService {
     /** Documents offered for Read with AI, SOW, PRD and proposal preselected. */
     async readChoices(projectId: string) {
         const { docs, readings } = await this.currentReadings(projectId);
-        return docs.map((d) => ({ id: d.id, title: d.title, docType: d.docType, state: readStateOf(d, readings).state, preselected: READ_BY_DEFAULT.has(d.docType) }));
+        return docs.filter((d) => !isClosed(d)).map((d) => ({ id: d.id, title: d.title, docType: d.docType, state: readStateOf(d, readings).state, preselected: READ_BY_DEFAULT.has(d.docType) }));
     }
 
     /** The PM corrects a part; it is marked checked by the PM and kept on later reads unless contradicted. */
