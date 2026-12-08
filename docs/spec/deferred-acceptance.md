@@ -126,7 +126,7 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 
 ### Spec B part 3 (M07), built 8 Dec 2026: what can't pass yet
 
-- [ ] M07.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract,plan`): each project document gets a draft from its summary in one AI run, no item before the start date, every item from a document or Suggested; the meeting minutes get no draft.
+- [x] M07.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract,plan`): each project document gets a draft from its summary in one AI run, no item before the start date, every item from a document or Suggested; the non project document gets no draft (8 Dec 2026: 58 of 58 checks; plans took 15 to 55 seconds, the 32 page SOW 96 seconds; 19 AI runs, 41 credits).
 - [ ] M07.07.S2: Apply now's optional attachment (the email as PDF) arrives with change control (M11). Today the PM says in Why where the email is.
 - [ ] M07.07.S2: client users see the change in the portal timeline (Spec D, M14). They already get the notification.
 - [ ] M07.07.S1: Given Send to client with Approve, when the client approves in the portal, then the baseline shows "Approved by Paul, 9 Dec 2026" (Spec D, M14; the field exists on every baseline).
