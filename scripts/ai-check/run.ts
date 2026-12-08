@@ -25,6 +25,7 @@ import { DocumentReader } from "@/server/services/document-reader";
 import { LimitsService } from "@/server/services/limits-service";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
+import { ReadingService } from "@/server/services/reading-service";
 import type { FillResult, Reading } from "@/server/domain/document-reading";
 import type { SetupValues } from "@/server/domain/project";
 
@@ -55,6 +56,9 @@ class LocalStorage implements DocumentStorage {
     }
     async remove() {
         return ok(null);
+    }
+    async signedUrl() {
+        return ok("");
     }
     async download(path: string) {
         const buf = readFileSync(path);
@@ -252,6 +256,7 @@ async function main() {
                 budgetCurrency: null,
                 budgetNote: null,
                 setupMarks: {},
+                documentUploaders: null,
                 archivedAt: null,
                 source: "documents",
                 createdAt: "",
@@ -262,7 +267,12 @@ async function main() {
                 // The real Fill details path (M05.01.S2): one AI read per document, then the merge rules in code.
                 const drafts = new MemoryDrafts();
                 const clients = { list: async () => [] } as never;
-                const projectService = new ProjectService(drafts as never, new LocalStorage([stored]), ai, reader, history, limits, {} as never, clients);
+                const readings = new ReadingService(
+                    { readingsForDraft: () => drafts.readingsForDraft(), saveReading: (r: NewReading) => drafts.saveReading(r), readingByPath: async () => null } as never,
+                    reader,
+                    ai,
+                );
+                const projectService = new ProjectService(drafts as never, new LocalStorage([stored]), ai, readings, history, limits, {} as never, clients);
                 const company = { id: "c1", name: "AI check", role: "admin" } as never;
                 const { value: ex, secs } = await timed(() => projectService.fillFromDocuments(user, company, "d1"));
                 row.extract = ex.ok ? "ok" : `FAILED (${ex.error.code})`;

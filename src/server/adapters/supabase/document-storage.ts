@@ -2,20 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
 import type { DocumentStorage, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
+import { checkFile, fileTypeOf } from "@/lib/files";
 
 const BUCKET = "project-documents";
-export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+const mimeOf = (name: string) => fileTypeOf(name)?.mime ?? null;
 
-/** Allowed types, by extension. A Map gives O(1) lookups when checking uploads. */
-export const DOCUMENT_TYPES: ReadonlyMap<string, string> = new Map([
-    ["pdf", "application/pdf"],
-    ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-    ["doc", "application/msword"],
-    ["txt", "text/plain"],
-    ["md", "text/markdown"],
-]);
-
-const extensionOf = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 
 /** Keeps a readable name but strips anything that could break a storage path. */
 const safeFileName = (name: string) =>
@@ -30,10 +21,10 @@ export class SupabaseDocumentStorage implements DocumentStorage {
     constructor(private readonly db: SupabaseClient) {}
 
     async upload(companyId: string, folder: string, file: File): Promise<Result<StoredFile>> {
-        const mimeType = DOCUMENT_TYPES.get(extensionOf(file.name));
-        if (!mimeType) return fail("unsupported_type", `${file.name} isn't a supported type. Use PDF, Word or text files.`);
-        if (file.size > MAX_DOCUMENT_BYTES) return fail("too_large", `${file.name} is larger than 20 MB.`);
-        if (file.size === 0) return fail("empty_file", `${file.name} is empty.`);
+        // The plan's own file size limit is checked by the service first; this is the storage ceiling.
+        const problem = checkFile(file.name, file.size);
+        if (problem) return fail("invalid_file", problem);
+        const mimeType = mimeOf(file.name)!;
 
         const path = `${companyId}/${folder}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
         const { error } = await this.db.storage.from(BUCKET).upload(path, file, { contentType: mimeType, upsert: false });
@@ -46,14 +37,20 @@ export class SupabaseDocumentStorage implements DocumentStorage {
         const { data, error } = await this.db.storage.from(BUCKET).list(prefix, { limit: 50, sortBy: { column: "created_at", order: "asc" } });
         if (error || !data) return [];
         return data
-            .filter((o) => o.id && DOCUMENT_TYPES.has(extensionOf(o.name)))
+            .filter((o) => o.id && mimeOf(o.name))
             .map((o) => ({
                 path: `${prefix}/${o.name}`,
                 // Stored as "<uuid>-<safe name>": show the readable part.
                 fileName: o.name.slice(37) || o.name,
-                mimeType: DOCUMENT_TYPES.get(extensionOf(o.name))!,
+                mimeType: mimeOf(o.name)!,
                 sizeBytes: (o.metadata as { size?: number } | null)?.size ?? 0,
             }));
+    }
+
+    /** A short lived link (Product Definition 8.5). Only works for files the person's own access can read. */
+    async signedUrl(path: string, fileName: string, download: boolean): Promise<Result<string>> {
+        const { data, error } = await this.db.storage.from(BUCKET).createSignedUrl(path, 120, download ? { download: fileName } : undefined);
+        return error || !data ? fail("link_failed", "We couldn't open that file. Please try again.") : ok(data.signedUrl);
     }
 
     async remove(path: string): Promise<Result<null>> {

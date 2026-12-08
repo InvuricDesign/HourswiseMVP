@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { ArrowRight, Building07, Calendar, Check, CheckCircle, Edit05, File06, Users01 } from "@untitledui/icons";
-import { addProjectDocumentsAction, markSetupAction } from "@/app/(app)/projects/actions";
+import { markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Ghost } from "@/components/hourswise/previews";
-import { DocumentDropzone, formatBytes } from "@/components/hourswise/projects/document-dropzone";
+import { formatBytes } from "@/lib/files";
 import { Markdown } from "@/components/hourswise/markdown";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { formatMoney } from "@/lib/currencies";
@@ -334,12 +334,14 @@ export const ProjectOverview = ({
                             {documents.length > 0 && (
                                 <ul className="mb-4 flex flex-col divide-y divide-secondary rounded-xl ring-1 ring-secondary">
                                     {documents.map((d) => (
-                                        <li key={d.id} className="flex items-center gap-3 px-4 py-3">
+                                        <li key={d.id} className="relative flex items-center gap-3 px-4 py-3 transition hover:bg-primary_hover">
                                             <span className="flex size-9 items-center justify-center rounded-lg bg-secondary text-fg-quaternary">
                                                 <File06 className="size-[18px]" />
                                             </span>
                                             <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-medium text-primary">{d.fileName}</p>
+                                                <a href={`/projects/${project.id}/documents/${d.id}`} className="block truncate text-sm font-medium text-primary after:absolute after:inset-0">
+                                                    {d.fileName}
+                                                </a>
                                                 <p className="text-xs text-tertiary">
                                                     {d.sizeBytes ? `${formatBytes(d.sizeBytes)}  ·  ` : ""}Added{" "}
                                                     {new Date(d.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
@@ -349,14 +351,9 @@ export const ProjectOverview = ({
                                     ))}
                                 </ul>
                             )}
-                            <DocumentDropzone
-                                compact
-                                action={addProjectDocumentsAction.bind(null, project.id)}
-                                title={documents.length ? "Add more documents" : "Upload the SOW, PRD or proposal"}
-                                description="Keep agreed scope in one place. PDF, Word or text, up to 20 MB."
-                                submitLabel="Upload"
-                                pendingLabel="Uploading"
-                            />
+<Button size="sm" color="secondary" href={`/projects/${project.id}/documents`}>
+                                {documents.length ? "Open documents" : "Upload documents"}
+                            </Button>
                         </Card>
                     </div>
 

@@ -6,7 +6,7 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "test": "tsx src/server/domain/plan.test.ts && tsx src/server/services/ai-plan-parser.test.ts && tsx src/server/services/shared-services.test.ts && tsx src/server/services/onboarding.test.ts && tsx src/server/services/workspace-admin.test.ts && tsx src/server/services/people.test.ts && tsx src/server/services/home.test.ts && tsx src/server/services/projects.test.ts",
+    "test": "tsx src/server/domain/plan.test.ts && tsx src/server/services/ai-plan-parser.test.ts && tsx src/server/services/shared-services.test.ts && tsx src/server/services/onboarding.test.ts && tsx src/server/services/workspace-admin.test.ts && tsx src/server/services/people.test.ts && tsx src/server/services/home.test.ts && tsx src/server/services/projects.test.ts && tsx src/server/services/documents.test.ts",
     "ai-check": "esbuild scripts/ai-check/run.ts --bundle --platform=node --format=cjs --outfile=test-results/ai-check.cjs --alias:server-only=./scripts/ai-check/empty.js --log-level=warning && node test-results/ai-check.cjs",
     "mock-sows": "python3 scripts/mock-sows/generate.py"
   },

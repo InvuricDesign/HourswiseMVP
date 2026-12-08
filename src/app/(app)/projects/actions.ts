@@ -155,16 +155,3 @@ export async function updateProjectAction(projectId: string, _prev: FormState, f
     revalidatePath("/", "layout");
     redirect(`/projects/${projectId}?updated=1`);
 }
-
-export async function addProjectDocumentsAction(projectId: string, _prev: FormState, form: FormData): Promise<FormState> {
-    const { user, services } = await requireWorkspace();
-    const files = filesIn(form);
-    if (files.length === 0) return { status: "error", message: "Choose at least one document." };
-
-    const result = await services.projects.addDocuments(user, projectId, files);
-    if (!result.ok) return { status: "error", message: result.error.message };
-    revalidatePath(`/projects/${projectId}`);
-    return result.data.errors.length
-        ? { status: "error", message: `Some files weren't added: ${result.data.errors.join(" ")}` }
-        : { status: "success", message: files.length === 1 ? "Document added." : `${files.length} documents added.` };
-}

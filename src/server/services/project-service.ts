@@ -1,13 +1,5 @@
-import type { CompanyRecord } from "@/server/domain/company";
-import {
-    type FillResult,
-    READING_PROMPT,
-    READING_SYSTEM,
-    type StoredReading,
-    applyFill,
-    fillFromReadings,
-    readingSchema,
-} from "@/server/domain/document-reading";
+import { type CompanyRecord, WorkspaceConfig } from "@/server/domain/company";
+import { type FillResult, type StoredReading, applyFill, fillFromReadings } from "@/server/domain/document-reading";
 import {
     type CreateProjectInput,
     type ProjectDetails,
@@ -23,14 +15,14 @@ import {
     toCreateInput,
 } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
-import type { DocumentStorage, NewReading, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
+import type { DocumentStorage, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
 import type { ChangeHistoryService } from "@/server/services/change-history-service";
 import type { ClientService } from "@/server/services/client-service";
-import type { DocumentReader } from "@/server/services/document-reader";
 import type { LimitsService } from "@/server/services/limits-service";
 import type { PeopleService } from "@/server/services/people-service";
+import type { ReadingService } from "@/server/services/reading-service";
 
 export const MAX_DOCUMENTS_PER_UPLOAD = 10;
 
@@ -66,7 +58,7 @@ export class ProjectService {
         private readonly projects: ProjectRepository,
         private readonly storage: DocumentStorage,
         private readonly ai: AIService,
-        private readonly reader: DocumentReader,
+        private readonly readings: ReadingService,
         private readonly history: ChangeHistoryService,
         private readonly limits: LimitsService,
         private readonly people: PeopleService,
@@ -203,11 +195,11 @@ export class ProjectService {
         if (draft.files.length === 0) return fail("no_documents", "Upload at least one document first.");
 
         const status = await this.ai.status(company.id);
-        const previous = new Map((await this.projects.readingsForDraft(draftId)).map((r) => [r.storagePath, r]));
+        const previous = new Map((await this.readings.repository.readingsForDraft(draftId)).map((r) => [r.storagePath, r]));
         const toRead = draft.files.filter((f) => !previous.has(f.path));
         if (toRead.length && !status.available) return fail(status.reason, status.message);
 
-        const fresh = await Promise.all(toRead.map((f) => this.readOne(user, company.id, draftId, f)));
+        const fresh = await Promise.all(toRead.map((f) => this.readings.read(user, company.id, f, { draftId, projectId: null, documentId: null })));
         const failed = fresh.find((r) => !r.ok);
         if (failed && !failed.ok && fresh.every((r) => !r.ok)) return failed;
 
@@ -221,33 +213,6 @@ export class ProjectService {
         const saved = await this.projects.saveDraft(draftId, { fill, values: applied.values, title: titleOf(applied.values), route: "documents" });
         if (!saved.ok) return saved;
         return ok({ fill, values: applied.values, filled: applied.filled });
-    }
-
-    /** One AI read of one document, kept as a reading. */
-    private async readOne(user: AuthUser, companyId: string, draftId: string, file: StoredFile): Promise<Result<StoredReading>> {
-        const base: Omit<NewReading, "outcome" | "reading"> = {
-            companyId,
-            draftId,
-            projectId: null,
-            documentId: null,
-            storagePath: file.path,
-            fileName: file.fileName,
-        };
-        const docs = await this.reader.read([file]);
-        if (docs.length === 0) {
-            const saved = await this.projects.saveReading({ ...base, outcome: "unreadable", reading: null });
-            return ok({ id: saved.ok ? saved.data.id : file.path, fileName: file.fileName, outcome: "unreadable", reading: null });
-        }
-        const answer = await this.ai.askJSON(
-            { companyId, userId: user.id, feature: "document_reading", inputRef: file.path },
-            { system: READING_SYSTEM, prompt: READING_PROMPT, documents: docs, schema: readingSchema, maxTokens: 8000, timeoutMs: 120_000 },
-        );
-        if (!answer.ok) return fail(answer.reason, answer.message);
-        const reading = answer.data;
-        if (docs[0].omitted) reading.unreadParts.push(`Not read: ${docs[0].omitted}`);
-        const outcome = reading.isProjectDocument ? "read" : "not_project";
-        const saved = await this.projects.saveReading({ ...base, outcome, reading });
-        return ok({ id: saved.ok ? saved.data.id : file.path, fileName: file.fileName, outcome, reading });
     }
 
     /* ------------------------------ Create (M05.01) ------------------------------ */
@@ -300,9 +265,10 @@ export class ProjectService {
 
         const warnings: string[] = [];
         // Documents and what AI read from them move to the project.
-        const attached = await this.projects.attachDocuments(projectId, company.id, user.id, draft.files);
+        const visibility = WorkspaceConfig.fromStored(company.settings).projects.documentVisibility;
+        const attached = await this.projects.attachDocuments(projectId, company.id, user.id, draft.files, visibility);
         if (!attached.ok) warnings.push(attached.error.message);
-        else await this.projects.linkReadings(draftId, projectId, new Map(attached.data.map((d) => [d.path, d.id])));
+        else await this.readings.repository.linkReadings(draftId, projectId, new Map(attached.data.map((d) => [d.path, d.id])));
 
         warnings.push(...(await this.addPeople(user, company, project, input)));
 
@@ -373,17 +339,5 @@ export class ProjectService {
         if (!updated.ok) return updated;
         await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, project as unknown as Record<string, unknown>, patch);
         return ok(null);
-    }
-
-    async addDocuments(user: AuthUser, projectId: string, files: File[]): Promise<Result<{ errors: string[] }>> {
-        const project = await this.projects.findById(projectId);
-        if (!project) return fail("not_found", "We couldn't find that project.");
-        const results = await Promise.all(files.slice(0, MAX_DOCUMENTS_PER_UPLOAD).map((f) => this.storage.upload(project.companyId, projectId, f)));
-        const stored: StoredFile[] = [];
-        const errors: string[] = files.length > MAX_DOCUMENTS_PER_UPLOAD ? [`Only the first ${MAX_DOCUMENTS_PER_UPLOAD} documents were uploaded.`] : [];
-        results.forEach((r) => (r.ok ? stored.push(r.data) : errors.push(r.error.message)));
-        const attached = await this.projects.attachDocuments(projectId, project.companyId, user.id, stored);
-        if (!attached.ok) return attached;
-        return ok({ errors });
     }
 }
