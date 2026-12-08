@@ -196,9 +196,20 @@ const timed = async <T>(fn: () => Promise<T>) => {
 };
 
 async function main() {
-    const key = process.env.ANTHROPIC_API_KEY ?? null;
+    // The key is read from the environment, or from .env.local in this folder (never printed).
+    const fromFile = (() => {
+        try {
+            const line = readFileSync(join(process.cwd(), ".env.local"), "utf8")
+                .split("\n")
+                .find((l) => l.trim().startsWith("ANTHROPIC_API_KEY="));
+            return line ? line.split("=").slice(1).join("=").trim().replace(/^["']|["']$/g, "") || null : null;
+        } catch {
+            return null;
+        }
+    })();
+    const key = process.env.ANTHROPIC_API_KEY ?? fromFile;
     if (!OFFLINE && !key) {
-        console.log("No ANTHROPIC_API_KEY. Use --offline, or run with the key set.");
+        console.log("No ANTHROPIC_API_KEY in the environment or .env.local. Use --offline, or add the key to .env.local.");
         process.exit(1);
     }
     // The real AI service, with runs and limits kept in memory, so the check exercises the same path as the app.
