@@ -111,6 +111,8 @@ export class HomeService {
             plans: Pick<PlanRepository, "loadMany">;
             /** Spec C Part 2: missed check-ins, questions for the PM and stale tasks. */
             checkIns?: Pick<CheckInRepository, "recent" | "questions" | "activity" | "names">;
+            /** Spec C Part 3: overloads and unowned work in the next 4 weeks. */
+            capacity?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
         } | null = null,
     ) {}
 
@@ -192,6 +194,7 @@ export class HomeService {
             }
         }
         if (ci && led.length) out.push(...(await this.checkInItems(ci, company, led, plans, today).catch(() => [])));
+        if (this.execution.capacity && led.length) out.push(...(await this.execution.capacity.attentionFor(company, led.map((p) => ({ id: p.id, name: p.name }))).catch(() => [])));
         return out;
     }
 

@@ -10,6 +10,8 @@ import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { FEED_TYPES, FEED_TYPE_LABELS, type FeedType } from "@/server/domain/check-in";
 import type { FeedView, ResponseRow, ResponsesView } from "@/server/services/check-in-service";
+import type { VarianceView } from "@/server/services/capacity-service";
+import { VarianceScreen } from "@/components/hourswise/workload/variance-view";
 import { cx } from "@/utils/cx";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -18,13 +20,15 @@ const select = "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs 
 
 export type ProgressScreenData =
     | { tab: "feed"; feed: FeedView; filter: { personId: string | null; type: FeedType | null } }
-    | { tab: "check-ins"; responses: ResponsesView };
+    | { tab: "check-ins"; responses: ResponsesView }
+    | { tab: "variance"; variance: VarianceView };
 
 /** Progress (Spec C M08): the Daily Progress Feed and, for PMs, today's check-in responses. */
-export const ProgressScreen = ({ projectId, projectName, isPm, archived = false, data, preview = false }: { projectId: string; projectName: string; isPm: boolean; archived?: boolean; data: ProgressScreenData; preview?: boolean }) => {
+export const ProgressScreen = ({ projectId, projectName, isPm, seesVariance = isPm, archived = false, data, preview = false }: { projectId: string; projectName: string; isPm: boolean; seesVariance?: boolean; archived?: boolean; data: ProgressScreenData; preview?: boolean }) => {
     const tabs = [
         { id: "feed", label: "Feed", href: `/projects/${projectId}/progress?tab=feed` },
         ...(isPm ? [{ id: "check-ins", label: "Check-ins", href: `/projects/${projectId}/progress?tab=check-ins` }] : []),
+        ...(seesVariance ? [{ id: "variance", label: "Variance", href: `/projects/${projectId}/progress?tab=variance` }] : []),
     ];
     return (
         <>
@@ -61,7 +65,13 @@ export const ProgressScreen = ({ projectId, projectName, isPm, archived = false,
                         ))}
                     </nav>
                 )}
-                {data.tab === "feed" ? <Feed projectId={projectId} feed={data.feed} filter={data.filter} preview={preview} /> : <CheckIns projectId={projectId} r={data.responses} archived={archived} preview={preview} />}
+                {data.tab === "feed" ? (
+                    <Feed projectId={projectId} feed={data.feed} filter={data.filter} preview={preview} />
+                ) : data.tab === "check-ins" ? (
+                    <CheckIns projectId={projectId} r={data.responses} archived={archived} preview={preview} />
+                ) : (
+                    <VarianceScreen projectId={projectId} v={data.variance} preview={preview} />
+                )}
             </div>
         </>
     );

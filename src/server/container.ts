@@ -35,6 +35,8 @@ import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
+import { VarianceService, WorkloadService } from "@/server/services/capacity-service";
+import { SupabaseWorkloadRepository } from "@/server/adapters/supabase/workload-repository";
 import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
 import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
 import { SupabaseSystemNotificationRepository } from "@/server/adapters/supabase/notification-repository";
@@ -89,6 +91,8 @@ export const services = cache(async () => {
     const riskRepo = new SupabaseRiskRepository(db);
     const availabilityRepo = new SupabaseAvailabilityRepository(db);
     const checkInRepo = new SupabaseCheckInRepository(db);
+    const workload = new WorkloadService(new SupabaseWorkloadRepository(db), availabilityRepo, planRepo, plans, ai);
+    const progressRepo = new SupabaseProgressRepository(db);
     const health = new HealthService(planRepo, riskRepo, checkInRepo);
     const checkIns = new CheckInService(checkInRepo, notifications, history, new CheckInLinks(serverEnv.checkInLinkSecret), systemCheckIns());
     const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
@@ -108,14 +112,16 @@ export const services = cache(async () => {
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         people,
         clients,
-        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, { risks: riskRepo, availability: availabilityRepo, plans: planRepo, checkIns: checkInRepo }),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, { risks: riskRepo, availability: availabilityRepo, plans: planRepo, checkIns: checkInRepo, capacity: workload }),
         projects,
         plans,
         health,
         documents,
         risks,
         checkIns,
-        progress: new ProgressService(new SupabaseProgressRepository(db), risks, notifications),
+        progress: new ProgressService(progressRepo, risks, notifications),
+        workload,
+        variance: new VarianceService(planRepo, progressRepo),
         availability: new AvailabilityService(availabilityRepo, planRepo, notifications),
         insights: new ProjectInsightService(ai, new SupabaseInsightRepository(db), insightLoader({ projects, plans, health, documents, docRepo })),
     };

@@ -24,6 +24,8 @@ type Props = {
     decisions: Record<string, "keep" | "remove">;
     onSelect: (id: string) => void;
     onSave: (id: string, patch: Patch) => void;
+    /** Select several items and reassign them together (Spec C M09.03). */
+    onReassign?: (ids: string[]) => void;
 };
 
 const TYPE = { phase: "Phase", task: "Task", milestone: "Milestone", deliverable: "Deliverable" } as const;
@@ -31,7 +33,9 @@ const STATUS: Record<PlanItem["status"], string> = { not_started: "Not started",
 const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
 const cell = "h-8 w-full min-w-0 rounded-md bg-transparent px-2 text-sm text-primary outline-none ring-1 ring-transparent ring-inset hover:ring-secondary focus:bg-primary focus:ring-2 focus:ring-brand disabled:hover:ring-transparent";
 
-export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisions, onSelect, onSave }: Props) => {
+export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisions, onSelect, onSave, onReassign }: Props) => {
+    const [picked, setPicked] = useState<Set<string>>(new Set());
+    const canPick = !!onReassign && !readOnly;
     const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "order", dir: 1 });
     const [ownerFilter, setOwnerFilter] = useState<string>("all");
     const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -127,6 +131,17 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                 )}
             </div>
 
+            {canPick && picked.size > 0 && (
+                <div className="flex items-center gap-3 rounded-lg bg-brand-primary px-4 py-2 text-sm" role="status">
+                    <span className="font-semibold text-brand-secondary">{picked.size} selected</span>
+                    <button type="button" onClick={() => onReassign!([...picked])} className="rounded-md bg-primary px-3 py-1 font-semibold text-secondary ring-1 ring-primary transition hover:bg-primary_hover">
+                        Reassign
+                    </button>
+                    <button type="button" onClick={() => setPicked(new Set())} className="font-semibold text-tertiary hover:text-secondary">
+                        Clear
+                    </button>
+                </div>
+            )}
             <div className="overflow-x-auto rounded-xl border border-secondary">
                 <table className="w-full min-w-[1120px] table-fixed border-collapse">
                     <colgroup>
@@ -175,6 +190,16 @@ export const ListView = ({ items, owners, flagged, selectedId, readOnly, decisio
                                     <tr key={i.id} className={cx("border-t border-secondary transition hover:bg-primary_hover", selectedId === i.id && "bg-brand-primary/40", i.review === "pending" && "bg-brand-primary/10", decisions[i.id] === "remove" && "opacity-50")} data-list-row={i.id}>
                                         <td className="py-1 pr-2 pl-3">
                                             <div className="flex items-center gap-1.5">
+                                                {canPick && (
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Select ${i.title}`}
+                                                        disabled={i.review === "pending"}
+                                                        checked={picked.has(i.id)}
+                                                        onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })}
+                                                        className="size-4 shrink-0 accent-[var(--color-brand-600)]"
+                                                    />
+                                                )}
                                                 <input aria-label={`Title of ${i.title}`} className={cx(cell, "font-medium")} defaultValue={i.title} key={i.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== i.title && onSave(i.id, { title: e.target.value.trim() })} />
                                                 {flagged.has(i.id) && <AlertTriangle className="size-4 shrink-0 text-fg-warning-primary" aria-label="Starts before the work it waits on" />}
                                                 {i.basis === "suggested" && <span className="shrink-0 rounded-full px-1.5 text-[11px] text-tertiary ring-1 ring-secondary ring-inset">Suggested</span>}

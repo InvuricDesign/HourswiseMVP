@@ -21,6 +21,7 @@ import type { AuthUser } from "@/server/domain/user";
 import type { NextStep } from "@/server/domain/insights";
 import type { RiskItem, RiskStatus } from "@/server/domain/risk";
 import type { Availability, LeaveEntry } from "@/server/domain/availability";
+import type { WorkloadTask } from "@/server/domain/workload";
 import type { CheckInAnswer, CheckInPerson, CheckInProjectInput, CheckInQuestion, CheckInStatus, CheckInTaskInput, DaySummaryLine, FeedEntry, PlannedCheckIn } from "@/server/domain/check-in";
 import type { Result } from "@/server/result";
 
@@ -773,4 +774,13 @@ export interface CheckInSystemRepository extends Pick<CheckInRepository, "tasks"
     hasSummary(projectId: string, day: string): Promise<boolean>;
     saveSummary(companyId: string, s: Omit<DaySummaryRecord, "createdAt">): Promise<boolean>;
     projectPms(projectIds: string[]): Promise<Map<string, string[]>>;
+}
+
+/* ----------------------------- Workload (Spec C, M12.03 to M12.05) ----------------------------- */
+
+/** A person's open work across the workspace; projects the viewer can't see come back as hours only. */
+export interface WorkloadRepository {
+    items(companyId: string, userIds: string[], from: string, to: string): Promise<WorkloadTask[]>;
+    /** Open tasks with no owner starting before `to`, on projects the viewer can see (all, or the ones given). */
+    unowned(companyId: string, to: string, projectIds?: string[]): Promise<{ id: string; projectId: string; projectName: string; title: string; startDate: string }[]>;
 }

@@ -254,6 +254,15 @@ This module keeps an honest, current picture of progress without the PM chasing 
 - The end of day summary is written at the end of the workspace's working hours in the project's time zone, once per working day, only when something moved. It shows on the Progress feed and as a notification; the daily digest arrives with Spec D M13.02.
 - Scheduled jobs (sending, reminders, Missed, summaries) need the service role key and run every 2 minutes with the app; a production timer is needed at deploy.
 
+### Part 3 build notes (8 December 2026)
+
+- Variance (M08.07) is the Progress section's Variance tab, for PMs, Admins and Internal Leadership. Planned and actual complete are weighted like health (effort, else 4 hours per working day). Actual on a past day is rebuilt from the progress log as it stood that day; work marked done before the log existed (before Part 1) counts from today. The forecast end is the current end of the critical path, never earlier than today while work is open.
+- Workload (M12.03) is on each project's Team, Workload tab and on People, Workload. Admins and Internal Leadership see everyone; PMs see the people on projects they lead. A person's capacity is their hours per day (availability page; default 8, or the workspace's working hours if shorter) on their own working days, less holidays and leave (half days count half). Milestones carry no hours; deliverables and tasks do.
+- Work on projects the viewer can't see comes from the database as hours only, without title, project or id.
+- The capacity forecast (M12.04) is the 8 week view of the same grid, with hours by role title and the flags. Role titles are set on each person's availability page; people without one are grouped as "No role title" and never count as short. Flags also reach the PM's Needs your attention: a person on their projects over 100% in the next 4 weeks, and tasks starting in the next 4 weeks with no owner.
+- Suggestions (M12.05) are on the project's Workload tab. Rules work out the candidate moves (same role title, the new owner stays at or under 100%, date shifts only for tasks off the critical path and within their slack, at most 5 working days); AI only picks up to 5 and explains them. Apply works the move out again on the server and runs it through the normal plan rules. Dismiss hides a suggestion for that view.
+- Reassign (M09.03) is on a task's panel, on each task in a workload cell, and for several tasks selected in the plan's List view. Only plan editors reassign; the new owner must be on the project's team.
+
 ### M08 decisions needed
 
 All confirmed by Ankit on 7 December 2026:

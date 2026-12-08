@@ -30,6 +30,9 @@ import { MyWorkList } from "@/components/hourswise/my-work";
 import { AppCheckIn, LinkCheckIn } from "@/components/hourswise/check-ins/check-in-screen";
 import { ProgressScreen } from "@/components/hourswise/check-ins/progress-screen";
 import { checkInSample, checkInSettingsSample, feedSample, responsesSample } from "./check-in-samples";
+import { varianceSample, workloadSample } from "./workload-samples";
+import { WorkloadScreen } from "@/components/hourswise/workload/workload-screen";
+import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { baselinesSample, myWorkSample, planApproved, planLarge, planDraft, planEmpty, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 
@@ -177,6 +180,36 @@ export function DevShell({
         progress: <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "feed", feed: feedSample(), filter: { personId: null, type: null } }} preview />,
         "progress-empty": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "feed", feed: feedSample(true), filter: { personId: null, type: null } }} preview />,
         "progress-check-ins": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample() }} preview />,
+        "team-workload": (
+            <>
+                <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="team" assistant={false} />
+                <TeamTabs projectId={P.flick} active="workload" preview />
+                <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-6 pb-16 lg:px-8">
+                    <WorkloadScreen view={workloadSample(4)} weekCount={4} projectId={P.flick} baseHref="#" preview />
+                </div>
+            </>
+        ),
+        "team-forecast": (
+            <>
+                <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="team" assistant={false} />
+                <TeamTabs projectId={P.flick} active="workload" preview />
+                <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-6 pb-16 lg:px-8">
+                    <WorkloadScreen view={workloadSample(8)} weekCount={8} projectId={P.flick} baseHref="#" preview />
+                </div>
+            </>
+        ),
+        "people-workload": (
+            <PageFrame title="Workload" description="Everyone's booked hours per week across all projects.">
+                <WorkloadScreen view={{ ...workloadSample(4), canReassign: false }} weekCount={4} baseHref="#" preview />
+            </PageFrame>
+        ),
+        "people-workload-empty": (
+            <PageFrame title="Workload">
+                <WorkloadScreen view={workloadSample(4, true)} weekCount={4} baseHref="#" preview />
+            </PageFrame>
+        ),
+        variance: <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "variance", variance: varianceSample() }} preview />,
+        "variance-empty": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "variance", variance: varianceSample(true) }} preview />,
         "progress-check-ins-empty": <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample(true) }} preview />,
         risks: <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview />,
         "risks-item": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} initialItem="r1" preview />,
