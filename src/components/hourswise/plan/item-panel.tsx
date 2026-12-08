@@ -7,6 +7,7 @@ import { Button } from "@/components/base/buttons/button";
 import type { ChecklistEntry, PlanItem } from "@/server/domain/plan";
 import { workingDaysBetween } from "@/lib/plan-dates";
 import { cx } from "@/utils/cx";
+import { ProgressControl } from "@/components/hourswise/plan/progress-control";
 
 export type PanelItem = PlanItem;
 export type PanelOwner = { userId: string; name: string; email: string; role: "pm" | "member" };
@@ -29,6 +30,8 @@ type Props = {
     flagged: boolean;
     slack: number | undefined;
     readOnly: boolean;
+    /** Owner, PM or Admin (Ankit, 8 Dec 2026): plan editors don't change someone else's progress. */
+    canUpdateProgress?: boolean;
     fieldErrors: Record<string, string>;
     onClose: () => void;
     onSave: (patch: Patch) => void;
@@ -40,13 +43,6 @@ type Props = {
 };
 
 const TYPE_LABEL = { phase: "Phase", task: "Task", milestone: "Milestone", deliverable: "Deliverable" } as const;
-const STATUSES = [
-    ["not_started", "Not started"],
-    ["in_progress", "In progress"],
-    ["done", "Done"],
-    ["blocked", "Blocked"],
-    ["cancelled", "Cancelled"],
-] as const;
 const field = "h-9 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand disabled:bg-disabled_subtle disabled:text-disabled";
 const Label = ({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) => (
     <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-secondary">
@@ -229,15 +225,15 @@ export const ItemPanel = (p: Props) => {
 
                 {!isPhase && (
                     <div className={cx("grid gap-3", item.type === "task" ? "grid-cols-2" : "grid-cols-1")}>
-                        <div>
-                            <Label htmlFor="item-status">Status</Label>
-                            <select id="item-status" className={field} value={item.status} disabled={readOnly} onChange={(e) => p.onSave({ status: e.target.value as PlanItem["status"] })}>
-                                {STATUSES.map(([v, l]) => (
-                                    <option key={v} value={v}>
-                                        {l}
-                                    </option>
-                                ))}
-                            </select>
+                        <div className={cx(item.type === "task" && "col-span-2")}>
+                            <Label>Progress</Label>
+                            <ProgressControl
+                                item={{ id: item.id, title: item.title, status: item.status, percentComplete: item.percentComplete }}
+                                source="task"
+                                canUpdate={!!p.canUpdateProgress}
+                                members={p.owners.map((o) => ({ userId: o.userId, name: o.name }))}
+                            />
+                            {!p.canUpdateProgress && !readOnly && <p className="mt-1 text-xs text-quaternary">Only the owner or the PM updates progress.</p>}
                         </div>
                         {item.type === "task" && (
                             <div>

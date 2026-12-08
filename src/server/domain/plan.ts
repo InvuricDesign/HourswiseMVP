@@ -37,6 +37,8 @@ export type PlanItem = {
     status: ItemStatus;
     priority: Priority;
     effortHours: number | null;
+    /** M08.01: percent complete in steps of 10, for tasks in progress (or blocked part way). */
+    percentComplete: number | null;
     clientVisible: boolean;
     checklist: ChecklistEntry[];
     basis: ItemBasis;
@@ -92,6 +94,7 @@ export const normaliseItem = (i: Partial<PlanItem> & Pick<PlanItem, "id" | "type
     status: "not_started",
     priority: "normal",
     effortHours: null,
+    percentComplete: null,
     clientVisible: i.type !== "task",
     checklist: [],
     basis: "manual",

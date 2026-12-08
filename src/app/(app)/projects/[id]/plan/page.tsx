@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Plan" };
 export default async function PlanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ item?: string }> }) {
     const [{ id }, { item }] = await Promise.all([params, searchParams]);
     if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-    const { company, services } = await requireWorkspace();
+    const { user, company, services } = await requireWorkspace();
     const [view, versions, team, documents] = await Promise.all([services.plans.view(id, company), services.plans.baselines(id), services.people.team(id), services.projects.overview(id)]);
     if (!view || !documents) notFound();
 
@@ -24,6 +24,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
                 clientPeople: (team?.members ?? []).filter((m) => m.role === "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email })),
                 hasDocuments: documents.documents.length > 0,
                 archived: !!documents.project.archivedAt,
+                me: user.id,
             }}
         />
     );

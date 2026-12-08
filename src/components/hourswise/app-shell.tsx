@@ -11,6 +11,7 @@ import {
     Folder,
     Home03,
     LogOut01,
+    CalendarDate,
     Plus,
     SearchMd,
     Settings01,
@@ -390,6 +391,7 @@ const Sidebar = ({
                             </AriaButton>
                             <Dropdown.Popover placement="top start" className="w-60">
                                 <Dropdown.Menu>
+                                    <Dropdown.Item id="availability" href={hrefFor ? hrefFor("/my-availability") : "/my-availability"} label="My availability and leave" icon={CalendarDate} />
                                     <Dropdown.Item
                                         id="leave"
                                         href={hrefFor ? hrefFor("/leave-workspace") : "/leave-workspace"}

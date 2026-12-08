@@ -19,6 +19,8 @@ import type {
 } from "@/server/domain/documents";
 import type { AuthUser } from "@/server/domain/user";
 import type { NextStep } from "@/server/domain/insights";
+import type { RiskItem, RiskStatus } from "@/server/domain/risk";
+import type { Availability, LeaveEntry } from "@/server/domain/availability";
 import type { Result } from "@/server/result";
 
 /**
@@ -301,7 +303,7 @@ export type PlanDraft = {
 };
 
 export type BaselineSummary = Omit<Baseline, "snapshot">;
-export type AssignedItem = { id: string; projectId: string; projectName: string; type: PlanItem["type"]; title: string; startDate: string | null; endDate: string | null; status: PlanItem["status"]; priority: PlanItem["priority"] };
+export type AssignedItem = { id: string; projectId: string; projectName: string; type: PlanItem["type"]; title: string; startDate: string | null; endDate: string | null; status: PlanItem["status"]; priority: PlanItem["priority"]; percentComplete?: number | null };
 export type OwnerChoice = { userId: string; name: string; email: string; role: "pm" | "member" };
 export type PlanRequirement = { id: string; code: string; statement: string };
 
@@ -631,4 +633,45 @@ export interface InsightRepository {
     messages(projectId: string, userId: string, since: string): Promise<AssistantMessage[]>;
     addMessage(companyId: string, projectId: string, userId: string, m: Omit<AssistantMessage, "id" | "createdAt">): Promise<Result<AssistantMessage>>;
     clearMessages(projectId: string, userId: string): Promise<Result<null>>;
+}
+
+/* ----------------------------- Execution (Spec C) ----------------------------- */
+
+export type ProgressAnswer =
+    | { ok: true; projectId: string; companyId: string; ownerId: string | null; previousStatus: string; previousBy: string | null; title: string }
+    | { ok: false; reason: string };
+export type TaskUpdate = { id: string; projectId: string; itemId: string; itemTitle: string; by: string | null; byName: string | null; source: string; status: string; percent: number | null; previousStatus: string | null; note: string | null; at: string };
+
+/** Task progress (M08.01): only the owner, the PM and Admins change it; every change is logged with its source. */
+export interface ProgressRepository {
+    update(itemId: string, status: string, percent: number | null, source: "task" | "my_work" | "check_in" | "pm", note: string | null): Promise<ProgressAnswer>;
+    updates(projectId: string, opts?: { since?: string; itemId?: string; limit?: number }): Promise<TaskUpdate[]>;
+}
+
+export type NewRisk = Omit<RiskItem, "id" | "status" | "openedAt" | "closedAt" | "createdAt" | "createdBy" | "outcome"> & { status?: RiskStatus; outcome?: string | null; convertedFrom?: string | null };
+export type RiskPatch = Partial<Pick<RiskItem, "title" | "description" | "status" | "ownerId" | "likelihood" | "impact" | "severity" | "waitingOn" | "waitingOnUserId" | "waitingOnText" | "outcome" | "targetDate" | "linkedItemIds">>;
+
+/** The register (M10). Who may do what is decided by the database (PMs accept, close and delete). */
+export interface RiskRepository {
+    list(projectId: string): Promise<RiskItem[]>;
+    find(riskId: string): Promise<RiskItem | null>;
+    openBlockers(projectIds: string[]): Promise<Map<string, RiskItem[]>>;
+    /** Open items owned by this person, or on projects they lead, across the workspace (Home). */
+    mine(companyId: string): Promise<RiskItem[]>;
+    create(companyId: string, createdBy: string, risk: NewRisk): Promise<Result<{ id: string }>>;
+    update(riskId: string, patch: RiskPatch): Promise<Result<null>>;
+    remove(riskId: string): Promise<Result<null>>;
+    projectPms(projectId: string): Promise<string[]>;
+}
+
+/** Availability and leave (M12.01). */
+export interface AvailabilityRepository {
+    availability(companyId: string, userIds?: string[]): Promise<Availability[]>;
+    saveAvailability(companyId: string, a: Availability): Promise<Result<null>>;
+    leave(companyId: string, opts?: { userIds?: string[]; from?: string; to?: string }): Promise<LeaveEntry[]>;
+    addLeave(companyId: string, createdBy: string, entry: Omit<LeaveEntry, "id" | "createdBy">): Promise<Result<{ id: string }>>;
+    removeLeave(leaveId: string): Promise<Result<null>>;
+    canManagePerson(companyId: string, userId: string): Promise<boolean>;
+    /** Projects the person works on, with their PMs (only for people the caller may manage). */
+    projectsOf(companyId: string, userId: string): Promise<{ id: string; name: string; pmIds: string[] }[]>;
 }

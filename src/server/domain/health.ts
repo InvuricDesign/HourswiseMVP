@@ -19,8 +19,10 @@ export type HealthSettings = {
     progressGapPoints: number;
     /** At risk when more than this percentage of in progress tasks are stale. */
     stalePercent: number;
+    /** A blocker turns red after this many working days open (Spec C M10.02). */
+    redBlockerDays: number;
 };
-export const DEFAULT_HEALTH_SETTINGS: HealthSettings = { endSlipDays: 10, progressGapPoints: 10, stalePercent: 25 };
+export const DEFAULT_HEALTH_SETTINGS: HealthSettings = { endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2 };
 
 export function readHealthSettings(raw: unknown): HealthSettings {
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -29,6 +31,7 @@ export function readHealthSettings(raw: unknown): HealthSettings {
         endSlipDays: n(o.endSlipDays, 0, 120, DEFAULT_HEALTH_SETTINGS.endSlipDays),
         progressGapPoints: n(o.progressGapPoints, 1, 100, DEFAULT_HEALTH_SETTINGS.progressGapPoints),
         stalePercent: n(o.stalePercent, 1, 100, DEFAULT_HEALTH_SETTINGS.stalePercent),
+        redBlockerDays: n(o.redBlockerDays, 0, 60, DEFAULT_HEALTH_SETTINGS.redBlockerDays),
     };
 }
 
@@ -75,6 +78,19 @@ export type HealthInput = {
 };
 
 const DONE: ReadonlySet<PlanItem["status"]> = new Set(["done"]);
+
+/** M12.02: a task without effort counts as 4 hours per working day. */
+export const HOURS_PER_DAY_WITHOUT_EFFORT = 4;
+export const effortWeight = (effortHours: number | null | undefined, workingDays: number) =>
+    effortHours && effortHours > 0 ? effortHours : Math.max(1, workingDays) * HOURS_PER_DAY_WITHOUT_EFFORT;
+
+/** M08.01: Done counts 100%; In progress its percent (50% when none is given); a blocked task keeps the percent it reached. */
+export function doneShare(item: Pick<PlanItem, "status" | "percentComplete">): number {
+    if (item.status === "done") return 1;
+    if (item.status === "in_progress") return (item.percentComplete ?? 50) / 100;
+    if (item.status === "blocked") return (item.percentComplete ?? 0) / 100;
+    return 0;
+}
 const counted = (i: PlanItem) => i.type !== "phase" && i.status !== "cancelled";
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -110,7 +126,8 @@ export function projectHealth(input: HealthInput): HealthView {
         return { level: "no_data", reasons: [], basedOnOutdated: false, startsIn, progress: { planned: null, actual: null, forecastEnd, baselineEnd: null, daysAhead: null }, nextMilestones: nextMilestones(null), computedAt: now };
     }
 
-    // Progress against the baseline: each baseline item weighted by its working days (milestones count as one).
+    // Progress against the baseline (Spec C M08.01): each item weighted by its effort, or 4 hours per working day without
+    // one (M12.02); milestones count as one day. Done counts fully, In progress its percent (half when none is given).
     const baseItems = input.baseline.items.filter((i) => counted(i) && isScheduled(i));
     let weight = 0;
     let planned = 0;
@@ -118,9 +135,10 @@ export function projectHealth(input: HealthInput): HealthView {
     for (const b of baseItems) {
         const now_ = current.get(b.id);
         if (now_?.status === "cancelled") continue;
-        const w = Math.max(1, cal.workingDaysBetween(toDay(b.startDate!), toDay(b.endDate!)));
-        const elapsed = today < b.startDate! ? 0 : today > b.endDate! ? 1 : Math.min(1, cal.workingDaysBetween(toDay(b.startDate!), toDay(today)) / w);
-        const done = !now_ ? 0 : DONE.has(now_.status) ? 1 : now_.status === "in_progress" ? 0.5 : 0;
+        const days = Math.max(1, cal.workingDaysBetween(toDay(b.startDate!), toDay(b.endDate!)));
+        const w = effortWeight(now_?.effortHours ?? b.effortHours, days);
+        const elapsed = today < b.startDate! ? 0 : today > b.endDate! ? 1 : Math.min(1, cal.workingDaysBetween(toDay(b.startDate!), toDay(today)) / days);
+        const done = now_ ? doneShare(now_) : 0;
         weight += w;
         planned += w * elapsed;
         actual += w * done;

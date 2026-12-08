@@ -11,6 +11,9 @@ import { PeopleScreen, type PeopleScreenProps } from "@/components/hourswise/peo
 import { NewProjectStart, ProjectLimitScreen } from "@/components/hourswise/projects/new-project";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { ProjectOverview } from "@/components/hourswise/projects/project-overview";
+import { RegisterScreen } from "@/components/hourswise/risks/register-screen";
+import { AvailabilityScreen } from "@/components/hourswise/availability/availability-screen";
+import { registerSample } from "./execution-samples";
 import { ProjectSettingsScreen } from "@/components/hourswise/projects/project-settings-screen";
 import { ProjectUnavailable } from "@/components/hourswise/projects/project-unavailable";
 import { ProjectSetup } from "@/components/hourswise/projects/project-setup";
@@ -102,7 +105,7 @@ export function DevShell({
                 workingHours={{ start: "09:00", end: "18:00" }}
                 otherProjectNames={[]}
                 clientPeople={[]}
-                health={{ endSlipDays: 10, progressGapPoints: 10, stalePercent: 25 }}
+                health={{ endSlipDays: 10, progressGapPoints: 10, stalePercent: 25, redBlockerDays: 2 }}
                 canSeeBudget
                 budgetVisibility={null}
                 workspaceBudgetRule="admins"
@@ -149,7 +152,25 @@ export function DevShell({
         project: overviewSample("new"),
         "project-running": overviewSample("running"),
         "project-archived": overviewSample("archived"),
-        "my-work": <MyWorkList items={myWorkSample} today="2026-12-08" />,
+        "my-work": <MyWorkList items={myWorkSample} today="2026-12-08" preview />,
+        risks: <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview />,
+        "risks-item": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} initialItem="r1" preview />,
+        "risks-empty": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample(true)} preview />,
+        availability: (
+            <AvailabilityScreen
+                preview
+                person={{ userId: "u3", name: "Priya Nair", isMe: false }}
+                people={[
+                    { userId: "u1", name: "Asha Rao" },
+                    { userId: "u3", name: "Priya Nair" },
+                ]}
+                availability={{ userId: "u3", workingDays: null, hoursPerDay: 8, timezone: null, roleTitle: "Designer" }}
+                leave={[{ id: "l1", userId: "u3", fromDate: "2027-01-12", toDate: "2027-01-14", halfDay: false, kind: "leave", note: "Family wedding", createdBy: "u3" }]}
+                workspace={{ workingDays: ["mon", "tue", "wed", "thu", "fri"], hours: { start: "09:00", end: "18:00" }, timezone: "Asia/Kolkata" }}
+                canEditPattern
+                today="2026-12-08"
+            />
+        ),
         "my-work-empty": <MyWorkEmpty hrefFor={hrefFor} />,
         plan: <PlanScreen data={planApproved()} preview />,
         "plan-300": <PlanScreen data={planLarge()} preview />,

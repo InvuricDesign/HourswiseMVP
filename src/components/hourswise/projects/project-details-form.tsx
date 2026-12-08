@@ -108,6 +108,7 @@ export const HealthSettingsForm = ({ projectId, initial, preview = false }: { pr
         { key: "endSlipDays", label: "Off track when the forecast end is later than the agreed end by more than", unit: "working days", min: 0, max: 120 },
         { key: "progressGapPoints", label: "At risk when planned complete is ahead of actual by more than", unit: "points", min: 1, max: 100 },
         { key: "stalePercent", label: "At risk when more of the tasks in progress than this are stale", unit: "%", min: 1, max: 100 },
+        { key: "redBlockerDays", label: "A blocker turns red after it has been open more than", unit: "working days", min: 0, max: 60 },
     ];
     return (
         <Section id="health" title="Health rules" description="When this project shows At risk or Off track. The PM can't set health by hand; these thresholds decide it.">

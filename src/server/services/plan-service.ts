@@ -314,6 +314,7 @@ export class PlanService {
         const order = afterIndex >= 0 ? sameLevel[afterIndex].sortOrder + 1 : (sameLevel.at(-1)?.sortOrder ?? 0) + 1;
         const bump = afterIndex >= 0 ? sameLevel.slice(afterIndex + 1).map((i, n) => ({ id: i.id, parentId: i.parentId, sortOrder: order + 1 + n })) : [];
         const item: NewPlanItem = {
+            percentComplete: null,
             parentId: input.parentId,
             type: input.type,
             title: input.title,
@@ -836,6 +837,7 @@ export class PlanService {
 
 function draftItem(type: PlanItemType, title: string, sortOrder: number): NewPlanItem {
     return {
+        percentComplete: null,
         parentId: null,
         type,
         title,

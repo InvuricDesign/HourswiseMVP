@@ -1,5 +1,6 @@
 "use client";
 
+import { updateProgressAction } from "@/app/(app)/execution-actions";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle, ClockRewind, Eye, LayersThree01, List, Plus, Route, Rows01, Stars02, XClose } from "@untitledui/icons";
 import Link from "next/link";
@@ -44,6 +45,8 @@ export type PlanScreenData = Omit<PlanView, "baseline"> & {
     clientPeople: { userId: string; name: string }[];
     hasDocuments: boolean;
     archived?: boolean;
+    /** The viewer: an item's owner updates its progress even without plan edit permission (M08.01). */
+    me?: string;
 };
 
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not set");
@@ -276,7 +279,22 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
         });
     };
 
-    const save = (id: string, patch: Partial<PlanItem>) => act((d) => updatePlanItemAction(project.id, id, patch, d ?? null));
+    const save = (id: string, patch: Partial<PlanItem>) => {
+        // Progress goes through its own route (M08.01): owner, PM or Admin; Blocked needs a reason, so it opens the item.
+        if (patch.status !== undefined) {
+            const { status, ...rest } = patch;
+            if (status === "blocked") return setSelectedId(id);
+            if (preview) return setNotice({ tone: "info", text: "This is a preview. Nothing is saved." });
+            startTransition(async () => {
+                const r = await updateProgressAction(id, { status, source: data.canApprove ? "pm" : "task" }).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+                if (!r.ok) setNotice({ tone: "error", text: r.message });
+                else router.refresh();
+            });
+            if (Object.keys(rest).length === 0) return;
+            patch = rest;
+        }
+        act((d) => updatePlanItemAction(project.id, id, patch, d ?? null));
+    };
     const quickAdd = (parentId: string, type: "task" | "milestone" | "deliverable", title: string) => {
         const last = data.items.filter((i) => i.parentId === parentId).sort((a, b) => a.sortOrder - b.sortOrder).at(-1);
         act((d) => addPlanItemAction(project.id, { type, parentId, title, afterId: last?.id ?? null }, d ?? null));
@@ -633,6 +651,7 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
                             flagged={flagged.has(selected.id)}
                             slack={data.slack[selected.id]}
                             readOnly={readOnly}
+                            canUpdateProgress={!data.archived && !preview && selected.review === null && (data.canApprove || (!!data.me && selected.ownerId === data.me))}
                             fieldErrors={fieldErrors}
                             onClose={() => (setSelectedId(null), setFieldErrors({}))}
                             onSave={(patch) => save(selected.id, patch)}
