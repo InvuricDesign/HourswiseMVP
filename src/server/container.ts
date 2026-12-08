@@ -1,5 +1,6 @@
 import { cache } from "react";
 import "server-only";
+import { todayIn } from "@/lib/time-zones";
 import { AnthropicAIProvider } from "@/server/adapters/anthropic/ai-provider";
 import { LogEmailSender } from "@/server/adapters/email/log-email-sender";
 import { ResendEmailSender } from "@/server/adapters/email/resend-email-sender";
@@ -30,9 +31,11 @@ import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-re
 import { SupabasePortalQualityRepository, SupabaseQualityRepository } from "@/server/adapters/supabase/quality-repository";
 import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
 import { SupabaseReadingRepository } from "@/server/adapters/supabase/reading-repository";
+import { SupabaseReportRepository } from "@/server/adapters/supabase/report-repository";
 import { SupabaseWorkloadRepository } from "@/server/adapters/supabase/workload-repository";
 import { SupabaseLogoStorage, SupabaseWorkspaceExportStore } from "@/server/adapters/supabase/workspace-files";
 import { HttpWebsiteReader } from "@/server/adapters/web/website-reader";
+import { inPlan } from "@/server/domain/plan";
 import { serverEnv } from "@/server/env";
 import type { EmailQueue, EmailSender } from "@/server/ports";
 import { AIService } from "@/server/services/ai-service";
@@ -41,6 +44,7 @@ import { VarianceService, WorkloadService } from "@/server/services/capacity-ser
 import { ChangeHistoryService } from "@/server/services/change-history-service";
 import { ChangeService } from "@/server/services/change-service";
 import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
+import { staleFor } from "@/server/services/check-in-service";
 import { ClientService } from "@/server/services/client-service";
 import { CoordinationService } from "@/server/services/coordination-service";
 import { DigestJobs, DigestLinks, DigestSubscriptions } from "@/server/services/digest-jobs";
@@ -62,6 +66,7 @@ import { ProjectInsightService } from "@/server/services/project-insight-service
 import { ProjectService } from "@/server/services/project-service";
 import { PortalQualityService, QualityService } from "@/server/services/quality-service";
 import { ReadingService } from "@/server/services/reading-service";
+import { ReportService } from "@/server/services/report-service";
 import { RiskScanService } from "@/server/services/risk-scan-service";
 import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
 import { WorkspaceService } from "@/server/services/workspace-service";
@@ -222,6 +227,45 @@ export const services = cache(async () => {
             return r.ok ? { ok: true as const, data: { id: r.data.id, number: r.data.number } } : r;
         },
     });
+    const reports = new ReportService(new SupabaseReportRepository(db), ai, notifications, emailSender(), history, {
+        project: async (id) => {
+            const p = await projectRepo.findById(id);
+            return p ? { id: p.id, name: p.name, archivedAt: p.archivedAt } : null;
+        },
+        canManage: (id) => planRepo.canApprove(id),
+        liveFacts: async (ctx, projectId) => {
+            const project = await projectRepo.findById(projectId);
+            const [h, q, plan, activity] = await Promise.all([
+                project ? health.forProject(project, ctx.company) : Promise.resolve(null),
+                quality.view(ctx, projectId),
+                planRepo.load(projectId),
+                checkIns.activity([projectId]).catch(() => new Map()),
+            ]);
+            const today = todayIn(ctx.company.timezone ?? null);
+            const stale = project ? staleFor(inPlan(plan).items, activity, project.healthSettings, ctx.company.settings, today).length : 0;
+            return {
+                health: {
+                    level: h?.level ?? "no_data",
+                    reasons: (h?.reasons ?? []).map((r) => r.text),
+                    planned: h?.progress.planned ?? null,
+                    actual: h?.progress.actual ?? null,
+                    forecastEnd: h?.progress.forecastEnd ?? null,
+                },
+                quality: (q?.deliverables ?? []).map((d) => ({ itemId: d.id, title: d.title, line: d.line, blocking: d.blocking })),
+                staleItems: stale,
+            };
+        },
+        people: async (projectId) => {
+            const [team, contacts] = await Promise.all([people.team(projectId), governance.stakeholders(projectId).catch(() => null)]);
+            const active = (team?.members ?? []).filter((m) => m.active);
+            const person = (m: (typeof active)[number]) => ({ userId: m.userId, name: m.name ?? m.email, email: m.email ?? null });
+            return {
+                members: active.filter((m) => m.role !== "client").map(person),
+                clients: active.filter((m) => m.role === "client").map(person),
+                externals: (contacts?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, email: c.email })),
+            };
+        },
+    });
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
@@ -258,6 +302,7 @@ export const services = cache(async () => {
         riskScan,
         portal: new PortalService(portalRepo, storage),
         quality,
+        reports,
         portalQuality: new PortalQualityService(new SupabasePortalQualityRepository(db), storage),
         governance,
         digests: new DigestSubscriptions(

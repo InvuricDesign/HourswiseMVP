@@ -25,7 +25,7 @@ export class ResendEmailSender implements EmailSender {
                     text: email.text,
                     attachments: email.attachments?.map((a) => ({
                         filename: a.filename,
-                        content: Buffer.from(a.content, "utf8").toString("base64"),
+                        content: a.encoding === "base64" ? a.content : Buffer.from(a.content, "utf8").toString("base64"),
                         content_type: a.contentType,
                     })),
                 }),

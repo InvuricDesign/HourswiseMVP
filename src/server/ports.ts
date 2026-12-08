@@ -550,7 +550,7 @@ export type OutgoingEmail = {
     html: string;
     text: string;
     /** Sent straight away, never queued: calendar invites (M13.06). Content is plain text. */
-    attachments?: { filename: string; content: string; contentType: string }[];
+    attachments?: { filename: string; content: string; contentType: string; encoding?: "utf8" | "base64" }[];
 };
 
 export interface EmailSender {
@@ -1436,3 +1436,81 @@ export interface PortalQualityRepository {
     ): Promise<Result<{ id: string; number: number }>>;
     defects(projectId: string, as?: string | null): Promise<PortalDefect[]>;
 }
+
+/* ------------------------------ Reports (Spec D M15) ------------------------------ */
+
+export type ReportRecord = {
+    id: string;
+    projectId: string;
+    templateId: string | null;
+    templateKey: import("@/server/domain/reports").TemplateKey;
+    title: string;
+    audience: import("@/server/domain/reports").Audience;
+    periodStart: string;
+    periodEnd: string;
+    status: "draft" | "shared";
+    version: number;
+    parentId: string | null;
+    intro: string | null;
+    showLogo: boolean;
+    summary: string | null;
+    summaryAi: boolean;
+    sections: import("@/server/domain/reports").ReportSection[];
+    accepted: string[];
+    generatedAt: string;
+    verifiedAt: string | null;
+    verifiedBy: string | null;
+    sharedAt: string | null;
+    sharedBy: string | null;
+    recipients: ReportRecipient[];
+    createdBy: string | null;
+    createdAt: string;
+};
+export type ReportRecipient = { userId: string | null; name: string; email: string | null; kind: "member" | "client" | "external" };
+export type ReportPatch = Partial<
+    Pick<ReportRecord, "title" | "intro" | "summary" | "summaryAi" | "sections" | "accepted" | "generatedAt" | "verifiedAt" | "verifiedBy">
+>;
+
+/** Raw facts a report is built from, for one project and period; health, quality and stale flags come from their services. */
+export type ReportRawFacts = Omit<import("@/server/domain/reports").ReportFacts, "asOf" | "today" | "health" | "quality" | "staleItems">;
+
+export interface ReportRepository {
+    seedTemplates(companyId: string): Promise<void>;
+    templates(companyId: string, projectId: string | null): Promise<import("@/server/domain/reports").ReportTemplate[]>;
+    saveTemplate(
+        companyId: string,
+        userId: string,
+        t: Omit<import("@/server/domain/reports").ReportTemplate, "id"> & { id?: string },
+    ): Promise<Result<{ id: string }>>;
+    removeTemplate(id: string): Promise<Result<null>>;
+    list(projectId: string): Promise<ReportRecord[]>;
+    listForCompany(companyId: string): Promise<(ReportRecord & { projectName: string })[]>;
+    get(id: string): Promise<ReportRecord | null>;
+    create(
+        companyId: string,
+        userId: string,
+        r: Omit<
+            ReportRecord,
+            "id" | "status" | "accepted" | "verifiedAt" | "verifiedBy" | "sharedAt" | "sharedBy" | "recipients" | "createdBy" | "createdAt" | "generatedAt"
+        >,
+    ): Promise<Result<{ id: string }>>;
+    update(id: string, patch: ReportPatch): Promise<Result<null>>;
+    remove(id: string): Promise<Result<null>>;
+    /** Freezes the report as shared and records who it went to; members and client users get report_shares rows. */
+    share(id: string, projectId: string, companyId: string, userId: string, recipients: ReportRecipient[]): Promise<Result<null>>;
+    lastEnd(projectId: string, templateKey: string): Promise<string | null>;
+    portalReports(projectId: string, as: string | null): Promise<PortalReport[]>;
+    facts(projectId: string, period: { start: string; end: string }): Promise<ReportRawFacts>;
+}
+
+export type PortalReport = {
+    id: string;
+    title: string;
+    periodStart: string;
+    periodEnd: string;
+    version: number;
+    sharedAt: string;
+    intro: string | null;
+    summary: string | null;
+    sections: import("@/server/domain/reports").ReportSection[];
+};

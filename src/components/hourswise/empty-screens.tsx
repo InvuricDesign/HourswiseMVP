@@ -1,9 +1,9 @@
 "use client";
 
-import { BarChartSquare02, Building07, CheckDone01, Folder, Plus, Settings01, UserPlus01 } from "@untitledui/icons";
+import { Building07, CheckDone01, Folder, Plus, Settings01, UserPlus01 } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { PageFrame } from "@/components/hourswise/app-shell";
-import { GhostReportCard, GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { EmptyState } from "@/components/hourswise/states";
 
 /**
@@ -104,28 +104,6 @@ export const ClientsEmpty = ({ hrefFor = id }: Linker) => (
                 </Button>
             }
             preview={<GhostTable rows={5} avatar />}
-        />
-    </PageFrame>
-);
-
-export const ReportsEmpty = ({ hrefFor = id }: Linker) => (
-    <PageFrame title="Reports" description="Weekly and client reports, ready to review, edit and share.">
-        <PreviewEmptyState
-            icon={BarChartSquare02}
-            title="No reports yet"
-            description="Reports are built from a project's plan, progress and check-ins. Once a project is running, generate one in a click and edit it before sharing."
-            actions={
-                <Button size="md" color="secondary" href={hrefFor("/projects")}>
-                    Go to projects
-                </Button>
-            }
-            preview={
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    {Array.from({ length: 6 }, (_, i) => (
-                        <GhostReportCard key={i} />
-                    ))}
-                </div>
-            }
         />
     </PageFrame>
 );

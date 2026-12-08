@@ -43,7 +43,10 @@ export default async function ClientPreviewPage({
     const today = todayIn(company.timezone ?? null);
     const view = await services.portal.project(company.id, id, today, as.userId);
     if (!view) notFound();
-    const quality = q.tab === "reports" ? await services.portalQuality.view(id, as.userId) : undefined;
+    const [quality, reports] =
+        q.tab === "reports"
+            ? await Promise.all([services.portalQuality.view(id, as.userId), services.reports.portalReports(id, as.userId)])
+            : [undefined, undefined];
     return (
         <PortalShell
             vendor={vendor}
@@ -59,6 +62,7 @@ export default async function ClientPreviewPage({
                 homeHref="#"
                 base={`/client-preview/${id}?as=${as.userId}`}
                 quality={quality}
+                reports={reports}
             />
         </PortalShell>
     );
