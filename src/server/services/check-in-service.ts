@@ -559,6 +559,7 @@ const SUMMARY_SYSTEM = [
     "You write a PM's end of day summary for one project, from the day's activity feed.",
     "Write 5 to 8 short lines in plain English: what was finished, what started, new blockers, what slipped, who didn't check in.",
     "Use only the numbered facts. Put the numbers of the facts each line is based on in refs. Never invent names, tasks or numbers.",
+    "Say what happened; don't predict, judge risk or add advice.",
     "No dashes. No headings. Each line one sentence.",
 ].join("\n");
 

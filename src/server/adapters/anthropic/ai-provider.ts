@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import "server-only";
-import type { z } from "zod";
+import { z } from "zod";
 import type { AIDocument, AIProvider, AIRequest, AIResult, AIUnavailableReason } from "@/server/ports";
 
 /**
@@ -69,7 +69,12 @@ export class AnthropicAIProvider implements AIProvider {
     }
 
     async askJSON<T>(request: AIRequest & { schema: z.ZodType<T> }): Promise<AIResult<T>> {
-        const result = await this.askText({ ...request, system: `${request.system}\n\nRespond with one JSON object only. No prose, no markdown fences.` });
+        // The model is told the exact shape; without it, it guesses field names and the answer fails the schema.
+        const shape = jsonShape(request.schema);
+        const result = await this.askText({
+            ...request,
+            system: `${request.system}\n\nRespond with one JSON object only. No prose, no markdown fences.${shape ? `\nThe object must match this JSON Schema:\n${shape}` : ""}`,
+        });
         if (!result.ok) return result;
         try {
             const cleaned = result.data.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -82,6 +87,16 @@ export class AnthropicAIProvider implements AIProvider {
         } catch {
             return { ...unavailable("invalid_output"), usage: result.usage, model: result.model };
         }
+    }
+}
+
+/** The schema as compact JSON Schema for the prompt, or null when it can't be expressed (the prompt then describes it). */
+export function jsonShape(schema: z.ZodType<unknown>): string | null {
+    try {
+        const { $schema: _drop, ...rest } = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
+        return JSON.stringify(rest);
+    } catch {
+        return null;
     }
 }
 

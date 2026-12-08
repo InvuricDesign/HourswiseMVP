@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { AlertTriangle, Stars02, Users01, XClose } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
 import { applyFixAction, suggestFixesAction } from "@/app/(app)/workload-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
@@ -45,7 +45,15 @@ export const WorkloadScreen = ({
             <div className="flex hw-rise flex-wrap items-center gap-3">
                 <nav className="flex gap-1 rounded-lg bg-secondary p-1" aria-label="Range">
                     {([4, 8] as const).map((w) => (
-                        <a key={w} href={href(w)} aria-current={w === weekCount ? "page" : undefined} className={cx("rounded-md px-3 py-1.5 text-sm font-semibold transition", w === weekCount ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary")}>
+                        <a
+                            key={w}
+                            href={href(w)}
+                            aria-current={w === weekCount ? "page" : undefined}
+                            className={cx(
+                                "rounded-md px-3 py-1.5 text-sm font-semibold transition",
+                                w === weekCount ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary",
+                            )}
+                        >
                             {w === 4 ? "Next 4 weeks" : "8 week forecast"}
                         </a>
                     ))}
@@ -99,7 +107,10 @@ export const WorkloadScreen = ({
                                                 type="button"
                                                 onClick={() => setOpen({ row: r, cell: c })}
                                                 aria-label={`${r.person.name}, ${weekLabel(c.weekStart)}: ${LOAD_LABELS[c.level]}, ${hrs(c.booked)} of ${hrs(c.capacity)}`}
-                                                className={cx("flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left ring-1 ring-inset transition hover:brightness-95", LOAD_TONE[c.level])}
+                                                className={cx(
+                                                    "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left ring-1 transition ring-inset hover:brightness-95",
+                                                    LOAD_TONE[c.level],
+                                                )}
                                             >
                                                 <span className="text-sm font-semibold tabular-nums">
                                                     {c.level === "leave" ? "On leave" : c.percent === null ? "No hours" : `${c.percent}%`}
@@ -120,7 +131,9 @@ export const WorkloadScreen = ({
 
             {forecast && view.rows.length > 0 && <Forecast view={view} />}
 
-            {projectId && view.canReassign && view.rows.length > 0 && <Suggestions projectId={projectId} preview={preview} onDone={(text) => setNotice({ tone: "success", text })} />}
+            {projectId && view.canReassign && view.rows.length > 0 && (
+                <Suggestions projectId={projectId} preview={preview} onDone={(text) => setNotice({ tone: "success", text })} />
+            )}
 
             {open && (
                 <CellPanel
@@ -149,7 +162,23 @@ export const WorkloadScreen = ({
 };
 
 /** The work behind one cell, grouped by project; other projects only as hours (M12.03). */
-const CellPanel = ({ row, cell, projectId, canReassign, preview, onClose, onReassign }: { row: WorkloadRow; cell: WeekCell; projectId: string | null; canReassign: boolean; preview: boolean; onClose: () => void; onReassign: (t: { id: string; title: string }) => void }) => {
+const CellPanel = ({
+    row,
+    cell,
+    projectId,
+    canReassign,
+    preview,
+    onClose,
+    onReassign,
+}: {
+    row: WorkloadRow;
+    cell: WeekCell;
+    projectId: string | null;
+    canReassign: boolean;
+    preview: boolean;
+    onClose: () => void;
+    onReassign: (t: { id: string; title: string }) => void;
+}) => {
     const groups = new Map<string, WeekCell["tasks"]>();
     for (const t of cell.tasks) (groups.get(t.projectName) ?? groups.set(t.projectName, []).get(t.projectName)!).push(t);
     return (
@@ -164,7 +193,12 @@ const CellPanel = ({ row, cell, projectId, canReassign, preview, onClose, onReas
                         {cell.leaveDays ? `, ${cell.leaveDays} day${cell.leaveDays === 1 ? "" : "s"} of leave` : ""}. {LOAD_LABELS[cell.level]}.
                     </p>
                 </div>
-                <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1.5 text-quaternary transition hover:bg-primary_hover hover:text-secondary">
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close"
+                    className="rounded-md p-1.5 text-quaternary transition hover:bg-primary_hover hover:text-secondary"
+                >
                     <XClose className="size-5" />
                 </button>
             </div>
@@ -175,7 +209,10 @@ const CellPanel = ({ row, cell, projectId, canReassign, preview, onClose, onReas
                     <ul className="divide-y divide-secondary rounded-lg ring-1 ring-secondary ring-inset">
                         {tasks.map((t) => (
                             <li key={t.id} className="flex items-center gap-3 px-3 py-2">
-                                <a href={preview ? "#" : `/projects/${t.projectId}/plan?item=${t.id}`} className="min-w-0 flex-1 truncate text-sm text-primary hover:underline">
+                                <a
+                                    href={preview ? "#" : `/projects/${t.projectId}/plan?item=${t.id}`}
+                                    className="min-w-0 flex-1 truncate text-sm text-primary hover:underline"
+                                >
                                     {t.title}
                                 </a>
                                 <span className="text-xs text-tertiary tabular-nums">
@@ -221,7 +258,9 @@ const Forecast = ({ view }: { view: WorkloadView }) => (
         )}
         <section className="hw-rise overflow-x-auto rounded-xl border border-secondary" aria-label="Hours by role">
             <h2 className="px-5 pt-4 font-display text-md font-semibold text-primary">Hours by role</h2>
-            <p className="px-5 pb-3 text-sm text-tertiary">Hours needed against hours available each week. Set role titles on each person's availability page.</p>
+            <p className="px-5 pb-3 text-sm text-tertiary">
+                Hours needed against hours available each week. Set role titles on each person's availability page.
+            </p>
             <table className="w-full min-w-[720px] border-collapse text-sm">
                 <thead className="border-y border-secondary bg-secondary/40">
                     <tr>
@@ -242,7 +281,11 @@ const Forecast = ({ view }: { view: WorkloadView }) => (
                                 {r.roleTitle}
                             </th>
                             {r.weeks.map((w) => (
-                                <td key={w.weekStart} className="px-2 py-2 align-top text-xs tabular-nums" title={w.overloaded.length ? `Over 100%: ${w.overloaded.join(", ")}` : undefined}>
+                                <td
+                                    key={w.weekStart}
+                                    className="px-2 py-2 align-top text-xs tabular-nums"
+                                    title={w.overloaded.length ? `Over 100%: ${w.overloaded.join(", ")}` : undefined}
+                                >
                                     <span className="block text-secondary">
                                         {hrs(w.needed)} of {hrs(w.available)}
                                     </span>
@@ -272,12 +315,30 @@ const Suggestions = ({ projectId, preview, onDone }: { projectId: string; previe
             setUnavailable(null);
             if (preview) {
                 setList([
-                    { key: "a", kind: "reassign", itemId: "t1", text: 'Move "Checkout page design" from Priya Nair (130%) to Ananya Iyer (55%), both Designers.', reason: "Ananya has the most room this week and the task isn't started yet.", effect: "Priya Nair 130% to 95%, Ananya Iyer 55% to 90% in the week of 18 Jan" },
-                    { key: "b", kind: "shift", itemId: "t2", text: 'Shift "QA round 2" 3 working days later; it is not on the critical path.', reason: "It has 4 days of slack, so the end date doesn't move.", effect: "Dev Menon 115% to about 90% in the week of 25 Jan" },
+                    {
+                        key: "a",
+                        kind: "reassign",
+                        itemId: "t1",
+                        text: 'Move "Checkout page design" from Priya Nair (130%) to Ananya Iyer (55%), both Designers.',
+                        reason: "Ananya has the most room this week and the task isn't started yet.",
+                        effect: "Priya Nair 130% to 95%, Ananya Iyer 55% to 90% in the week of 18 Jan",
+                    },
+                    {
+                        key: "b",
+                        kind: "shift",
+                        itemId: "t2",
+                        text: 'Shift "QA round 2" 3 working days later; it is not on the critical path.',
+                        reason: "It has 4 days of slack, so the end date doesn't move.",
+                        effect: "Dev Menon 115% to about 90% in the week of 25 Jan",
+                    },
                 ]);
                 return;
             }
-            const r = await suggestFixesAction(projectId).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again.", aiUnavailable: false }));
+            const r = await suggestFixesAction(projectId).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+                aiUnavailable: false,
+            }));
             if (!r.ok) return "aiUnavailable" in r && r.aiUnavailable ? setUnavailable(r.message) : setError(r.message);
             setList(r.suggestions);
             setMessage(r.message);
@@ -298,7 +359,12 @@ const Suggestions = ({ projectId, preview, onDone }: { projectId: string; previe
                     <h2 className="font-display text-md font-semibold text-primary">Fix overloads</h2>
                     <p className="text-sm text-tertiary">Suggestions move work only within the same role, and never move critical path dates.</p>
                 </div>
-                <button type="button" onClick={ask} disabled={pending} className="hw-gradient inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60">
+                <button
+                    type="button"
+                    onClick={ask}
+                    disabled={pending}
+                    className="inline-flex items-center gap-1.5 rounded-lg hw-gradient px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
+                >
                     <Stars02 className="size-4" /> {pending && !list ? "Thinking" : list ? "Suggest again" : "Suggest fixes"}
                 </button>
             </div>
@@ -318,7 +384,7 @@ const Suggestions = ({ projectId, preview, onDone }: { projectId: string; previe
                     {list.map((s) => (
                         <li key={s.key} className="rounded-lg p-3 ring-1 ring-secondary ring-inset">
                             <p className="text-sm font-medium text-primary">{s.text}</p>
-                            <p className="mt-0.5 text-sm text-tertiary">{s.reason}</p>
+                            {s.reason && <p className="mt-0.5 text-sm text-tertiary">{s.reason}</p>}
                             <p className="mt-0.5 text-xs text-quaternary">{s.effect}</p>
                             <div className="mt-2 flex gap-2">
                                 <Button size="sm" isDisabled={pending} onClick={() => apply(s)}>

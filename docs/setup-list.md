@@ -14,7 +14,7 @@ Items that now pass are ticked there with "verified at close out". What is left 
 | A5 | Terms and privacy pages: write them, then set `NEXT_PUBLIC_TERMS_URL` and `NEXT_PUBLIC_PRIVACY_URL`. | The Sign up line links them (M01.01). |
 | A6 | Decide the Free plan's AI credits per period and storage, then set them in `/hourswise-admin` or the plans data. | M19.01 (both open in the spec, unlimited today). |
 | A7 | Before launch: put Invuric Technologies' active projects back to the plan's limit (raised to 10 for testing), in `/hourswise-admin`. | A fair Free plan for your own workspace. |
-| A8 | Live AI check on the Mac (build plan step 4). | M15.01, M15.05, M16.04, M17.01, M17.03, M17.05 and the other Spec C and D AI features. |
+| A8 | Live AI check on the Mac (build plan step 4). Done 8 Dec 2026: 14 features, 76 of 76 checks after fixes. | M15.01, M15.05, M16.04, M17.01, M17.03, M17.05 and the other Spec C and D AI features. |
 | A9 | Human testing with a second person and a client account (build plan step 6). | The "waiting on a second real person" list and every "human testing" item in the deferred list. |
 
 ## B. Needs an engineer

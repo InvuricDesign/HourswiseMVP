@@ -215,7 +215,7 @@ Built in Spec D Part 3 (8 Dec 2026). Still open:
 - [ ] M16.01: attachments on defects a client reports (the team can attach files to any defect).
 - [x] M16.01 and M16.05: open defects and sign offs feed the closure checklist (M17, 8 Dec 2026).
 - [ ] M16.03: demo videos larger than the plan's file size (up to 50 MB today) go as links; large uploads need resumable upload (engineer).
-- [ ] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check (plan step 4).
+- [x] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check: every case belongs to a linked requirement, every linked requirement has one, each says what should happen (live AI check, 8 Dec 2026, `--steps cd`: see the Spec C and D line below).
 - [ ] M16 human testing with a real client account: reporting a defect from a demo and from a sign off, leaving feedback, approving and rejecting a sign off. The database refusals for non client users are checked; client accounts can't be created from here.
 
 ### M18 Integrations (Spec E)
@@ -243,7 +243,7 @@ Built 8 Dec 2026. Still open:
 
 Built 8 Dec 2026. Still open:
 
-- [ ] M17.01, M17.03, M17.05: requirement checks, summaries and handover notes checked on the mock SOWs in the live AI check (plan step 4).
+- [x] M17.01, M17.03, M17.05: requirement checks (a verdict for each of 13, none verified without evidence), summaries (the client one has no internal risks, defects, people moves or internal changes; no invented numbers) and handover notes (contacts and the open defect named) (live AI check, 8 Dec 2026, `--steps cd`: see the Spec C and D line below).
 - [ ] M17.04, M17.05: emails for the acceptance request, the handover and the close notice go once the Supabase service role key and Resend key are set.
 - [ ] M17 human testing with a real client account: accepting or rejecting the project in the portal, accepting a handover, asking a question, and downloading the client's pack.
 - [ ] M17.06: check-ins and digests leave closed projects out (both job queries filter them); confirm on a real closed project after a few days.
@@ -252,8 +252,9 @@ Built 8 Dec 2026. Still open:
 
 Reports and insights built 8 Dec 2026. Still open:
 
-- [ ] M15.05: insight wording checked in the live AI check (plan step 4), and insights reviewed on a real project with 4 weeks of history.
+- [ ] M15.05: insights reviewed on a real project with 4 weeks of history. Insight wording passed the live AI check (5 of 5 reworded, every number kept, no people named, reused without a new run) (live AI check, 8 Dec 2026, `--steps cd`: see the Spec C and D line below).
 - [ ] M15.04: PDF emails to external contacts and report emails go once the Supabase service role key and Resend key are set; check a real one.
 - [ ] M15.02: the workspace logo in reports (the setting is stored; the PDF and screens show the workspace name).
-- [ ] M15.01: report narrative checked on the mock SOWs in the live AI check (plan step 4).
+- [x] M15.01: report narrative checked in the live AI check: 10 paragraphs, all marked AI drafted, numbers only from the section lines, nothing internal in a client report (live AI check, 8 Dec 2026, `--steps cd`: see the Spec C and D line below).
+- [x] Spec C and D live AI check (build plan step 4, `npm run ai-check -- --only 01 --steps extract,plan,cd`, then `--steps cd --features ...` in parts on Ankit's Mac): all 14 AI features, 76 of 76 checks after fixes (8 Dec 2026). Project features ran on the clean SOW's reading and drafted plan as a running project; the others on the unit tests' sample data. First run: risk scan and test cases failed (AI guessed the answer shape) and Draft impact and Suggest fixes were cut off. Fixed: every JSON answer is now told its exact shape (`jsonShape` in the Claude adapter), longer answers allowed for Draft impact and Suggest fixes, Markdown removed from the change summary, broadcast and drafted messages (`plainText`), a fix's reason that adds a number of AI's own is left out (`strayNumbers`), the closing summary states how late or early so AI never works it out, the end of day summary says what happened without predicting, and a statement AI repeats word for word in a reading is kept once (the long messy SOW came back with 17 requirements, then 10). Regression run after the fixes: SOWs 02, 03, 04, 05, 07, 08, 09 and 10 pass extract (and plan for 08 and 09).
 - [ ] M15 human testing with a real client account: reading a shared report in the portal.
