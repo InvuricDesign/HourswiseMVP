@@ -49,9 +49,11 @@ export function sortWorstFirst<T extends { health: Health; updatedAt: string }>(
 export const ATTENTION_TYPES = [
     "escalation",
     "red_blocker",
+    "blocker_new",
     "request_rejected",
     "client_action_overdue",
     "checkins_missed",
+    "checkin_question",
     "stale_tasks",
     "unassigned",
     "leave_due_work",
@@ -63,7 +65,7 @@ export const ATTENTION_TYPES = [
 export type AttentionType = (typeof ATTENTION_TYPES)[number];
 
 /** Only suggestions can be dismissed; everything can be snoozed until tomorrow (M04.03). */
-export const DISMISSIBLE: ReadonlySet<AttentionType> = new Set(["escalation", "stale_tasks"]);
+export const DISMISSIBLE: ReadonlySet<AttentionType> = new Set(["escalation", "stale_tasks", "checkin_question"]);
 
 export type AttentionItem = {
     /** Stable per situation, so a snooze sticks to it. */

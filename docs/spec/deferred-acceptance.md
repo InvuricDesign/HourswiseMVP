@@ -165,6 +165,8 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 
 ### M13 Governance and communication
 
+- [ ] M08.05: the end of day summary also arrives in the PM's daily digest (M13.02). Today it shows on the Progress feed and as an in app notification.
+
 - [ ] M02.04.S1: Given changed governance defaults, when a new project is created, then its governance rules match them; existing projects keep theirs.
 - [ ] M04.03.S1: escalation prompt (type 1) is listed first; test 1 (overdue client action past threshold shows Escalate to the Client Executive) and test 2 (snooze until tomorrow, back the next day).
 - [ ] M04.03.S1 Internal Leadership version: escalations sent to clients this week.

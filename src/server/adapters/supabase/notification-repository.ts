@@ -119,3 +119,45 @@ export class SupabaseNotificationRepository implements NotificationRepository {
         await query;
     }
 }
+
+/**
+ * Notifications the server sends on its own (scheduled jobs and the check-in email link), with the
+ * privileged client. Like the database function, it skips anyone not in the workspace.
+ */
+export class SupabaseSystemNotificationRepository implements NotificationRepository {
+    constructor(private readonly db: SupabaseClient) {}
+
+    private async inWorkspace(companyId: string, userIds: string[]) {
+        if (!userIds.length) return new Set<string>();
+        const { data } = await this.db.from("company_members").select("user_id").eq("company_id", companyId).eq("status", "active").in("user_id", userIds);
+        return new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id));
+    }
+
+    async create(companyId: string, items: NotificationInput[]): Promise<NotificationRecord[]> {
+        const allowed = await this.inWorkspace(companyId, [...new Set(items.map((i) => i.userId))]);
+        const rows = items
+            .filter((i) => allowed.has(i.userId))
+            .map((i) => ({ company_id: companyId, user_id: i.userId, type: i.type, title: i.title, body: i.body ?? null, link: i.link ?? null, project_id: i.projectId ?? null, in_app: i.inApp ?? true }));
+        if (!rows.length) return [];
+        const { data, error } = await this.db.from("notifications").insert(rows).select("*");
+        if (error || !data) return [];
+        return (data as NotificationRow[]).map(toNotification);
+    }
+
+    async recipientEmails(companyId: string, userIds: string[]) {
+        const allowed = [...(await this.inWorkspace(companyId, userIds))];
+        if (!allowed.length) return [];
+        const { data } = await this.db.from("profiles").select("id, email, full_name").in("id", allowed);
+        return ((data ?? []) as { id: string; email: string; full_name: string | null }[]).map((r) => ({ userId: r.id, email: r.email, fullName: r.full_name }));
+    }
+
+    async inbox(): Promise<NotificationRecord[]> {
+        return [];
+    }
+
+    async unreadCount() {
+        return 0;
+    }
+
+    async markRead() {}
+}

@@ -6,6 +6,8 @@ import { BudgetAccessForm, DangerZone, HealthSettingsForm, ProjectDetailsForm } 
 import type { BudgetVisibility } from "@/server/domain/project";
 import type { DetailsValues } from "@/components/hourswise/projects/details-fields";
 import type { HealthSettings } from "@/server/domain/health";
+import { CheckInSettingsForm } from "@/components/hourswise/check-ins/check-in-settings-form";
+import type { CheckInSettingsView } from "@/server/services/check-in-service";
 
 /** Project settings (M05.09, M05.10). An archived project shows only Restore and Delete: everything else is read only. */
 export const ProjectSettingsScreen = (p: {
@@ -24,6 +26,8 @@ export const ProjectSettingsScreen = (p: {
     canSeeBudget: boolean;
     budgetVisibility: BudgetVisibility | null;
     workspaceBudgetRule: BudgetVisibility;
+    /** Daily check-ins for this project (Spec C M08.02). */
+    checkIns?: CheckInSettingsView | null;
 }) => (
     <>
         <ProjectHeader projectId={p.projectId} projectName={p.projectName} active="settings" assistant={!p.preview} />
@@ -53,6 +57,7 @@ export const ProjectSettingsScreen = (p: {
                         />
                     </section>
                     {p.canSeeBudget && <BudgetAccessForm projectId={p.projectId} value={p.budgetVisibility} workspaceDefault={p.workspaceBudgetRule} preview={p.preview} />}
+                    {p.checkIns && <CheckInSettingsForm projectId={p.projectId} view={p.checkIns} preview={p.preview} />}
                     <HealthSettingsForm projectId={p.projectId} initial={p.health} preview={p.preview} />
                     <section className="hw-rise rounded-xl border border-secondary p-5">
                         <h2 className="font-display text-md font-semibold text-primary">Changes to the agreed plan</h2>

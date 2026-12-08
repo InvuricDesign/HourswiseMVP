@@ -47,7 +47,7 @@ export class SupabaseProgressRepository implements ProgressRepository {
     }
 }
 
-async function namesOf(db: SupabaseClient, ids: (string | null)[]) {
+export async function namesOf(db: SupabaseClient, ids: (string | null)[]) {
     const unique = [...new Set(ids.filter((x): x is string => Boolean(x)))];
     if (!unique.length) return new Map<string, string>();
     const { data } = await db.from("profiles").select("id, full_name, email").in("id", unique);

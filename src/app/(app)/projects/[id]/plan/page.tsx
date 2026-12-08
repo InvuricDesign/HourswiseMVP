@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PlanScreen } from "@/components/hourswise/plan/plan-screen";
+import { todayIn } from "@/lib/time-zones";
+import { staleLabel } from "@/server/domain/check-in";
+import { staleFor } from "@/server/services/check-in-service";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Plan" };
@@ -12,6 +15,10 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     const { user, company, services } = await requireWorkspace();
     const [view, versions, team, documents] = await Promise.all([services.plans.view(id, company), services.plans.baselines(id), services.people.team(id), services.projects.overview(id)]);
     if (!view || !documents) notFound();
+    const activity = await services.checkIns.activity([id]).catch(() => new Map());
+    const stale = Object.fromEntries(
+        staleFor(view.items.filter((i) => i.review === null), activity, documents.project.healthSettings, company.settings, todayIn(company.timezone ?? null)).map((f) => [f.itemId, staleLabel(f)]),
+    );
 
     return (
         <PlanScreen
@@ -25,6 +32,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
                 hasDocuments: documents.documents.length > 0,
                 archived: !!documents.project.archivedAt,
                 me: user.id,
+                stale,
             }}
         />
     );

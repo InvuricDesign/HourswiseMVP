@@ -40,6 +40,10 @@ export const serverEnv = {
     get emailFromAddress() {
         return process.env.EMAIL_FROM_ADDRESS || "notify@notify.hourswise.com";
     },
+    /** Server only. Signs check-in email links (M08.03); falls back to the service role key. */
+    get checkInLinkSecret() {
+        return process.env.CHECK_IN_LINK_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || null;
+    },
     /** Shared secret the scheduler sends to /api/jobs/run. */
     get jobsSecret() {
         return process.env.JOBS_SECRET || null;

@@ -25,7 +25,9 @@ import {
 } from "@/server/domain/home";
 import { LIMIT_LABELS, type LimitKey } from "@/server/domain/limits";
 import { pendingSetup, setupItems } from "@/server/domain/project";
-import type { AvailabilityRepository, ClientRepository, HomeRepository, PeopleRepository, PlanRepository, RiskRepository } from "@/server/ports";
+import type { AvailabilityRepository, CheckInRepository, ClientRepository, HomeRepository, PeopleRepository, PlanRepository, RiskRepository } from "@/server/ports";
+import { missedTwice, staleFor } from "@/server/services/check-in-service";
+import { addDays } from "@/server/domain/plan";
 import { todayIn } from "@/lib/time-zones";
 import { dueDuringLeave, leaveLabel } from "@/server/domain/availability";
 import { readHealthSettings } from "@/server/domain/health";
@@ -107,6 +109,8 @@ export class HomeService {
             risks: Pick<RiskRepository, "mine">;
             availability: Pick<AvailabilityRepository, "leave">;
             plans: Pick<PlanRepository, "loadMany">;
+            /** Spec C Part 2: missed check-ins, questions for the PM and stale tasks. */
+            checkIns?: Pick<CheckInRepository, "recent" | "questions" | "activity" | "names">;
         } | null = null,
     ) {}
 
@@ -122,7 +126,8 @@ export class HomeService {
             led.length ? this.execution.availability.leave(company.id, { from: today, to: addDaysIso(today, 30) }) : Promise.resolve([]),
         ]);
         const relevant = open.filter((r) => byId.has(r.projectId) && (r.ownerId === userId || byId.get(r.projectId)!.myRole === "pm"));
-        const planIds = [...new Set([...relevant.filter((r) => r.type === "blocker").map((r) => r.projectId), ...(leave.length ? led.map((p) => p.id) : [])])];
+        const ci = this.execution.checkIns;
+        const planIds = [...new Set([...relevant.filter((r) => r.type === "blocker").map((r) => r.projectId), ...(leave.length || ci ? led.map((p) => p.id) : [])])];
         const plans: Map<string, PlanSnapshot> = planIds.length ? await this.execution.plans.loadMany(planIds) : new Map();
         // Type 2: red blockers on my projects, or that I own.
         for (const projectId of new Set(relevant.filter((r) => r.type === "blocker").map((r) => r.projectId))) {
@@ -140,6 +145,20 @@ export class HomeService {
                     action: { label: "Open", href: `/projects/${projectId}/risks?item=${b.id}` },
                     level: 2,
                 });
+            // New blockers on projects I lead, before they turn red (a check-in blocker waiting on the client, J9).
+            if (p.myRole === "pm")
+                for (const b of assessed.filter((x) => !x.red && x.daysOpen <= 2 && x.status === "open"))
+                    out.push({
+                        key: `blocker_new:${b.id}`,
+                        type: "blocker_new",
+                        title: `New blocker: ${b.title}`,
+                        detail: `${b.linked[0] ? `On ${b.linked[0].title}. ` : ""}${b.waitingOn === "client" ? "Waiting on the client." : b.waitingOn === "teammate" ? "Waiting on a teammate." : ""}`.trim() || null,
+                        projectId,
+                        projectName: p.name,
+                        since: b.openedAt,
+                        action: { label: "Open", href: `/projects/${projectId}/risks?item=${b.id}` },
+                        level: 1,
+                    });
         }
         // Open items past their target date (M10.03).
         for (const r of relevant.filter((x) => x.targetDate && x.targetDate < today))
@@ -171,6 +190,59 @@ export class HomeService {
                     level: due.length,
                 });
             }
+        }
+        if (ci && led.length) out.push(...(await this.checkInItems(ci, company, led, plans, today).catch(() => [])));
+        return out;
+    }
+
+    /** Missed check-ins two days running, questions in check-ins, and stale tasks, on projects I lead (M08.04, M08.06). */
+    private async checkInItems(ci: NonNullable<NonNullable<HomeService["execution"]>["checkIns"]>, company: CompanyRecord, led: HomeProject[], plans: Map<string, PlanSnapshot>, today: string): Promise<AttentionItem[]> {
+        const out: AttentionItem[] = [];
+        const ids = led.map((p) => p.id);
+        const byId = new Map(led.map((p) => [p.id, p]));
+        const [recent, questions, activity] = await Promise.all([ci.recent(ids, addDays(today, -10)), ci.questions(ids, new Date(Date.now() - 7 * 86_400_000).toISOString()), ci.activity(ids)]);
+        const missed = missedTwice(recent);
+        const names = await ci.names([...missed.map((m) => m.userId), ...questions.map((q) => q.userId)]);
+        for (const m of missed)
+            out.push({
+                key: `checkins_missed:${m.projectId}:${m.userId}:${m.lastDay}`,
+                type: "checkins_missed",
+                title: `${names.get(m.userId) ?? "A teammate"} missed their check-in two days running`,
+                detail: null,
+                projectId: m.projectId,
+                projectName: byId.get(m.projectId)!.name,
+                since: m.lastDay,
+                action: { label: "See check-ins", href: `/projects/${m.projectId}/progress?tab=check-ins` },
+                level: 1,
+            });
+        for (const q of questions)
+            out.push({
+                key: `checkin_question:${q.checkInId}:${q.projectId}`,
+                type: "checkin_question",
+                title: `${names.get(q.userId) ?? "A teammate"} asked: ${q.askPm.length > 90 ? `${q.askPm.slice(0, 90)}...` : q.askPm}`,
+                detail: "From their check-in.",
+                projectId: q.projectId,
+                projectName: byId.get(q.projectId)!.name,
+                since: q.askPmAt,
+                action: { label: "See check-in", href: `/projects/${q.projectId}/progress?tab=check-ins` },
+                level: 1,
+            });
+        for (const p of led) {
+            const items = plans.get(p.id)?.items.filter((i) => i.review === null) ?? [];
+            const flags = staleFor(items, activity, p.healthSettings, company.settings, today);
+            if (!flags.length) continue;
+            const titles = new Map(items.map((i) => [i.id, i.title]));
+            out.push({
+                key: `stale_tasks:${p.id}`,
+                type: "stale_tasks",
+                title: `${flags.length} task${flags.length > 1 ? "s have" : " has"} gone quiet`,
+                detail: flags.slice(0, 3).map((f) => titles.get(f.itemId)).join(", ") + (flags.length > 3 ? ` and ${flags.length - 3} more` : ""),
+                projectId: p.id,
+                projectName: p.name,
+                since: today,
+                action: { label: "Review", href: `/projects/${p.id}/plan?item=${flags[0].itemId}` },
+                level: flags.length,
+            });
         }
         return out;
     }

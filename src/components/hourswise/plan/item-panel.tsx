@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { staleTaskAction } from "@/app/(app)/check-in-actions";
 import { AlertTriangle, CheckSquare, Link01, Plus, Stars02, Trash01, UserPlus01, XClose } from "@untitledui/icons";
 import Link from "next/link";
 import { Button } from "@/components/base/buttons/button";
@@ -32,6 +34,10 @@ type Props = {
     readOnly: boolean;
     /** Owner, PM or Admin (Ankit, 8 Dec 2026): plan editors don't change someone else's progress. */
     canUpdateProgress?: boolean;
+    /** Stale-Task Flag (Spec C M08.06): "No update for 4 working days", or null. */
+    stale?: string | null;
+    /** PMs and Admins nudge the owner or mark the task still on track. */
+    canNudge?: boolean;
     fieldErrors: Record<string, string>;
     onClose: () => void;
     onSave: (patch: Patch) => void;
@@ -234,6 +240,7 @@ export const ItemPanel = (p: Props) => {
                                 members={p.owners.map((o) => ({ userId: o.userId, name: o.name }))}
                             />
                             {!p.canUpdateProgress && !readOnly && <p className="mt-1 text-xs text-quaternary">Only the owner or the PM updates progress.</p>}
+                            {p.stale && <StaleFlag itemId={item.id} label={p.stale} canAct={!!p.canNudge} hasOwner={!!item.ownerId} />}
                         </div>
                         {item.type === "task" && (
                             <div>
@@ -439,5 +446,54 @@ export const ItemPanel = (p: Props) => {
                 </div>
             )}
         </aside>
+    );
+};
+
+/** The Stale-Task Flag on a task (M08.06), with Nudge owner and Still on track for PMs. */
+const StaleFlag = ({ itemId, label, canAct, hasOwner }: { itemId: string; label: string; canAct: boolean; hasOwner: boolean }) => {
+    const router = useRouter();
+    const [note, setNote] = useState("");
+    const [noting, setNoting] = useState(false);
+    const [msg, setMsg] = useState<string | null>(null);
+    const [pending, start] = useTransition();
+    const run = (action: "nudge" | "on_track") =>
+        start(async () => {
+            const r = await staleTaskAction(itemId, action, action === "on_track" ? note : null).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+            setMsg(r.ok ? (r.message ?? "Done.") : r.message);
+            if (r.ok) {
+                setNoting(false);
+                router.refresh();
+            }
+        });
+    return (
+        <div className="mt-2 flex flex-col gap-2 rounded-lg bg-warning-primary p-3 text-sm">
+            <p className="font-medium text-warning-primary">{label}</p>
+            {canAct && !noting && (
+                <div className="flex flex-wrap gap-2">
+                    {hasOwner && (
+                        <Button size="sm" color="secondary" isDisabled={pending} onClick={() => run("nudge")}>
+                            Nudge owner
+                        </Button>
+                    )}
+                    <Button size="sm" color="secondary" isDisabled={pending} onClick={() => setNoting(true)}>
+                        Still on track
+                    </Button>
+                </div>
+            )}
+            {noting && (
+                <div className="flex flex-col gap-2">
+                    <input className={field} value={note} maxLength={500} placeholder="Note (optional): why it's fine" onChange={(e) => setNote(e.target.value)} aria-label="Note" />
+                    <div className="flex gap-2">
+                        <Button size="sm" isLoading={pending} onClick={() => run("on_track")}>
+                            Restart the clock
+                        </Button>
+                        <Button size="sm" color="secondary" onClick={() => setNoting(false)}>
+                            Cancel
+                        </Button>
+                    </div>
+                </div>
+            )}
+            {msg && <p className="text-xs text-secondary">{msg}</p>}
+        </div>
     );
 };
