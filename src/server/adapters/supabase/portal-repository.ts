@@ -17,6 +17,7 @@ const REASONS: Record<string, string> = {
     title_needed: "Say what you'd like to change.",
     dates: "The end date is before the start date.",
     backup_not_approver: "Pick a colleague who is also an Approver.",
+    note_needed: "Write a short note first.",
 };
 
 type Answer = { ok: boolean; reason?: string } & Record<string, unknown>;
@@ -85,6 +86,11 @@ export class SupabasePortalRepository implements PortalRepository {
 
     async reassign(actionId: string, to: string) {
         const { data, error } = await this.db.rpc("portal_reassign", { p_action: actionId, p_to: to });
+        return answer(data, error, () => null);
+    }
+
+    async addNote(actionId: string, note: string) {
+        const { data, error } = await this.db.rpc("portal_add_note", { p_action: actionId, p_note: note });
         return answer(data, error, () => null);
     }
 

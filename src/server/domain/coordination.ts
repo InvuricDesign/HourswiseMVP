@@ -71,6 +71,12 @@ export type ActionItem = {
     documentIds?: string[];
     submittedAt?: string | null;
     confirmedAt?: string | null;
+    /** Escalation (Spec D M13.03): last sent and how many times. */
+    escalatedAt?: string | null;
+    escalationRound?: number;
+    /** A note from the client after an escalation ("Following up today"). */
+    clientFollowUp?: string | null;
+    clientFollowUpAt?: string | null;
     /** Owned by a client user: a client action in their portal (kept by the database). */
     forClient?: boolean;
 };

@@ -17,6 +17,10 @@ import { LogScreen } from "@/components/hourswise/coordination/log-screen";
 import { DocumentPage } from "@/components/hourswise/documents/document-page";
 import { DocumentsScreen } from "@/components/hourswise/documents/documents-screen";
 import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEmpty, ReportsEmpty } from "@/components/hourswise/empty-screens";
+import { CommunicationTabs } from "@/components/hourswise/governance/communication-tabs";
+import { GovernanceTab } from "@/components/hourswise/governance/governance-tab";
+import { MessagesTab } from "@/components/hourswise/governance/messages-tab";
+import { StakeholdersTab } from "@/components/hourswise/governance/stakeholders-tab";
 import { HomeScreen, type HomeScreenProps } from "@/components/hourswise/home/home-screen";
 import { MyWorkList } from "@/components/hourswise/my-work";
 import { LeaveWorkspace } from "@/components/hourswise/people/leave-workspace";
@@ -41,6 +45,7 @@ import { changeDetailSample, changeLogSample, scanSample } from "./change-sample
 import { checkInSample, checkInSettingsSample, feedSample, responsesSample } from "./check-in-samples";
 import { actionsSample, boardSample, gapsSample, logChoices, logSample } from "./coordination-samples";
 import { registerSample } from "./execution-samples";
+import { governanceSample, messagesSample, stakeholdersSample, windowSample } from "./governance-samples";
 import { baselinesSample, myWorkGroupsSample, myWorkSample, planApproved, planDraft, planEmpty, planLarge, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 import { varianceSample, workloadSample } from "./workload-samples";
@@ -292,6 +297,11 @@ export function DevShell({
                     ],
                     ["team-actions-empty", "actions", <ActionsScreen key="ae" projectId={P.flick} view={actionsSample(true)} phases={[]} preview />],
                     [
+                        "team-actions-escalate",
+                        "actions",
+                        <ActionsScreen key="ax" projectId={P.flick} view={actionsSample()} phases={[]} focus="a2" escalate preview />,
+                    ],
+                    [
                         "team-gaps",
                         "gaps",
                         <GapsScreen
@@ -338,6 +348,63 @@ export function DevShell({
                             me="u1"
                             preview
                         />
+                    </div>
+                </>,
+            ]),
+        ),
+        // Spec D Part 2: Communication tabs (M13.01, M13.04 to M13.07).
+        ...Object.fromEntries(
+            (
+                [
+                    [
+                        "comm-messages",
+                        "messages",
+                        <MessagesTab
+                            key="m"
+                            projectId={P.flick}
+                            messages={messagesSample()}
+                            people={stakeholdersSample()}
+                            canManage
+                            aiAvailable
+                            viewerZone="Asia/Kolkata"
+                            preview
+                        />,
+                    ],
+                    [
+                        "comm-messages-empty",
+                        "messages",
+                        <MessagesTab
+                            key="me"
+                            projectId={P.flick}
+                            messages={messagesSample(true)}
+                            people={stakeholdersSample()}
+                            canManage
+                            aiAvailable={false}
+                            viewerZone="Asia/Kolkata"
+                            preview
+                        />,
+                    ],
+                    [
+                        "comm-stakeholders",
+                        "stakeholders",
+                        <StakeholdersTab key="s" projectId={P.flick} view={stakeholdersSample()} window={windowSample()} preview />,
+                    ],
+                    [
+                        "comm-stakeholders-empty",
+                        "stakeholders",
+                        <StakeholdersTab key="se" projectId={P.flick} view={stakeholdersSample(true)} window={windowSample()} preview />,
+                    ],
+                    ["comm-governance", "governance", <GovernanceTab key="g" projectId={P.flick} view={governanceSample()} preview />],
+                    ["comm-governance-member", "governance", <GovernanceTab key="gm" projectId={P.flick} view={governanceSample(false)} preview />],
+                ] as const
+            ).map(([section, tab, body]) => [
+                section,
+                <>
+                    <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="communication" assistant={false} />
+                    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
+                        <h1 className="hw-rise font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Communication</h1>
+                        <CommunicationTabs projectId={P.flick} active={tab} preview />
+                        {body}
                     </div>
                 </>,
             ]),
@@ -395,6 +462,18 @@ export function DevShell({
             ]),
         ),
         "risks-item": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} initialItem="r1" preview />,
+        "risks-item-team": (
+            <RegisterScreen
+                projectId={P.flick}
+                projectName="Flick Connect"
+                data={{
+                    ...registerSample(),
+                    items: registerSample().items.map((i) => (i.id === "r1" ? { ...i, waitingOn: "teammate" as const, waitingOnText: null } : i)),
+                }}
+                initialItem="r1"
+                preview
+            />
+        ),
         "risks-empty": <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample(true)} preview />,
         availability: (
             <AvailabilityScreen

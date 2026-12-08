@@ -79,6 +79,16 @@ export async function reassignAction(actionId: string, to: string): Promise<Port
     return { ok: true, message: "Reassigned. They have been told." };
 }
 
+/** Add a note after an escalation (M13.03), for example "Following up today". The PM is told. */
+export async function addNoteAction(actionId: string, note: string): Promise<PortalDone> {
+    if (!uuid.safeParse(actionId).success || typeof note !== "string") return bad;
+    const { services } = await requirePortal();
+    const r = await services.portal.addNote(actionId, note);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, message: "Note sent to the team." };
+}
+
 /** Request a change (M14.08): reaches the PM as a captured change request. */
 export async function requestChangeAction(projectId: string, form: FormData): Promise<PortalDone> {
     if (!uuid.safeParse(projectId).success) return bad;

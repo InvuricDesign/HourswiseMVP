@@ -28,7 +28,7 @@ await go("portal-home");
 check(await seen(page.getByText("Invuric Technologies").first()), "the vendor's brand leads the portal");
 check(await seen(page.getByText("Powered by")), "Hourswise stays small: Powered by");
 const cards = page.locator("[data-portal-action]");
-check((await cards.count()) === 5, "every open request across projects is listed");
+check((await cards.count()) === 6, "every open request across projects is listed");
 check(await seen(cards.first().getByText(/Overdue, was due/)), "M14.01 AC: overdue requests come first");
 check(await seen(page.getByText("for Paul Tan")), "requests for others in my team show whose they are");
 check((await page.locator("[data-portal-project]").count()) === 2, "one card per project");

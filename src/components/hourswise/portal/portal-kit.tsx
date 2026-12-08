@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState, useTransition } from "react";
 import { ArrowLeft, Check, Eye, LogOut01, Settings01, Upload01, UserRight01 } from "@untitledui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type PortalDone, reassignAction, respondAction, submitAction } from "@/app/(portal)/portal/actions";
+import { type PortalDone, addNoteAction, reassignAction, respondAction, submitAction } from "@/app/(portal)/portal/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
@@ -138,7 +138,8 @@ export const ActionCard = ({
     showProject?: boolean;
 }) => {
     const router = useRouter();
-    const [open, setOpen] = useState<null | "answer" | "reject" | "reassign">(null);
+    const [open, setOpen] = useState<null | "answer" | "reject" | "reassign" | "note">(null);
+    const [note, setNote] = useState("");
     const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
     const [reason, setReason] = useState("");
@@ -188,6 +189,19 @@ export const ActionCard = ({
                 </span>
             </div>
             {(a.details || a.summary) && <p className="text-sm whitespace-pre-wrap text-secondary">{a.summary ?? a.details}</p>}
+            {a.escalatedAt && a.status === "open" && (
+                <p className="rounded-lg bg-warning-primary px-3 py-2 text-sm text-warning-primary" data-escalated>
+                    {a.escalatedToMe ? "Escalated to you" : "Escalated"}
+                    {(a.escalationRound ?? 1) > 1 ? ` (${a.escalationRound} times)` : ""} on {shortDate(a.escalatedAt)}.{" "}
+                    {a.escalatedToMe ? "Pass it to someone, add a note for the team, or open it." : "The team asked for help getting this moving."}
+                </p>
+            )}
+            {a.followUp && (
+                <p className="text-sm text-secondary">
+                    <span className="text-xs text-tertiary">Your team's note{a.followUpAt ? `, ${shortDate(a.followUpAt)}` : ""}: </span>
+                    {a.followUp}
+                </p>
+            )}
             {a.blocks && <p className="text-xs text-tertiary">The team is waiting on this: {a.blocks}</p>}
             {a.askedBy && <p className="text-xs text-quaternary">Asked by {a.askedBy}</p>}
             {a.subjectType === "change_request" && a.subjectVersion && <p className="text-xs text-quaternary">Version {a.subjectVersion}</p>}
@@ -223,10 +237,24 @@ export const ActionCard = ({
                     )}
                 </div>
             )}
-            {a.status === "open" && !a.mine && colleagues.length > 0 && (
+            {a.status === "open" && !a.mine && (colleagues.length > 0 || a.escalatedToMe) && (
+                <div className="flex flex-wrap gap-2">
+                    {colleagues.length > 0 && (
+                        <Button size="sm" color="tertiary" iconLeading={UserRight01} onClick={() => setOpen("reassign")}>
+                            Reassign
+                        </Button>
+                    )}
+                    {a.escalatedToMe && (
+                        <Button size="sm" color="tertiary" onClick={() => setOpen("note")}>
+                            Add a note
+                        </Button>
+                    )}
+                </div>
+            )}
+            {a.status === "open" && a.mine && a.escalatedAt && (
                 <div>
-                    <Button size="sm" color="tertiary" iconLeading={UserRight01} onClick={() => setOpen("reassign")}>
-                        Reassign
+                    <Button size="sm" color="tertiary" onClick={() => setOpen("note")}>
+                        Add a note
                     </Button>
                 </div>
             )}
@@ -311,6 +339,26 @@ export const ActionCard = ({
             >
                 {msg?.tone === "error" && <FormAlert>{msg.text}</FormAlert>}
                 <textarea aria-label="Why" rows={4} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
+            </Sheet>
+
+            <Sheet
+                open={open === "note"}
+                onClose={() => setOpen(null)}
+                title="Add a note for the team"
+                description="For example: Following up today. The project's PM is told."
+                actions={
+                    <>
+                        <Button color="secondary" onClick={() => setOpen(null)}>
+                            Cancel
+                        </Button>
+                        <Button isLoading={pending} isDisabled={!note.trim()} onClick={() => run(() => addNoteAction(a.id, note))}>
+                            Send note
+                        </Button>
+                    </>
+                }
+            >
+                {msg?.tone === "error" && <FormAlert>{msg.text}</FormAlert>}
+                <textarea aria-label="Note" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} className={area} />
             </Sheet>
 
             <Sheet

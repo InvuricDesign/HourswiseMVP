@@ -42,6 +42,9 @@ export const portalActions = (): PortalAction[] => [
         details: "The latest brand book and the logo in SVG. The design phase starts once we have them.",
         dueDate: "2026-12-03",
         blocks: "Design the onboarding screens",
+        escalatedAt: "2026-12-08T09:00:00Z",
+        escalationRound: 1,
+        escalatedToMe: false,
     }),
     action({
         id: "a2",
@@ -73,6 +76,19 @@ export const portalActions = (): PortalAction[] => [
         sharedLink: "https://drive.example.com/f/abc",
     }),
     action({ id: "a5", kind: "task", title: "Book the user testing room", ownerId: "c2", ownerName: "Paul Tan", mine: false, dueDate: "2026-12-18" }),
+    action({
+        id: "a6",
+        kind: "upload",
+        title: "Signed data processing agreement",
+        ownerId: "c3",
+        ownerName: "Saurav Das",
+        mine: false,
+        dueDate: "2026-12-01",
+        escalatedAt: "2026-12-07T09:00:00Z",
+        escalationRound: 1,
+        escalatedToMe: true,
+        followUp: null,
+    }),
 ];
 
 export const portalHome = (empty = false): PortalHome =>

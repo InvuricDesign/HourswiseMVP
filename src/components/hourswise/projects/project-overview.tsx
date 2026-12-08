@@ -255,6 +255,8 @@ export type OverviewExtras = {
     canManage: boolean;
     canSeeBudget: boolean;
     archivedAt: string | null;
+    /** Communication Window (Spec D M13.07): when the team and the client both work, in the viewer's time. */
+    overlap?: string | null;
 };
 
 const NeedsAttentionCard = ({ items }: { items: AttentionRow[] }) =>
@@ -362,6 +364,16 @@ export const ProjectOverview = ({
                             {project.kind === "client" ? (project.clientName ?? "Client project") : "Internal project"}
                         </span>
                         {!archived && <HealthPill level={extras.health.level} size="sm" />}
+                        {extras.overlap && (
+                            <a
+                                href={preview ? "#" : `/projects/${project.id}/communication?tab=stakeholders`}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary ring-1 ring-secondary hover:text-primary"
+                                title="When your team and the client are both working"
+                                data-overlap-pill
+                            >
+                                <Calendar className="size-3.5" /> {extras.overlap.startsWith("No ") ? extras.overlap : `Both working ${extras.overlap}`}
+                            </a>
+                        )}
                         {archived ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-tertiary ring-1 ring-secondary">Archived</span>
                         ) : project.status === "active" ? (

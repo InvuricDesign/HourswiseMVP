@@ -353,8 +353,8 @@ const action = (p: Partial<ActionItem>): ActionItem =>
         "M14.04 AC: what the client shared shows in the PM's Needs your attention",
     );
     assert(
-        att.some((a) => a.type === "client_action_overdue" && a.key === "client_overdue:o1"),
-        "M04.03: an overdue client action shows for the PM",
+        att.some((a) => a.type === "escalation" && a.key.startsWith("escalation:o1:r1") && a.action.href.endsWith("escalate=1")),
+        "M13.03: a client action overdue past the threshold (3 working days by default) prompts the PM to escalate",
     );
     assert(
         att.some((a) => a.type === "request_rejected" && a.action.href.endsWith("/changes/cr-1")),

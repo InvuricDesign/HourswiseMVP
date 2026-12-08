@@ -10,7 +10,7 @@ import {
 } from "@/server/domain/client-action";
 import type { HealthView } from "@/server/domain/health";
 import type { DocumentStorage, PortalAction, PortalPerson, PortalProject, PortalProjectCard, PortalRepository } from "@/server/ports";
-import { type Result, fail, ok } from "@/server/result";
+import { type Result, fail } from "@/server/result";
 
 /**
  * The client portal (Spec D M14). Client users never read internal tables; every read and write goes through
@@ -115,6 +115,10 @@ export class PortalService {
         return this.repo.submit(action.id, input.link?.trim() || null, input.note?.trim() || null, input.answers);
     }
 
+    addNote(actionId: string, note: string) {
+        return note.trim() ? this.repo.addNote(actionId, note.trim().slice(0, 2000)) : Promise.resolve(fail("note_needed", "Write a short note first."));
+    }
+
     reassign(actionId: string, to: string) {
         return this.repo.reassign(actionId, to);
     }
@@ -141,6 +145,11 @@ export class PortalService {
         if (hidden) return;
         const level = clientLevel(health.level, health.progress.planned !== null);
         await this.repo.saveClientStatus(projectId, level, health.progress.planned, health.progress.actual).catch(() => undefined);
+    }
+
+    /** Client users of a project; the database answers only for a Client Executive of its organisation. */
+    people(projectId: string) {
+        return this.repo.people(projectId);
     }
 
     me(companyId: string) {

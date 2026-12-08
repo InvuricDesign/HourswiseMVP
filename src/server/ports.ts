@@ -542,7 +542,16 @@ export interface NotificationRepository {
     markRead(companyId: string, ids: string[] | "all"): Promise<void>;
 }
 
-export type OutgoingEmail = { to: string; fromName: string; replyTo: string | null; subject: string; html: string; text: string };
+export type OutgoingEmail = {
+    to: string;
+    fromName: string;
+    replyTo: string | null;
+    subject: string;
+    html: string;
+    text: string;
+    /** Sent straight away, never queued: calendar invites (M13.06). Content is plain text. */
+    attachments?: { filename: string; content: string; contentType: string }[];
+};
 
 export interface EmailSender {
     /** "provider" sends real email; "log" only records it (development without an email account). */
@@ -1112,6 +1121,12 @@ export type PortalAction = {
     createdAt: string;
     blocks: string | null;
     documents: { id: string; title: string }[];
+    /** Escalation (Spec D M13.03): when, how many times, and whether this person was asked. */
+    escalatedAt?: string | null;
+    escalationRound?: number;
+    escalatedToMe?: boolean;
+    followUp?: string | null;
+    followUpAt?: string | null;
 };
 
 export type PortalProject = {
@@ -1157,6 +1172,8 @@ export interface PortalRepository {
     submit(actionId: string, link: string | null, note: string | null, answers: string[] | null): Promise<Result<{ waiting: boolean }>>;
     addUpload(actionId: string, file: { fileName: string; path: string; mimeType: string; sizeBytes: number }): Promise<Result<{ documentId: string }>>;
     reassign(actionId: string, to: string): Promise<Result<null>>;
+    /** Add a note after an escalation (M13.03): the owner or a Client Executive. */
+    addNote(actionId: string, note: string): Promise<Result<null>>;
     requestChange(projectId: string, c: { title: string; why: string | null; urgency: "low" | "normal" | "high"; attachments: { path: string; fileName: string }[] }): Promise<Result<{ id: string; number: number }>>;
     setAway(companyId: string, away: { from: string; until: string; backup: string } | null): Promise<Result<null>>;
     documentFile(documentId: string, as?: string | null): Promise<{ path: string; fileName: string } | null>;
@@ -1164,4 +1181,111 @@ export interface PortalRepository {
     saveClientStatus(projectId: string, level: string, planned: number | null, actual: number | null): Promise<void>;
     /** Approvers away on a date, with their backup (M14.05). */
     backups(projectId: string, userIds: string[], on: string): Promise<{ userId: string; backup: string }[]>;
+}
+
+/* ------------------------------ Governance and communication (Spec D M13) ------------------------------ */
+
+export type EscalationRecord = {
+    id: string;
+    projectId: string;
+    kind: "client" | "internal";
+    actionItemId: string | null;
+    riskId: string | null;
+    recipients: string[];
+    message: string;
+    round: number;
+    daysOverdue: number | null;
+    sentBy: string;
+    sentAt: string;
+};
+
+export type Stakeholder = {
+    id: string;
+    projectId: string;
+    name: string;
+    email: string | null;
+    organisation: string | null;
+    role: string | null;
+    note: string | null;
+    timezone: string | null;
+};
+
+export type MessageRecipient = { userId: string | null; stakeholderId: string | null; name: string; email: string | null };
+export type ProjectMessage = {
+    id: string;
+    projectId: string;
+    kind: "message" | "meeting_invite";
+    purpose: "status_update" | "request" | "reminder" | "delay_notice" | "other" | "meeting";
+    subject: string;
+    body: string;
+    recipients: (MessageRecipient & { delivered?: boolean })[];
+    channel: "email" | "outside";
+    delivery: "sent" | "logged" | "partly_failed" | "failed" | "recorded";
+    occurredOn: string;
+    aiDrafted: boolean;
+    logEntryId: string | null;
+    createdBy: string;
+    createdAt: string;
+};
+
+/** Facts about change requests for digests and messages (M13.02, M13.05). */
+export type ChangeFact = { id: string; projectId: string; number: number; title: string; status: string; clientVisible: boolean; at: string; itemIds: string[] };
+
+export interface GovernanceRepository {
+    governance(projectId: string): Promise<{ stored: unknown; planChanges: PlanChangePolicyRef | null; companyId: string } | null>;
+    setGovernance(projectId: string, value: Record<string, unknown>): Promise<Result<null>>;
+    escalations(projectIds: string[], since?: string | null): Promise<EscalationRecord[]>;
+    addEscalation(companyId: string, e: Omit<EscalationRecord, "id" | "sentAt">): Promise<Result<{ id: string }>>;
+    stakeholders(projectId: string): Promise<Stakeholder[]>;
+    addStakeholder(companyId: string, by: string, s: Omit<Stakeholder, "id">): Promise<Result<{ id: string }>>;
+    updateStakeholder(id: string, patch: Partial<Omit<Stakeholder, "id" | "projectId">>): Promise<Result<null>>;
+    removeStakeholder(id: string): Promise<Result<null>>;
+    notes(projectId: string): Promise<Map<string, string>>;
+    setNote(projectId: string, companyId: string, userId: string, note: string | null): Promise<Result<null>>;
+    messages(projectId: string): Promise<ProjectMessage[]>;
+    addMessage(companyId: string, m: Omit<ProjectMessage, "id" | "createdAt">): Promise<Result<{ id: string }>>;
+    /** Internal Leadership of the workspace, for internal escalation (M13.03). */
+    leadership(companyId: string): Promise<{ userId: string; name: string; email: string }[]>;
+    /** Holidays of the project's client organisation (M03.03), counted when client actions go overdue. */
+    clientHolidays(projectIds: string[]): Promise<Map<string, string[]>>;
+    changeFacts(projectIds: string[], since: string): Promise<ChangeFact[]>;
+    clientStatuses(projectIds: string[]): Promise<Map<string, { level: string; planned: number | null; actual: number | null; at: string }>>;
+    daySummaries(projectIds: string[], day: string): Promise<Map<string, string>>;
+    names(userIds: string[]): Promise<Map<string, { name: string; email: string }>>;
+}
+type PlanChangePolicyRef = "pm_decides" | "change_request" | "inform_only";
+
+/** Everything the digest job needs about one workspace (service role only). */
+export type DigestWorkspace = {
+    company: { id: string; name: string; timezone: string | null; settings: unknown };
+    members: { userId: string; name: string; email: string; role: string; timezone: string | null; workingDays: number[] | null }[];
+    projectMembers: { projectId: string; userId: string; role: "pm" | "member" | "client" }[];
+    clientUsers: { userId: string; name: string; email: string; clientOrgId: string; executive: boolean }[];
+    projects: {
+        id: string;
+        name: string;
+        kind: "client" | "internal";
+        clientOrgId: string | null;
+        clientTimezone: string | null;
+        governance: unknown;
+        planChanges: PlanChangePolicyRef | null;
+        healthSettings: unknown;
+        startDate: string | null;
+        endDate: string | null;
+        statusHidden: boolean;
+    }[];
+    unsubscribed: Set<string>;
+    /** user id to the local days they have a check-in for. */
+    checkIns: Map<string, Set<string>>;
+    leaveDays: Map<string, Set<string>>;
+};
+
+export interface DigestSystemRepository {
+    readonly available: boolean;
+    workspaces(): Promise<DigestWorkspace[]>;
+    /** The last digest sent to a person for an audience and scope: its period and signature. */
+    lastRuns(companyId: string): Promise<Map<string, { period: string; signature: string; sent: boolean }>>;
+    saveRun(companyId: string, r: { userId: string; audience: string; scope: string; period: string; signature: string; sent: boolean }): Promise<boolean>;
+    unsubscribe(companyId: string, userId: string): Promise<boolean>;
+    resubscribe(companyId: string, userId: string): Promise<boolean>;
 }

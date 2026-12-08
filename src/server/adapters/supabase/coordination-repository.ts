@@ -78,7 +78,7 @@ const entryColumns = (e: Partial<NewLogEntry>) => {
 };
 
 const ACTION_COLUMNS =
-    "id, project_id, title, owner_id, owner_name, due_date, status, source, log_entry_id, plan_item_id, risk_id, source_quote, completed_at, created_by, created_at, kind, details, questions, answers, subject_type, subject_id, subject_version, summary, response, response_reason, responded_by, responded_at, shared_link, client_note, document_ids, submitted_at, confirmed_at, for_client";
+    "id, project_id, title, owner_id, owner_name, due_date, status, source, log_entry_id, plan_item_id, risk_id, source_quote, completed_at, created_by, created_at, kind, details, questions, answers, subject_type, subject_id, subject_version, summary, response, response_reason, responded_by, responded_at, shared_link, client_note, document_ids, submitted_at, confirmed_at, for_client, escalated_at, escalation_round, client_followup, client_followup_at";
 type ActionRow = {
     id: string;
     project_id: string;
@@ -112,6 +112,10 @@ type ActionRow = {
     document_ids?: string[] | null;
     submitted_at?: string | null;
     confirmed_at?: string | null;
+    escalated_at?: string | null;
+    escalation_round?: number | null;
+    client_followup?: string | null;
+    client_followup_at?: string | null;
     for_client?: boolean;
 };
 const toAction = (r: ActionRow): ActionItem => ({
@@ -147,6 +151,10 @@ const toAction = (r: ActionRow): ActionItem => ({
     documentIds: r.document_ids ?? [],
     submittedAt: r.submitted_at ?? null,
     confirmedAt: r.confirmed_at ?? null,
+    escalatedAt: r.escalated_at ?? null,
+    escalationRound: r.escalation_round ?? 0,
+    clientFollowUp: r.client_followup ?? null,
+    clientFollowUpAt: r.client_followup_at ?? null,
     forClient: !!r.for_client,
 });
 const actionColumns = (a: Partial<NewActionItem>) => {

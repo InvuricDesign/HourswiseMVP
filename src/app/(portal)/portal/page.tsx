@@ -19,6 +19,12 @@ export default async function PortalPage() {
     if (!membership.welcomed) return <PortalWelcome vendor={vendor} />;
     const today = todayIn(null);
     const home = await services.portal.home(membership.companyId, today);
+    // A Client Executive can pass any action to someone else in their organisation, from Home too (M14.03, M13.03).
+    const me = await services.portal.me(membership.companyId).catch(() => null);
+    const colleaguesByProject: Record<string, { userId: string; name: string }[]> = {};
+    if (me?.role === "executive")
+        for (const id of [...new Set(home.actions.map((a) => a.projectId))].slice(0, 20))
+            colleaguesByProject[id] = (await services.portal.people(id).catch(() => [])).map((p) => ({ userId: p.userId, name: p.name }));
     return (
         <PortalShell
             vendor={vendor}
@@ -27,7 +33,7 @@ export default async function PortalPage() {
             onSwitch={switchWorkspaceAction}
             onSignOut={signOutAction}
         >
-            <PortalHomeScreen home={home} today={today} vendorName={vendor.name} />
+            <PortalHomeScreen home={home} today={today} vendorName={vendor.name} colleaguesByProject={colleaguesByProject} />
         </PortalShell>
     );
 }

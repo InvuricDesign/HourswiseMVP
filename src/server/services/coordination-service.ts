@@ -27,9 +27,10 @@ import {
     matchesSearch,
     placementsForDrop,
 } from "@/server/domain/coordination";
+import { escalationPrompt } from "@/server/domain/governance";
 import type { AttentionItem } from "@/server/domain/home";
 import type { Team } from "@/server/domain/people";
-import { PlanGraph, inPlan } from "@/server/domain/plan";
+import { PlanGraph, WorkCalendar, inPlan } from "@/server/domain/plan";
 import type { AuthUser } from "@/server/domain/user";
 import { weekStarts } from "@/server/domain/workload";
 import type {
@@ -120,7 +121,20 @@ export class CoordinationService {
         private readonly riskUpdates: { update(riskId: string, patch: RiskPatch): Promise<Result<null>> } | null = null,
         /** Marking requirement gaps as asked when their questions go to the client (M06.06). */
         private readonly gapUpdates: Pick<DocumentRepository, "updateGap" | "gaps"> | null = null,
+        /** Governance per project (Spec D M13.01): escalation threshold and who to escalate to, and the client's holidays. */
+        private readonly rules: {
+            forProjects(
+                company: CompanyRecord,
+                projectIds: string[],
+            ): Promise<Map<string, { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] } }>>;
+        } | null = null,
     ) {}
+
+    /** Working days for counting a client's overdue days: the workspace calendar plus the client's holidays (M03.03, M13.03). */
+    private clientCalendar(company: CompanyRecord, holidays: string[] = []) {
+        const { calendar, workingDays, holidays: own } = PlanService.calendarFor(company.settings);
+        return holidays.length ? new WorkCalendar(workingDays, [...own, ...holidays]) : calendar;
+    }
 
     private async people(projectId: string): Promise<Person[]> {
         const [team, clients] = await Promise.all([this.teams.team(projectId), this.portal ? this.portal.people(projectId) : Promise.resolve([])]);
@@ -881,6 +895,15 @@ export class CoordinationService {
     async attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> {
         const out: AttentionItem[] = [];
         const today = todayIn(company.timezone ?? null);
+        type Rule = { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] } };
+        const rules: Map<string, Rule> = this.rules
+            ? await this.rules
+                  .forProjects(
+                      company,
+                      led.slice(0, 20).map((p) => p.id),
+                  )
+                  .catch(() => new Map<string, Rule>())
+            : new Map<string, Rule>();
         for (const p of led.slice(0, 20)) {
             const [{ gaps }, actions] = await Promise.all([this.gaps(company, p.id), this.repo.actions(p.id)]);
             for (const g of gaps.filter((x) => x.kind === "owner_gone" || x.kind === "stalled_handoff" || x.kind === "decision_without_action"))
@@ -910,9 +933,40 @@ export class CoordinationService {
                     action: { label: "Confirm received", href: `/projects/${p.id}/team/actions?action=${a.id}` },
                     level: 1,
                 });
-            // Overdue client actions (M04.03 type 4); escalation past the threshold arrives with governance (M13.03).
-            const clientOverdue = actions.filter((a) => a.forClient && a.status === "open" && a.dueDate && a.dueDate < today);
-            for (const a of clientOverdue)
+            // Overdue client actions (M04.03 type 4). At the threshold the PM is prompted to escalate (M13.03, type 1).
+            const rule = rules.get(p.id) ?? { threshold: 3, holidays: [], escalateTo: { mode: "executives" as const, userIds: [] } };
+            const cal = this.clientCalendar(company, rule.holidays);
+            const clientOverdue = actions.filter(
+                (a) => a.forClient && a.status === "open" && a.dueDate && a.dueDate < today && !(a.kind === "acknowledge" || a.kind === "approve"),
+            );
+            const people = clientOverdue.length ? await this.people(p.id) : [];
+            const execs = clientOverdue.length && this.portal ? (await this.portal.people(p.id)).filter((x) => x.role === "executive") : [];
+            const names = new Map(people.map((x) => [x.userId, x.name]));
+            for (const a of clientOverdue) {
+                const prompt = escalationPrompt(
+                    { id: a.id, dueDate: a.dueDate, status: a.status, escalatedAt: a.escalatedAt ?? null, round: a.escalationRound ?? 0 },
+                    today,
+                    cal,
+                    rule.threshold,
+                );
+                if (prompt) {
+                    const to =
+                        rule.escalateTo.mode === "chosen" ? rule.escalateTo.userIds.map((id) => names.get(id)).filter(Boolean) : execs.map((x) => x.name);
+                    const owner = a.ownerId ? (names.get(a.ownerId) ?? "The client") : (a.ownerName ?? "The client");
+                    const blocks = a.riskId ? ` and blocking work` : "";
+                    out.push({
+                        key: prompt.key,
+                        type: "escalation",
+                        title: `"${a.title}" (${owner}) is ${prompt.daysOverdue} working day${prompt.daysOverdue === 1 ? "" : "s"} overdue${blocks}. ${prompt.round > 1 ? "Escalate again" : "Escalate"}${to.length ? ` to ${to.join(" and ")}` : ""}?`,
+                        detail: prompt.round > 1 ? "Escalated before, still overdue." : null,
+                        projectId: p.id,
+                        projectName: p.name,
+                        since: a.dueDate!,
+                        action: { label: "Escalate", href: `/projects/${p.id}/team/actions?action=${a.id}&escalate=1` },
+                        level: prompt.round + 1,
+                    });
+                    continue;
+                }
                 out.push({
                     key: `client_overdue:${a.id}`,
                     type: "client_action_overdue",
@@ -924,6 +978,7 @@ export class CoordinationService {
                     action: { label: "Open", href: `/projects/${p.id}/team/actions?action=${a.id}` },
                     level: 1,
                 });
+            }
             // A request the client rejected (M04.03 type 3).
             for (const a of actions.filter((x) => x.response === "rejected" && x.respondedAt && x.respondedAt.slice(0, 10) >= addDaysIso(today, -14)))
                 out.push({
