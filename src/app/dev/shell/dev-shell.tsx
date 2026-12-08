@@ -10,6 +10,7 @@ import { AppCheckIn, LinkCheckIn } from "@/components/hourswise/check-ins/check-
 import { ProgressScreen } from "@/components/hourswise/check-ins/progress-screen";
 import { ClientPage, type ClientPageProps } from "@/components/hourswise/clients/client-page";
 import { type ClientRow, ClientsScreen } from "@/components/hourswise/clients/clients-screen";
+import { ClosureScreen } from "@/components/hourswise/closure/closure-screen";
 import { ActionsScreen } from "@/components/hourswise/coordination/actions-screen";
 import { BoardScreen } from "@/components/hourswise/coordination/board-screen";
 import { GapsScreen } from "@/components/hourswise/coordination/gaps-screen";
@@ -48,6 +49,7 @@ import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { WorkloadScreen } from "@/components/hourswise/workload/workload-screen";
 import { changeDetailSample, changeLogSample, scanSample } from "./change-samples";
 import { checkInSample, checkInSettingsSample, feedSample, responsesSample } from "./check-in-samples";
+import { closureSample } from "./closure-samples";
 import { actionsSample, boardSample, gapsSample, logChoices, logSample } from "./coordination-samples";
 import { registerSample } from "./execution-samples";
 import { governanceSample, messagesSample, stakeholdersSample, windowSample } from "./governance-samples";
@@ -434,6 +436,10 @@ export function DevShell({
             <ProgressScreen projectId={P.flick} projectName="Flick Connect" isPm data={{ tab: "check-ins", responses: responsesSample(true) }} preview />
         ),
         risks: <RegisterScreen projectId={P.flick} projectName="Flick Connect" data={registerSample()} preview />,
+        closure: <ClosureScreen projectId={P.flick} view={closureSample(P.flick, "open")} preview />,
+        "closure-empty": <ClosureScreen projectId={P.flick} view={closureSample(P.flick, "none")} preview />,
+        "closure-ready": <ClosureScreen projectId={P.flick} view={closureSample(P.flick, "ready")} preview />,
+        "closure-closed": <ClosureScreen projectId={P.flick} view={closureSample(P.flick, "closed")} preview />,
         quality: <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample()} tab="defects" preview />,
         "quality-tests": <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample()} tab="tests" preview />,
         "quality-demos": <QualityScreen projectId={P.flick} projectName="Flick Connect" archived={false} view={qualitySample()} tab="demos" preview />,

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionsScreen } from "@/components/hourswise/coordination/actions-screen";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Actions" };
@@ -24,7 +25,7 @@ export default async function ActionsPage({
         services.plans.view(id, company),
     ]);
     if (!overview) notFound();
-    const archived = !!overview.project.archivedAt;
+    const archived = isReadOnly(overview.project);
     const phases = (plan?.items ?? []).filter((i) => i.type === "phase" && i.review === null).map((i) => ({ id: i.id, title: i.title }));
     const prefill =
         q.new === "1"

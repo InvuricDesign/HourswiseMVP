@@ -43,6 +43,9 @@ export type ProjectRecord = {
     /** M07.07.S2 override of the workspace's plan change setting; null inherits it. */
     planChanges: "pm_decides" | "change_request" | "inform_only" | null;
     archivedAt: string | null;
+    /** Spec D M17.06: closed projects are read only, like archived ones, but don't count toward the limit. */
+    closedAt?: string | null;
+    closedWithoutAcceptance?: string | null;
     /** M05.05: a note the PM adds beside the calculated health (it never overrides it). */
     healthNote: { text: string; by: string | null; at: string } | null;
     /** M05.05 thresholds, as stored; read with readHealthSettings. */
@@ -397,3 +400,7 @@ export function setupItems(projectId: string, kind: ProjectKind, f: SetupFacts):
 }
 
 export const pendingSetup = (items: SetupItem[]) => items.filter((i) => !i.done);
+
+/** Archived or closed: read only for everyone (M05.10, M17.06). */
+export const isReadOnly = (p: { archivedAt: string | null; status?: string; closedAt?: string | null }) =>
+    !!p.archivedAt || p.status === "closed" || !!p.closedAt;

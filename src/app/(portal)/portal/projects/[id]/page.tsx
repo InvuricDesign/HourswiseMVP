@@ -21,6 +21,7 @@ export default async function PortalProjectPage({ params, searchParams }: { para
     if (!view) notFound();
     const [quality, reports] =
         tab === "reports" ? await Promise.all([services.portalQuality.view(id), services.reports.portalReports(id)]) : [undefined, undefined];
+    const closure = (tab ?? "status") === "status" || !TABS.has(tab ?? "") ? await services.closure.portalClosure(id) : null;
     const colleagues = view.project.executive ? view.people.map((p) => ({ userId: p.userId, name: p.name })) : [];
     return (
         <PortalShell
@@ -38,6 +39,7 @@ export default async function PortalProjectPage({ params, searchParams }: { para
                 base={`/portal/projects/${id}`}
                 quality={quality}
                 reports={reports}
+                closure={closure}
             />
         </PortalShell>
     );

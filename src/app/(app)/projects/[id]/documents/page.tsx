@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { DocumentsScreen, type DocumentsTab } from "@/components/hourswise/documents/documents-screen";
 import { aiOffMessage } from "@/lib/ai-messages";
 import { currentVersion } from "@/server/domain/documents";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Documents" };
@@ -34,8 +35,8 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
                 clients,
                 isPm: view.canManage,
                 canUpload: view.canUpload,
-                canWork: company.role !== "leadership" && !project.project.archivedAt,
-                archived: !!project.project.archivedAt,
+                canWork: company.role !== "leadership" && !isReadOnly(project.project),
+                archived: isReadOnly(project.project),
                 ai: ai.available ? { available: true } : { available: false, note: aiOffMessage(ai.reason, company.role === "admin") },
                 documents: view.documents.map((d) => {
                     const v = currentVersion(d);

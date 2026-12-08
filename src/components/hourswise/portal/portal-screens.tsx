@@ -8,12 +8,13 @@ import { openDocumentAction, requestChangeAction, setAwayAction } from "@/app/(p
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
+import { PortalClosureCard } from "@/components/hourswise/portal/portal-closure";
 import { ActionCard, ago, area, input, longDate, shortDate } from "@/components/hourswise/portal/portal-kit";
 import { PortalQualitySection } from "@/components/hourswise/portal/portal-quality";
 import { PortalReports } from "@/components/hourswise/portal/portal-reports";
 import { GhostProjectCard } from "@/components/hourswise/previews";
 import { type PortalPlanItem, portalChangeStatus } from "@/server/domain/client-action";
-import type { PortalDefect, PortalDemo, PortalReport } from "@/server/ports";
+import type { PortalClosure, PortalDefect, PortalDemo, PortalReport } from "@/server/ports";
 import type { PortalMe } from "@/server/ports";
 import type { PortalHome, PortalProjectView } from "@/server/services/portal-service";
 import { cx } from "@/utils/cx";
@@ -160,8 +161,11 @@ export const PortalProjectScreen = ({
     homeHref = "/portal",
     quality,
     reports = [],
+    closure = null,
 }: {
     homeHref?: string;
+    /** The closure as the client sees it (Spec D M17), loaded for the Status tab. */
+    closure?: PortalClosure | null;
     /** Demos shared with the viewer and defects their organisation reported (Spec D M16), loaded for the Reports tab. */
     quality?: { demos: PortalDemo[]; defects: PortalDefect[] };
     /** Shared client reports sent to the viewer (Spec D M15.04). */
@@ -217,6 +221,7 @@ export const PortalProjectScreen = ({
                 ))}
             </nav>
 
+            {tab === "status" && closure && <PortalClosureCard projectId={p.id} closure={closure} readOnly={readOnly} />}
             {tab === "status" && <StatusTab view={view} />}
             {tab === "timeline" && <TimelineTab plan={p.plan} today={today} />}
             {tab === "actions" && (

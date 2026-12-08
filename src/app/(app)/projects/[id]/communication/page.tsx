@@ -6,6 +6,7 @@ import { GovernanceTab } from "@/components/hourswise/governance/governance-tab"
 import { MessagesTab } from "@/components/hourswise/governance/messages-tab";
 import { StakeholdersTab } from "@/components/hourswise/governance/stakeholders-tab";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Communication" };
@@ -55,14 +56,14 @@ export default async function CommunicationPage({ params, searchParams }: { para
     };
     return (
         <>
-            <ProjectHeader projectId={id} projectName={overview.project.name} active="communication" archived={!!overview.project.archivedAt} />
+            <ProjectHeader projectId={id} projectName={overview.project.name} active="communication" archived={isReadOnly(overview.project)} />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
                 <div className="hw-rise">
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Communication</h1>
                     <p className="text-md text-tertiary">Meetings and decisions, so "who agreed to that?" takes seconds to answer.</p>
                 </div>
                 <CommunicationTabs projectId={id} active="log" />
-                <LogScreen projectId={id} view={view} choices={choices} filter={filter} me={user.id} archived={!!overview.project.archivedAt} />
+                <LogScreen projectId={id} view={view} choices={choices} filter={filter} me={user.id} archived={isReadOnly(overview.project)} />
             </div>
         </>
     );
@@ -72,7 +73,7 @@ async function OtherTab({ id, tab }: { id: string; tab: Exclude<CommunicationTab
     const { user, company, services } = await requireWorkspace();
     const overview = await services.projects.overview(id);
     if (!overview) notFound();
-    const archived = !!overview.project.archivedAt;
+    const archived = isReadOnly(overview.project);
     const viewerZone = (await services.availability.mine(company, user.id).catch(() => null))?.timezone ?? company.timezone ?? null;
     let body: React.ReactNode = null;
     if (tab === "governance") {

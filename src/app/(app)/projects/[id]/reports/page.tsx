@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ReportsScreen } from "@/components/hourswise/reports/reports-screen";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Reports" };
@@ -19,7 +20,7 @@ export default async function ProjectReportsPage({ params, searchParams }: { par
         <ReportsScreen
             projectId={id}
             projectName={overview.project.name}
-            archived={!!overview.project.archivedAt}
+            archived={isReadOnly(overview.project)}
             data={data}
             tab={tab === "insights" && insights ? "insights" : "reports"}
             insights={insights}

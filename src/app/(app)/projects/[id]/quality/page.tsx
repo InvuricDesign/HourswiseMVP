@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { QualityScreen, type QualityTab } from "@/components/hourswise/quality/quality-screen";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Quality" };
@@ -24,7 +25,7 @@ export default async function QualityPage({
         <QualityScreen
             projectId={id}
             projectName={overview.project.name}
-            archived={!!overview.project.archivedAt}
+            archived={isReadOnly(overview.project)}
             view={view}
             tab={TABS.includes(tab as QualityTab) ? (tab as QualityTab) : "defects"}
             initialDefect={defect && view.defects.some((d) => d.id === defect) ? defect : null}

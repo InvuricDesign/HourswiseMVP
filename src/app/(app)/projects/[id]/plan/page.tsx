@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PlanScreen } from "@/components/hourswise/plan/plan-screen";
 import { todayIn } from "@/lib/time-zones";
 import { staleLabel } from "@/server/domain/check-in";
+import { isReadOnly } from "@/server/domain/project";
 import { staleFor } from "@/server/services/check-in-service";
 import { requireWorkspace } from "@/server/session";
 
@@ -23,7 +24,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     const members = (team?.members ?? []).filter((m) => m.role !== "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email }));
     const [activity, load, evidence] = await Promise.all([
         services.checkIns.activity([id]).catch(() => new Map()),
-        view.canEdit && !documents.project.archivedAt ? services.workload.forProject(company, id, members, 1).catch(() => null) : Promise.resolve(null),
+        view.canEdit && !isReadOnly(documents.project) ? services.workload.forProject(company, id, members, 1).catch(() => null) : Promise.resolve(null),
         services.quality.evidenceStates(id, view.items).catch(() => ({})),
     ]);
     const stale = Object.fromEntries(
@@ -54,7 +55,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
                 versions: versions.map((v) => ({ version: v.version, approvedAt: v.approvedAt })).reverse(),
                 clientPeople: (team?.members ?? []).filter((m) => m.role === "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email })),
                 hasDocuments: documents.documents.length > 0,
-                archived: !!documents.project.archivedAt,
+                archived: isReadOnly(documents.project),
                 me: user.id,
                 stale,
                 evidence,

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamScreen } from "@/components/hourswise/projects/team-screen";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Team" };
@@ -20,7 +21,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
     return (
         <>
-            <ProjectHeader projectId={p.id} projectName={p.name} active="team" archived={!!p.archivedAt} />
+            <ProjectHeader projectId={p.id} projectName={p.name} active="team" archived={isReadOnly(p)} />
             <TeamTabs projectId={p.id} active="members" />
             <TeamScreen
                 me={user.id}

@@ -11,6 +11,7 @@ import { SupabaseChangeHistoryRepository } from "@/server/adapters/supabase/chan
 import { SupabaseChangeRepository, SupabaseRiskScanRepository } from "@/server/adapters/supabase/change-repository";
 import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
 import { getServiceSupabase, getSupabase } from "@/server/adapters/supabase/client";
+import { SupabaseClosureRepository } from "@/server/adapters/supabase/closure-repository";
 import { SupabaseCompanyRepository } from "@/server/adapters/supabase/company-repository";
 import { SupabaseCoordinationRepository } from "@/server/adapters/supabase/coordination-repository";
 import { SupabaseDocumentRepository } from "@/server/adapters/supabase/document-repository";
@@ -36,6 +37,7 @@ import { SupabaseWorkloadRepository } from "@/server/adapters/supabase/workload-
 import { SupabaseLogoStorage, SupabaseWorkspaceExportStore } from "@/server/adapters/supabase/workspace-files";
 import { HttpWebsiteReader } from "@/server/adapters/web/website-reader";
 import { inPlan } from "@/server/domain/plan";
+import { isOpenDefect } from "@/server/domain/quality";
 import { serverEnv } from "@/server/env";
 import type { EmailQueue, EmailSender } from "@/server/ports";
 import { AIService } from "@/server/services/ai-service";
@@ -46,6 +48,7 @@ import { ChangeService } from "@/server/services/change-service";
 import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
 import { staleFor } from "@/server/services/check-in-service";
 import { ClientService } from "@/server/services/client-service";
+import { ClosureService } from "@/server/services/closure-service";
 import { CoordinationService } from "@/server/services/coordination-service";
 import { DigestJobs, DigestLinks, DigestSubscriptions } from "@/server/services/digest-jobs";
 import { DocumentReader } from "@/server/services/document-reader";
@@ -281,6 +284,75 @@ export const services = cache(async () => {
             };
         },
     });
+    const closure = new ClosureService(new SupabaseClosureRepository(db), storage, ai, notifications, history, {
+        portalProject: async (id) => {
+            const p = await portalRepo.project(id, null);
+            return p
+                ? {
+                      name: p.name,
+                      documents: p.documents.map((d) => ({ id: d.id, title: d.title, version: d.version })),
+                      changes: p.changes.map((c) => ({ number: c.number, title: c.title, status: c.status })),
+                  }
+                : null;
+        },
+        portalFile: (id) => portalRepo.documentFile(id, null),
+        project: async (id) => {
+            const p = await projectRepo.findById(id);
+            return p
+                ? {
+                      id: p.id,
+                      name: p.name,
+                      kind: p.kind,
+                      status: p.status,
+                      closedAt: p.closedAt ?? null,
+                      closedWithoutAcceptance: p.closedWithoutAcceptance ?? null,
+                  }
+                : null;
+        },
+        canManage: (id) => planRepo.canApprove(id),
+        quality: async (ctx, projectId) => {
+            const v = await quality.view(ctx, projectId);
+            const evidenceLines: Record<string, string[]> = {};
+            for (const e of v?.evidence ?? []) {
+                const run = e.testRunId ? v?.runs.find((r) => r.id === e.testRunId) : null;
+                const what =
+                    e.kind === "link"
+                        ? e.link
+                        : e.kind === "file"
+                          ? e.fileName
+                          : run
+                            ? `test run, ${run.passed} of ${run.passed + run.failed + run.blocked} passed`
+                            : "demo";
+                (evidenceLines[e.planItemId] ??= []).push(`${e.kind} (${e.status.replace("_", " ")}): ${what}${e.note ? `. ${e.note}` : ""}`);
+            }
+            return {
+                deliverables: (v?.deliverables ?? []).filter((d) => d.type === "deliverable"),
+                openDefects: (v?.defects ?? [])
+                    .filter((d) => isOpenDefect(d.status))
+                    .map((d) => ({ id: d.id, number: d.number, title: d.title, severity: d.severity, owner: d.ownerName })),
+                closedDefects: (v?.defects ?? []).filter((d) => !isOpenDefect(d.status)).length,
+                evidenceLines,
+            };
+        },
+        people: async (projectId) => {
+            const [team, clientUsers] = await Promise.all([people.team(projectId), coordination.clientUsers(projectId).catch(() => [])]);
+            return {
+                members: (team?.members ?? []).filter((m) => m.active && m.role !== "client").map((m) => ({ userId: m.userId, name: m.name ?? m.email })),
+                clients: clientUsers.map((c) => ({ userId: c.userId, name: c.name, approver: c.approver })),
+            };
+        },
+        requestAcceptance: (ctx, projectId, i) =>
+            coordination.requestResponse(ctx, projectId, {
+                kind: "approve",
+                subjectType: "closure",
+                subjectId: projectId,
+                version: i.version,
+                title: i.title,
+                summary: i.summary,
+                recipients: i.recipients,
+                dueDate: null,
+            }),
+    });
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
@@ -319,6 +391,7 @@ export const services = cache(async () => {
         quality,
         reports,
         patterns,
+        closure,
         portalQuality: new PortalQualityService(new SupabasePortalQualityRepository(db), storage),
         governance,
         digests: new DigestSubscriptions(

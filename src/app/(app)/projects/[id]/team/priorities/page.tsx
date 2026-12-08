@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BoardScreen } from "@/components/hourswise/coordination/board-screen";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Priorities" };
@@ -15,7 +16,7 @@ export default async function PrioritiesPage({ params }: { params: Promise<{ id:
     const overview = await services.projects.overview(id);
     if (!overview) notFound();
     const view = await services.coordination.board(company, id);
-    const archived = !!overview.project.archivedAt;
+    const archived = isReadOnly(overview.project);
     return (
         <>
             <ProjectHeader projectId={id} projectName={overview.project.name} active="team" archived={archived} />

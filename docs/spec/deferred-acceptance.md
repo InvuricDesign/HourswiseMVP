@@ -209,10 +209,19 @@ Still open:
 Built in Spec D Part 3 (8 Dec 2026). Still open:
 
 - [ ] M16.01: attachments on defects a client reports (the team can attach files to any defect).
-- [ ] M16.01 and M16.05: Critical and High open defects and sign offs feed deliverable readiness and closure; that check arrives with M17.
+- [x] M16.01 and M16.05: open defects and sign offs feed the closure checklist (M17, 8 Dec 2026).
 - [ ] M16.03: demo videos larger than the plan's file size (up to 50 MB today) go as links; large uploads need resumable upload (engineer).
 - [ ] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check (plan step 4).
 - [ ] M16 human testing with a real client account: reporting a defect from a demo and from a sign off, leaving feedback, approving and rejecting a sign off. The database refusals for non client users are checked; client accounts can't be created from here.
+
+### M17 Closure and handover
+
+Built 8 Dec 2026. Still open:
+
+- [ ] M17.01, M17.03, M17.05: requirement checks, summaries and handover notes checked on the mock SOWs in the live AI check (plan step 4).
+- [ ] M17.04, M17.05: emails for the acceptance request, the handover and the close notice go once the Supabase service role key and Resend key are set.
+- [ ] M17 human testing with a real client account: accepting or rejecting the project in the portal, accepting a handover, asking a question, and downloading the client's pack.
+- [ ] M17.06: check-ins and digests leave closed projects out (both job queries filter them); confirm on a real closed project after a few days.
 
 ### M15 Reporting and intelligence
 

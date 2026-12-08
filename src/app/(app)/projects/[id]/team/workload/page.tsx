@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { WorkloadScreen } from "@/components/hourswise/workload/workload-screen";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Workload" };
@@ -17,7 +18,7 @@ export default async function ProjectWorkloadPage({ params, searchParams }: { pa
     const count = weeks === "8" ? 8 : 4;
     const members = team.members.filter((m) => m.role !== "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email }));
     const view = await services.workload.forProject(company, id, members, count);
-    const archived = !!overview.project.archivedAt;
+    const archived = isReadOnly(overview.project);
     return (
         <>
             <ProjectHeader projectId={id} projectName={overview.project.name} active="team" archived={archived} />

@@ -21,7 +21,7 @@ export const ProjectHeader = ({
     archived?: boolean;
     projectId: string;
     projectName: string;
-    active: "overview" | "plan" | "progress" | "documents" | "risks" | "changes" | "quality" | "reports" | "team" | "communication" | "settings";
+    active: "overview" | "plan" | "progress" | "documents" | "risks" | "changes" | "quality" | "reports" | "closure" | "team" | "communication" | "settings";
     actions?: ReactNode;
     /** Ask about this project (M05.07); off in the design gallery. */
     assistant?: boolean;
@@ -35,6 +35,7 @@ export const ProjectHeader = ({
         { id: "changes", label: "Changes", href: `/projects/${projectId}/changes` },
         { id: "quality", label: "Quality", href: `/projects/${projectId}/quality` },
         { id: "reports", label: "Reports", href: `/projects/${projectId}/reports` },
+        { id: "closure", label: "Closure", href: `/projects/${projectId}/closure` },
         { id: "team", label: "Team", href: `/projects/${projectId}/team` },
         { id: "communication", label: "Communication", href: `/projects/${projectId}/communication` },
     ] as const;
@@ -55,14 +56,14 @@ export const ProjectHeader = ({
                     <TopBarTools />
                 </div>
             </header>
-            <nav className="-mb-px flex gap-6 px-4 lg:px-8" aria-label="Project sections">
+            <nav className="-mb-px flex gap-6 overflow-x-auto px-4 lg:px-8" aria-label="Project sections">
                 {tabs.map((t) => (
                     <a
                         key={t.id}
                         href={t.href}
                         aria-current={t.id === active ? "page" : undefined}
                         className={cx(
-                            "border-b-2 pb-3 text-sm font-semibold transition",
+                            "shrink-0 border-b-2 pb-3 text-sm font-semibold whitespace-nowrap transition",
                             t.id === active
                                 ? "border-brand-solid text-brand-secondary"
                                 : "border-transparent text-quaternary hover:border-secondary hover:text-tertiary",
@@ -74,7 +75,8 @@ export const ProjectHeader = ({
             </nav>
             {archived && (
                 <p className="border-t border-secondary bg-secondary px-4 py-2 text-sm text-tertiary lg:px-8">
-                    <span className="font-semibold text-secondary">Archived.</span> This project is read only. A PM or Admin can restore it in Project settings.
+                    <span className="font-semibold text-secondary">Read only.</span> This project is archived or closed. An archived project can be restored in
+                    Project settings; an Admin can reopen a closed one from Closure.
                 </p>
             )}
         </div>

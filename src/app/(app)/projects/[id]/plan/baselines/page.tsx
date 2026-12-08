@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BaselinesScreen } from "@/components/hourswise/plan/baselines-screen";
 import { WorkspaceConfig } from "@/server/domain/company";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Baselines" };
@@ -15,12 +16,20 @@ export default async function BaselinesPage({ params }: { params: Promise<{ id: 
     if (!view) notFound();
     const overview = await services.projects.overview(id);
     // Send the newest version to the client (Spec D M14.05): PMs on client projects only.
-    const clients = view.canApprove && overview?.project.kind === "client" && !overview.project.archivedAt ? await services.coordination.clientUsers(id) : null;
+    const clients =
+        view.canApprove && overview?.project.kind === "client" && !isReadOnly(overview.project) ? await services.coordination.clientUsers(id) : null;
     return (
         <BaselinesScreen
             projectId={id}
             projectName={view.project.name}
-            baselines={baselines.map((b) => ({ version: b.version, approvedAt: b.approvedAt, approvedByName: b.approvedByName, kind: b.kind, record: b.record, clientResponse: b.clientResponse }))}
+            baselines={baselines.map((b) => ({
+                version: b.version,
+                approvedAt: b.approvedAt,
+                approvedByName: b.approvedByName,
+                kind: b.kind,
+                record: b.record,
+                clientResponse: b.clientResponse,
+            }))}
             canEdit={view.canEdit}
             planChanges={view.planChanges}
             projectOverride={overview?.project.planChanges ?? null}
