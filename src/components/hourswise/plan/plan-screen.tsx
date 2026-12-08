@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle, Edit05, LayersThree01, Plus, Route, Stars02, XClose } from "@untitledui/icons";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle, ClockRewind, Eye, LayersThree01, List, Plus, Route, Rows01, Stars02, XClose } from "@untitledui/icons";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
     type PlanActionResult,
@@ -9,48 +10,45 @@ import {
     addPhasesAction,
     addPlanItemAction,
     approvePlanAction,
+    decideDraftAction,
     deletePlanItemAction,
     discardDraftAction,
-    fixOrderAction,
-    generatePlanAction,
-    keepDraftAction,
+    draftPlanAction,
+    finishReviewAction,
+    keepAllDraftAction,
+    markAssumptionAction,
+    movePlanItemAction,
     removeDependencyAction,
+    reviewCountsAction,
+    setLagAction,
+    shiftDependentsAction,
     updatePlanItemAction,
+    versionBarsAction,
 } from "@/app/(app)/projects/[id]/plan/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
-import { type AddingRow, Gantt, type Zoom } from "@/components/hourswise/plan/gantt";
-import { ItemPanel, type PanelItem } from "@/components/hourswise/plan/item-panel";
+import { type AddingRow, Gantt, type GanttItem, type Zoom } from "@/components/hourswise/plan/gantt";
+import { ItemPanel } from "@/components/hourswise/plan/item-panel";
+import { ListView } from "@/components/hourswise/plan/list-view";
+import { ApproveDialog, DecisionDialog, DeletePhaseDialog, type DraftChoice, DraftDialog, FinishReviewDialog, type PendingDecision } from "@/components/hourswise/plan/plan-dialogs";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
 import { aiOffMessage } from "@/lib/ai-messages";
+import type { PlanItem } from "@/server/domain/plan";
+import type { PlanView } from "@/server/services/plan-service";
 import { cx } from "@/utils/cx";
 
-export type PlanScreenData = {
-    project: { id: string; name: string; startDate: string | null; endDate: string | null; status: string };
-    items: PanelItem[];
-    dependencies: { id: string; predecessorId: string; successorId: string }[];
-    phaseSpans: Record<string, { startDate: string | null; endDate: string | null }>;
-    critical: string[];
-    slack: Record<string, number>;
-    violations: { predecessorId: string; successorId: string }[];
-    span: { start: string | null; end: string | null };
-    workingDays: number[];
-    holidays: string[];
-    approvalProblems: string[];
-    baseline: { version: number; approvedAt: string; approvedByName: string | null } | null;
-    draft: { assumptions: string[]; createdAt: string } | null;
-    changedSinceBaseline: boolean;
-    aiAvailable: boolean;
-    aiOffReason: string | null;
+export type PlanScreenData = Omit<PlanView, "baseline"> & {
+    baseline: { version: number; approvedAt: string; approvedByName: string | null; kind: string; bars: Record<string, { startDate: string; endDate: string }> } | null;
+    versions: { version: number; approvedAt: string }[];
+    clientPeople: { userId: string; name: string }[];
     hasDocuments: boolean;
-    hasScope: boolean;
 };
 
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not set");
-
-const AI_STEPS = ["Reading the project documents", "Picking out phases and deliverables", "Estimating effort and order", "Linking what depends on what", "Checking the plan fits together"];
+const AI_STEPS = ["Reading the project summary", "Picking phases and milestones", "Estimating effort and order", "Linking what depends on what", "Checking dates against the start"];
 const QUICK_PHASES = ["Kickoff", "Discovery", "Design", "Build", "Testing", "Launch", "Handover"];
+const NETWORK = "We couldn't reach Hourswise. Check your connection and try again. Nothing you typed is lost.";
 
 /* ------------------------------ Phase picker ------------------------------- */
 
@@ -68,14 +66,12 @@ const PhasePicker = ({ busy, onCreate, onCancel }: { busy: boolean; onCreate: (t
             [next[n], next[n + by]] = [next[n + by], next[n]];
             return next;
         });
-
     return (
         <div className="hw-rise flex flex-col gap-5 rounded-xl border border-secondary p-6">
             <div>
                 <h2 className="font-display text-lg font-semibold text-primary">What are the phases of this project?</h2>
-                <p className="mt-1 text-sm text-tertiary">Add them in the order they happen. You'll add tasks and milestones to each next, and you can change everything later.</p>
+                <p className="mt-1 text-sm text-tertiary">Add them in the order they happen. Then type the work inside each one, pressing Enter after each.</p>
             </div>
-
             <div className="flex flex-wrap gap-2">
                 {QUICK_PHASES.map((q) => {
                     const on = has(q);
@@ -85,17 +81,13 @@ const PhasePicker = ({ busy, onCreate, onCancel }: { busy: boolean; onCreate: (t
                             type="button"
                             aria-pressed={on}
                             onClick={() => (on ? setPhases((p) => p.filter((x) => x.toLowerCase() !== q.toLowerCase())) : add(q))}
-                            className={cx(
-                                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition ring-inset",
-                                on ? "bg-brand-primary text-brand-secondary ring-brand-200" : "bg-primary text-secondary ring-primary hover:bg-primary_hover",
-                            )}
+                            className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition ring-inset", on ? "bg-brand-primary text-brand-secondary ring-brand-200" : "bg-primary text-secondary ring-primary hover:bg-primary_hover")}
                         >
                             {on ? <CheckCircle className="size-4" /> : <Plus className="size-4 text-fg-quaternary" />} {q}
                         </button>
                     );
                 })}
             </div>
-
             <form
                 className="flex max-w-lg gap-2"
                 onSubmit={(e) => {
@@ -104,38 +96,30 @@ const PhasePicker = ({ busy, onCreate, onCancel }: { busy: boolean; onCreate: (t
                     setTyped("");
                 }}
             >
-                <input
-                    aria-label="Your own phase"
-                    value={typed}
-                    onChange={(e) => setTyped(e.target.value)}
-                    placeholder="Your own phase, e.g. Content migration"
-                    className="h-10 min-w-0 flex-1 rounded-lg px-3.5 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset placeholder:text-placeholder focus:ring-2 focus:ring-brand"
-                />
+                <input aria-label="Your own phase" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Your own phase, e.g. Content migration" className="h-10 min-w-0 flex-1 rounded-lg px-3.5 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset placeholder:text-placeholder focus:ring-2 focus:ring-brand" />
                 <Button type="submit" size="md" color="secondary" isDisabled={!typed.trim()}>
                     Add
                 </Button>
             </form>
-
             {phases.length > 0 && (
                 <ol className="flex max-w-lg flex-col divide-y divide-secondary rounded-xl ring-1 ring-secondary">
                     {phases.map((p, n) => (
                         <li key={p} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-tertiary">{n + 1}</span>
                             <span className="min-w-0 flex-1 truncate font-medium text-primary">{p}</span>
-                            <button type="button" aria-label={`Move ${p} up`} disabled={n === 0} onClick={() => move(n, -1)} className="rounded p-1 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-tertiary disabled:opacity-30">
+                            <button type="button" aria-label={`Move ${p} up`} disabled={n === 0} onClick={() => move(n, -1)} className="rounded p-1 text-fg-quaternary transition hover:bg-primary_hover disabled:opacity-30">
                                 <ArrowUp className="size-4" />
                             </button>
-                            <button type="button" aria-label={`Move ${p} down`} disabled={n === phases.length - 1} onClick={() => move(n, 1)} className="rounded p-1 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-tertiary disabled:opacity-30">
+                            <button type="button" aria-label={`Move ${p} down`} disabled={n === phases.length - 1} onClick={() => move(n, 1)} className="rounded p-1 text-fg-quaternary transition hover:bg-primary_hover disabled:opacity-30">
                                 <ArrowDown className="size-4" />
                             </button>
-                            <button type="button" aria-label={`Remove ${p}`} onClick={() => setPhases((x) => x.filter((y) => y !== p))} className="rounded p-1 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-tertiary">
+                            <button type="button" aria-label={`Remove ${p}`} onClick={() => setPhases((x) => x.filter((y) => y !== p))} className="rounded p-1 text-fg-quaternary transition hover:bg-primary_hover">
                                 <XClose className="size-4" />
                             </button>
                         </li>
                     ))}
                 </ol>
             )}
-
             <div className="flex items-center gap-2">
                 <Button size="md" isDisabled={!phases.length} isLoading={busy} showTextWhileLoading onClick={() => onCreate(phases)}>
                     {phases.length ? `Create ${phases.length} phase${phases.length > 1 ? "s" : ""}` : "Create phases"}
@@ -148,184 +132,264 @@ const PhasePicker = ({ busy, onCreate, onCancel }: { busy: boolean; onCreate: (t
     );
 };
 
+const Toggle = ({ on, onChange, icon: Icon, label }: { on: boolean; onChange: (v: boolean) => void; icon: typeof Eye; label: string }) => (
+    <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={cx("inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ring-1 transition ring-inset", on ? "bg-brand-primary text-brand-secondary ring-brand-200" : "text-tertiary ring-secondary hover:bg-primary_hover hover:text-secondary")}>
+        <Icon className="size-4" /> {label}
+    </button>
+);
+
 /* -------------------------------- Screen ----------------------------------- */
 
-export const PlanScreen = ({ data, isAdmin = false }: { data: PlanScreenData; isAdmin?: boolean }) => {
+export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem = null, initialView = "gantt" }: { data: PlanScreenData; isAdmin?: boolean; preview?: boolean; initialItem?: string | null; initialView?: "gantt" | "list" }) => {
     const router = useRouter();
     const [pending, startTransition] = useTransition();
-    const [zoom, setZoom] = useState<Zoom>("month");
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [view, setView] = useState<"gantt" | "list">(initialView);
+    const [zoom, setZoom] = useState<Zoom>("week");
+    const [clientView, setClientView] = useState(false);
+    const [showCritical, setShowCritical] = useState(false);
+    const [underlay, setUnderlay] = useState<{ version: number; bars: Record<string, { startDate: string; endDate: string }> } | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(initialItem);
     const [notice, setNotice] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
-    const [panelError, setPanelError] = useState<string | null>(null);
-    const [aiState, setAiState] = useState<"idle" | "confirm" | "running" | "failed">("idle");
-    const [aiNote, setAiNote] = useState("");
-    const [aiMessage, setAiMessage] = useState<string | null>(null);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    const [decision, setDecision] = useState<PendingDecision | null>(null);
+    const [draftOpen, setDraftOpen] = useState(false);
+    const [ai, setAi] = useState<{ state: "idle" | "running" | "failed"; message?: string; code?: string; last?: DraftChoice & { typical?: boolean } }>({ state: "idle" });
     const [aiStep, setAiStep] = useState(0);
-    const [approveState, setApproveState] = useState<"idle" | "confirm">("idle");
+    const [approveOpen, setApproveOpen] = useState(false);
+    const [deletePhase, setDeletePhase] = useState<{ id: string; title: string; count: number } | null>(null);
+    const [finish, setFinish] = useState<{ kept: number; discarded: number; replaced: number } | null>(null);
     const [pickingPhases, setPickingPhases] = useState(false);
     const [adding, setAdding] = useState<AddingRow>(null);
 
-    const { project, items, draft } = data;
-    const work = items.filter((i) => i.type !== "phase");
-    const phases = useMemo(() => items.filter((i) => i.type === "phase").sort((a, b) => a.sortOrder - b.sortOrder), [items]);
+    const { project, draft } = data;
+    const readOnly = !data.canEdit || clientView;
+    const items = useMemo(() => (clientView ? data.items.filter((i) => i.clientVisible && i.review === null) : data.items), [data.items, clientView]);
+    const ids = useMemo(() => new Set(items.map((i) => i.id)), [items]);
+    const dependencies = useMemo(() => data.dependencies.filter((d) => ids.has(d.predecessorId) && ids.has(d.successorId)), [data.dependencies, ids]);
+    const planItems = data.items.filter((i) => i.review === null);
+    const work = planItems.filter((i) => i.type !== "phase");
     const critical = useMemo(() => new Set(data.critical), [data.critical]);
-    const violations = useMemo(() => new Set(data.violations.map((v) => `${v.predecessorId}:${v.successorId}`)), [data.violations]);
-    const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+    const flagged = useMemo(() => new Set(data.flagged), [data.flagged]);
+    const byId = useMemo(() => new Map(data.items.map((i) => [i.id, i])), [data.items]);
+    const ownerName = useMemo(() => new Map(data.owners.map((o) => [o.userId, o.name])), [data.owners]);
     const selected = selectedId ? (byId.get(selectedId) ?? null) : null;
-    const suggestedCount = work.filter((i) => i.createdByAi && !i.sourceRequirement).length;
-    const grounded = data.hasDocuments || data.hasScope;
+    const decisions = draft?.decisions ?? {};
+    const wrong = useMemo(() => new Set(Object.entries(draft?.assumptionStates ?? {}).filter(([, s]) => s === "wrong").map(([n]) => Number(n))), [draft]);
+    const baselineBars = underlay?.bars ?? data.baseline?.bars ?? null;
+
+    const ganttItems = useMemo<GanttItem[]>(
+        () =>
+            items.map((i) => ({
+                id: i.id,
+                parentId: i.parentId,
+                type: i.type,
+                title: i.title,
+                ownerLabel: i.ownerId ? (ownerName.get(i.ownerId) ?? "Owner") : i.ownerRole ? `Unassigned (${i.ownerRole})` : null,
+                startDate: i.startDate,
+                endDate: i.endDate,
+                sortOrder: i.sortOrder,
+                basis: i.basis,
+                review: i.review,
+                status: i.status,
+                clientVisible: i.clientVisible,
+            })),
+        [items, ownerName],
+    );
 
     useEffect(() => {
         if (!notice || notice.tone === "error") return;
         const t = setTimeout(() => setNotice(null), 7000);
         return () => clearTimeout(t);
     }, [notice]);
-
     useEffect(() => {
-        if (aiState !== "running") return;
+        if (ai.state !== "running") return;
         setAiStep(0);
-        const t = setInterval(() => setAiStep((s) => Math.min(s + 1, AI_STEPS.length - 1)), 12000);
+        const t = setInterval(() => setAiStep((s) => Math.min(s + 1, AI_STEPS.length - 1)), 9000);
         return () => clearInterval(t);
-    }, [aiState]);
+    }, [ai.state]);
 
-    /** Runs an action, shows its message, refreshes the plan from the server. */
-    const run = <R extends PlanActionResult>(fn: () => Promise<R>, onOk?: (r: R) => void) =>
-        startTransition(async () => {
-            try {
-                const r = await fn();
-                if (r.ok) {
-                    setPanelError(null);
-                    if (r.message) setNotice({ tone: "success", text: r.message });
-                    onOk?.(r);
-                } else {
-                    setPanelError(r.message);
-                    setNotice({ tone: "error", text: r.message });
+    /**
+     * Runs a plan action. A change to the agreed plan comes back as needsDecision: the dialog opens
+     * and the same action runs again with the PM's choice. Errors keep what was typed.
+     */
+    const act = useCallback(
+        (fn: (decision?: unknown) => Promise<PlanActionResult>, onOk?: (r: Extract<PlanActionResult, { ok: true }>) => void) => {
+            if (preview) return setNotice({ tone: "info", text: "This is a preview. Nothing is saved." });
+            startTransition(async () => {
+                try {
+                    const r = await fn();
+                    if (r.ok) {
+                        setFieldErrors({});
+                        if (r.message) setNotice({ tone: r.flagged ? "info" : "success", text: r.message });
+                        onOk?.(r);
+                    } else if ("needsDecision" in r) {
+                        setDecision({
+                            ...r.needsDecision,
+                            retry: async (d) => {
+                                try {
+                                    const again = await fn(d);
+                                    if (again.ok) {
+                                        setNotice({ tone: "success", text: again.message ?? "Saved." });
+                                        onOk?.(again);
+                                        router.refresh();
+                                        return null;
+                                    }
+                                    return "message" in again ? again.message : "Choose how to handle the change.";
+                                } catch {
+                                    return NETWORK;
+                                }
+                            },
+                        });
+                    } else {
+                        setFieldErrors(r.fieldErrors ?? {});
+                        if (r.code === "has_items") {
+                            const phase = selected;
+                            if (phase) setDeletePhase({ id: phase.id, title: phase.title, count: data.items.filter((i) => i.parentId === phase.id).length });
+                        } else setNotice({ tone: "error", text: r.message });
+                    }
+                    router.refresh();
+                } catch {
+                    setNotice({ tone: "error", text: NETWORK });
                 }
-                router.refresh();
-            } catch {
-                setNotice({ tone: "error", text: "We couldn't reach Hourswise. Check your connection and try again." });
-            }
-        });
+            });
+        },
+        [preview, router, selected, data.items],
+    );
 
-    const generate = () => {
-        setAiState("running");
-        setAiMessage(null);
+    const draftPlan = (choice: DraftChoice & { typical?: boolean }) => {
+        if (preview) return setNotice({ tone: "info", text: "This is a preview. Nothing is saved." });
+        setDraftOpen(false);
+        setAi({ state: "running", last: choice });
         setNotice(null);
         startTransition(async () => {
             try {
-                const r = await generatePlanAction(project.id, aiNote);
+                const r = await draftPlanAction(project.id, choice, Boolean(choice.typical));
                 if (r.ok) {
-                    setAiState("idle");
+                    setAi({ state: "idle" });
                     setNotice({ tone: "success", text: r.message ?? "Plan drafted." });
-                    setAiNote("");
-                } else {
-                    setAiState("failed");
-                    setAiMessage(r.message);
-                }
+                } else setAi({ state: "failed", message: "message" in r ? r.message : "AI couldn't draft the plan.", code: "code" in r ? r.code : undefined, last: choice });
                 router.refresh();
             } catch {
-                setAiState("failed");
-                setAiMessage("We couldn't reach Hourswise. Check your connection and try again.");
+                setAi({ state: "failed", message: NETWORK, last: choice });
             }
         });
     };
 
-    /** Where "Add task" goes: the selected item's phase, or the last phase. */
-    const addTask = () => {
-        const sel = selected ? (selected.type === "phase" ? selected.id : selected.parentId) : null;
-        const target = sel ?? phases.at(-1)?.id ?? null;
-        setAdding(target ?? "phase");
+    const save = (id: string, patch: Partial<PlanItem>) => act((d) => updatePlanItemAction(project.id, id, patch, d ?? null));
+    const quickAdd = (parentId: string, type: "task" | "milestone" | "deliverable", title: string) => {
+        const last = data.items.filter((i) => i.parentId === parentId).sort((a, b) => a.sortOrder - b.sortOrder).at(-1);
+        act((d) => addPlanItemAction(project.id, { type, parentId, title, afterId: last?.id ?? null }, d ?? null));
     };
+    const deleteSelected = () => {
+        if (!selected) return;
+        const kids = data.items.filter((i) => i.parentId === selected.id).length;
+        if (selected.type === "phase" && kids) return setDeletePhase({ id: selected.id, title: selected.title, count: kids });
+        act((d) => deletePlanItemAction(project.id, selected.id, null, d ?? null), () => setSelectedId(null));
+    };
+    const showItems = (itemIds: string[]) => {
+        setApproveOpen(false);
+        setView("list");
+        if (itemIds[0]) setSelectedId(itemIds[0]);
+    };
+    const chooseVersion = (v: string) => {
+        const n = Number(v);
+        if (!n || n === data.baseline?.version) return setUnderlay(null);
+        startTransition(async () => {
+            const bars = await versionBarsAction(project.id, n);
+            if (bars) setUnderlay({ version: n, bars });
+        });
+    };
+
+    const hasPlan = planItems.length > 0;
+    const showEmpty = data.items.length === 0 && ai.state !== "running" && !pickingPhases;
+    const pendingCount = draft?.pending ?? 0;
 
     const headerActions = (
         <>
-            {items.length > 0 && (
-                <div className="hidden items-center rounded-lg bg-secondary p-0.5 ring-1 ring-secondary sm:flex" role="group" aria-label="Zoom">
-                    {(["week", "month", "quarter"] as Zoom[]).map((z) => (
-                        <button
-                            key={z}
-                            onClick={() => setZoom(z)}
-                            aria-pressed={zoom === z}
-                            className={cx("rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition", zoom === z ? "bg-primary text-primary shadow-xs" : "text-tertiary hover:text-secondary")}
-                        >
-                            {z}
+            {data.items.length > 0 && (
+                <div className="hidden items-center rounded-lg bg-secondary p-0.5 ring-1 ring-secondary md:flex" role="group" aria-label="View">
+                    {(
+                        [
+                            ["gantt", "Gantt", Rows01],
+                            ["list", "List", List],
+                        ] as const
+                    ).map(([v, label, Icon]) => (
+                        <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} className={cx("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition", view === v ? "bg-primary text-primary shadow-xs" : "text-tertiary hover:text-secondary")}>
+                            <Icon className="size-3.5" /> {label}
                         </button>
                     ))}
                 </div>
             )}
-            {draft ? (
-                <>
-                    <Button size="sm" color="secondary" onClick={() => run(() => discardDraftAction(project.id))} isDisabled={pending}>
-                        Discard draft
-                    </Button>
-                    <Button size="sm" iconLeading={CheckCircle} onClick={() => run(() => keepDraftAction(project.id))} isDisabled={pending}>
-                        Keep draft
-                    </Button>
-                </>
-            ) : (
-                work.length > 0 &&
-                (!data.baseline || data.changedSinceBaseline) && (
-                    <Button size="sm" iconLeading={CheckCircle} onClick={() => setApproveState("confirm")}>
-                        {data.baseline ? "Approve changes" : "Approve plan"}
-                    </Button>
-                )
+            {data.canEdit && !draft && ai.state !== "running" && data.aiAvailable && hasPlan && (
+                <Button size="sm" color="secondary" iconLeading={Stars02} onClick={() => setDraftOpen(true)}>
+                    Draft with AI
+                </Button>
+            )}
+            {data.canEdit && !data.baseline && work.length > 0 && (
+                <Button size="sm" iconLeading={CheckCircle} onClick={() => setApproveOpen(true)}>
+                    Approve plan
+                </Button>
+            )}
+            {data.baseline && (
+                <Link href={`/projects/${project.id}/plan/baselines`} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-secondary ring-1 ring-primary transition ring-inset hover:bg-primary_hover">
+                    <ClockRewind className="size-4" /> Baselines
+                </Link>
             )}
         </>
     );
-
-    const showEmpty = items.length === 0 && aiState !== "running" && !pickingPhases;
 
     return (
         <>
             <ProjectHeader projectId={project.id} projectName={project.name} active="plan" actions={headerActions} />
 
             <div className="flex min-h-0 flex-1">
-                <div className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-6 pb-10 lg:px-8">
+                <div className="flex min-w-0 flex-1 flex-col gap-4 px-4 pt-6 pb-10 lg:px-8">
                     {/* Status line */}
-                    <div className="hw-rise flex flex-wrap items-center gap-x-6 gap-y-2">
-                        <h1 className="font-display text-[24px] leading-8 font-semibold tracking-[-0.02em] text-primary">Plan</h1>
-                        {draft ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-primary px-2.5 py-0.5 text-xs font-medium text-brand-secondary">
-                                <Stars02 className="size-3.5" /> AI draft, review it
+                    <div className="hw-rise flex flex-wrap items-center gap-x-5 gap-y-2">
+                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Plan</h1>
+                        {data.baseline ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-primary px-2.5 py-0.5 text-xs font-medium text-success-primary">
+                                <CheckCircle className="size-3.5" /> Baseline v{data.baseline.version}, {fmt(data.baseline.approvedAt.slice(0, 10))}
+                                {data.baseline.approvedByName ? ` by ${data.baseline.approvedByName}` : ""}
                             </span>
-                        ) : data.baseline ? (
-                            <>
-                                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-primary px-2.5 py-0.5 text-xs font-medium text-success-primary">
-                                    <CheckCircle className="size-3.5" /> Baseline v{data.baseline.version} approved {fmt(data.baseline.approvedAt.slice(0, 10))}
-                                    {data.baseline.approvedByName ? ` by ${data.baseline.approvedByName}` : ""}
-                                </span>
-                                {data.changedSinceBaseline && (
-                                    <span className="rounded-full bg-warning-primary px-2.5 py-0.5 text-xs font-medium text-warning-primary">Changed since baseline, not approved yet</span>
-                                )}
-                            </>
                         ) : (
                             work.length > 0 && <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary ring-1 ring-secondary">Not approved yet</span>
                         )}
+                        {draft && <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-primary px-2.5 py-0.5 text-xs font-medium text-brand-secondary"><Stars02 className="size-3.5" /> AI draft to review</span>}
                         {work.length > 0 && (
                             <span className="text-sm text-tertiary">
                                 {fmt(data.span.start)} to {fmt(data.span.end)}
-                                {project.endDate && data.span.end && data.span.end > project.endDate && (
-                                    <span className="ml-2 font-medium text-warning-primary">Ends after the project end date ({fmt(project.endDate)})</span>
-                                )}
+                                {project.endDate && data.span.end && data.span.end > project.endDate && <span className="ml-2 font-medium text-warning-primary">Ends after the project end date ({fmt(project.endDate)})</span>}
                             </span>
                         )}
-                        {pending && aiState !== "running" && (
+                        {pending && ai.state !== "running" && (
                             <span className="inline-flex items-center gap-1.5 text-sm text-tertiary" role="status" aria-live="polite" data-saving>
                                 <span className="size-3 animate-spin rounded-full border-[1.5px] border-secondary border-t-fg-brand-primary" /> Saving
                             </span>
                         )}
-                        {critical.size > 0 && (
-                            <span className="inline-flex items-center gap-1.5 text-sm text-tertiary">
-                                <Route className="size-4 text-fg-error-primary" /> {critical.size} item{critical.size > 1 ? "s" : ""} on the critical path
-                            </span>
-                        )}
+                        {!data.canEdit && <span className="text-sm text-tertiary">You can view this plan. The project's PM edits it.</span>}
                     </div>
 
                     {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
 
-                    {/* AI draft review */}
-                    {draft && aiState !== "running" && (
-                        <div className="hw-rise flex flex-col gap-4 rounded-xl bg-brand-primary/50 p-5 ring-1 ring-brand-200 ring-inset">
+                    {/* Flagged: dependents start too early (M07.02) */}
+                    {data.flagged.length > 0 && data.canEdit && !clientView && (
+                        <FormAlert
+                            tone="info"
+                            title={`${data.flagged.length} item${data.flagged.length > 1 ? "s start" : " starts"} before the work ${data.flagged.length > 1 ? "they wait" : "it waits"} on is finished`}
+                            action={
+                                <Button size="sm" color="secondary" isLoading={pending} onClick={() => act((d) => shiftDependentsAction(project.id, null, d ?? null))}>
+                                    Shift dependents
+                                </Button>
+                            }
+                        >
+                            They're marked with a warning sign. Shift dependents moves them, and what waits on them, later by the same working days. Nothing moves until you choose.
+                        </FormAlert>
+                    )}
+
+                    {/* AI draft review (M07.05.S2) */}
+                    {draft && ai.state !== "running" && !clientView && (
+                        <div className="hw-rise flex flex-col gap-4 rounded-xl bg-brand-primary/40 p-5 ring-1 ring-brand-200 ring-inset" data-draft-review>
                             <div className="flex flex-wrap items-start gap-4">
                                 <span className="hw-gradient flex size-10 shrink-0 items-center justify-center rounded-lg text-white shadow-sm">
                                     <Stars02 className="size-5" />
@@ -333,155 +397,110 @@ export const PlanScreen = ({ data, isAdmin = false }: { data: PlanScreenData; is
                                 <div className="min-w-0 flex-1">
                                     <p className="font-display text-md font-semibold text-primary">Review the AI draft</p>
                                     <p className="mt-0.5 text-sm text-secondary">
-                                        Edit anything on the chart: drag dates, rename, add or delete items.{" "}
-                                        {suggestedCount > 0
-                                            ? `${suggestedCount} item${suggestedCount > 1 ? "s are" : " is"} marked Suggested because ${suggestedCount > 1 ? "they aren't" : "it isn't"} in your documents.`
-                                            : "Every item comes from your documents."}{" "}
-                                        Keep the draft to make it your working plan, or discard it to go back.
+                                        {pendingCount} suggested item{pendingCount === 1 ? "" : "s"}, shown dashed{hasPlan && draft.mode === "add" ? " beside your plan" : ""}. Keep, edit or remove each one, or a whole phase.
+                                        {draft.mode === "replace" && " Finishing replaces your current plan with what you keep."}
                                     </p>
+                                    {draft.warnings.map((w) => (
+                                        <p key={w} className="mt-1 flex items-center gap-1.5 text-sm font-medium text-warning-primary">
+                                            <AlertTriangle className="size-4" /> {w}
+                                        </p>
+                                    ))}
+                                    {draft.partial.length > 0 && (
+                                        <p className="mt-1 text-sm text-warning-primary">
+                                            <span className="font-semibold">Partial draft.</span> {draft.partial.join(" ")}
+                                        </p>
+                                    )}
                                 </div>
-                                <div className="flex shrink-0 gap-2">
-                                    <Button size="sm" color="secondary" onClick={() => run(() => discardDraftAction(project.id))} isDisabled={pending}>
-                                        Discard
-                                    </Button>
-                                    <Button size="sm" iconLeading={CheckCircle} onClick={() => run(() => keepDraftAction(project.id))} isDisabled={pending}>
-                                        Keep draft
-                                    </Button>
-                                </div>
+                                {data.canEdit && (
+                                    <div className="flex shrink-0 flex-wrap gap-2">
+                                        <Button size="sm" color="tertiary" onClick={() => act(() => discardDraftAction(project.id))}>
+                                            Discard draft
+                                        </Button>
+                                        <Button size="sm" color="secondary" onClick={() => act(() => keepAllDraftAction(project.id))}>
+                                            Keep all
+                                        </Button>
+                                        <Button size="sm" iconLeading={CheckCircle} onClick={() => startTransition(async () => setFinish(await reviewCountsAction(project.id)))}>
+                                            Finish review
+                                        </Button>
+                                    </div>
+                                )}
                             </div>
                             {draft.assumptions.length > 0 && (
                                 <div className="border-t border-brand-200/70 pt-3 sm:pl-14">
                                     <p className="text-xs font-semibold tracking-wide text-brand-secondary uppercase">What AI assumed</p>
-                                    <ul className="mt-2 flex flex-col gap-1">
-                                        {draft.assumptions.map((a) => (
-                                            <li key={a} className="flex gap-2 text-sm text-secondary">
-                                                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-warning-solid" /> {a}
-                                            </li>
-                                        ))}
+                                    <ul className="mt-2 flex flex-col gap-1.5">
+                                        {draft.assumptions.map((a, n) => {
+                                            const state = draft.assumptionStates[String(n)];
+                                            const depending = data.items.filter((i) => i.review === "pending" && i.assumptionRefs.includes(n)).length;
+                                            return (
+                                                <li key={a} className="flex flex-wrap items-center gap-2 text-sm text-secondary">
+                                                    <span className={cx("size-1.5 shrink-0 rounded-full", state === "wrong" ? "bg-error-solid" : state === "accepted" ? "bg-success-solid" : "bg-warning-solid")} />
+                                                    <span className={cx("min-w-0 flex-1", state === "wrong" && "line-through")}>{a}</span>
+                                                    {state === "wrong" && depending > 0 && <span className="text-xs font-medium text-error-primary">{depending} item{depending > 1 ? "s depend" : " depends"} on this. Check them.</span>}
+                                                    {data.canEdit &&
+                                                        (["accepted", "wrong"] as const).map((s) => (
+                                                            <button key={s} type="button" aria-pressed={state === s} onClick={() => act(() => markAssumptionAction(project.id, n, state === s ? null : s))} className={cx("rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset", state === s ? (s === "accepted" ? "bg-success-primary text-success-primary ring-success-200" : "bg-error-primary text-error-primary ring-error-200") : "text-tertiary ring-secondary hover:bg-primary_hover")}>
+                                                                {s === "accepted" ? "Accept" : "Wrong"}
+                                                            </button>
+                                                        ))}
+                                                </li>
+                                            );
+                                        })}
                                     </ul>
                                 </div>
                             )}
                         </div>
                     )}
 
-                    {data.violations.length > 0 && aiState !== "running" && (
-                        <FormAlert
-                            tone="info"
-                            title={`${data.violations.length} item${data.violations.length > 1 ? "s start" : " starts"} before the work it depends on is finished`}
-                            action={
-                                <Button size="sm" color="secondary" onClick={() => run(() => fixOrderAction(project.id))} isLoading={pending}>
-                                    Move them later
-                                </Button>
-                            }
-                        >
-                            Dashed orange arrows show where. Moving them keeps their length and starts them on the next working day.
-                        </FormAlert>
-                    )}
-
-                    {/* AI confirm, running, failed */}
-                    {aiState === "confirm" && (
-                        <div className="hw-rise flex flex-col gap-4 rounded-xl border border-secondary p-5">
-                            <div>
-                                <p className="font-display text-md font-semibold text-primary">Draft the plan with AI</p>
-                                <p className="text-sm text-tertiary">
-                                    {grounded
-                                        ? "AI picks out the phases, deliverables, milestones and dependencies from this project's documents and details, and suggests anything a project like this usually needs."
-                                        : "There are no documents or scope yet, so AI will suggest a typical plan for a project like this. Upload the SOW first for a plan based on it."}{" "}
-                                    You review the draft before it counts.
-                                    {work.length > 0 && <span className="font-medium text-warning-primary"> The draft replaces what's on the chart now; Discard brings it back.</span>}
-                                </p>
-                            </div>
-                            <textarea
-                                value={aiNote}
-                                onChange={(e) => setAiNote(e.target.value)}
-                                rows={2}
-                                placeholder="Anything AI should know? e.g. Design and development overlap, client review takes a week (optional)"
-                                className="w-full rounded-lg px-3.5 py-2.5 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset placeholder:text-placeholder focus:ring-2 focus:ring-brand"
-                            />
-                            <div className="flex justify-end gap-2">
-                                <Button size="sm" color="secondary" onClick={() => setAiState("idle")}>
-                                    Cancel
-                                </Button>
-                                <Button size="sm" iconLeading={Stars02} onClick={generate} className="hw-gradient border-0 ring-0 hover:opacity-95">
-                                    Draft plan
-                                </Button>
-                            </div>
-                        </div>
-                    )}
-                    {aiState === "running" && (
+                    {ai.state === "running" && (
                         <div className="hw-rise flex items-center gap-5 rounded-xl border border-secondary p-5" role="status" aria-live="polite">
                             <span className="hw-gradient flex size-11 shrink-0 items-center justify-center rounded-xl text-white shadow-md">
                                 <Stars02 className="size-5 animate-pulse" />
                             </span>
                             <div className="flex-1">
                                 <p className="font-display text-md font-semibold text-primary">Drafting your plan</p>
-                                <p className="text-sm text-tertiary">{AI_STEPS[aiStep]}. This usually takes one to three minutes. Keep this page open.</p>
+                                <p className="text-sm text-tertiary">{AI_STEPS[aiStep]}. Most plans take under a minute and a half. Your current plan is untouched.</p>
                                 <div className="mt-3 h-1 overflow-hidden rounded-full bg-secondary">
                                     <span className="hw-gradient block h-full rounded-full transition-all duration-1000" style={{ width: `${((aiStep + 1) / (AI_STEPS.length + 1)) * 100}%` }} />
                                 </div>
                             </div>
                         </div>
                     )}
-                    {aiState === "failed" && aiMessage && (
-                        <AIUnavailableNotice
-                            title="AI couldn't draft the plan"
-                            message={aiMessage}
-                            onRetry={data.aiAvailable ? generate : undefined}
-                            manualAction={
-                                <Button
-                                    size="sm"
-                                    color="secondary"
-                                    onClick={() => {
-                                        setAiState("idle");
-                                        if (items.length === 0) setPickingPhases(true);
-                                    }}
-                                >
-                                    Plan manually
-                                </Button>
-                            }
-                        />
-                    )}
-
-                    {/* Approve */}
-                    {approveState === "confirm" &&
-                        (data.approvalProblems.length ? (
-                            <FormAlert
-                                tone="error"
-                                title="Not ready to approve yet"
-                                action={
-                                    <Button size="sm" color="secondary" onClick={() => setApproveState("idle")}>
-                                        OK
-                                    </Button>
-                                }
-                            >
-                                <ul className="mt-1 flex flex-col gap-1">
-                                    {data.approvalProblems.map((p) => (
-                                        <li key={p}>{p}</li>
-                                    ))}
-                                </ul>
-                            </FormAlert>
-                        ) : (
+                    {ai.state === "failed" && ai.message && (
+                        ai.code === "not_project" ? (
                             <FormAlert
                                 tone="info"
-                                title={data.baseline ? `Approve these changes as baseline v${data.baseline.version + 1}?` : "Approve this plan as the baseline?"}
+                                title="These documents don't describe a project"
                                 action={
                                     <div className="flex gap-2">
-                                        <Button size="sm" color="secondary" onClick={() => setApproveState("idle")}>
-                                            Not yet
+                                        <Button size="sm" color="secondary" onClick={() => (setAi({ state: "idle" }), !hasPlan && setPickingPhases(true))}>
+                                            Plan manually
                                         </Button>
-                                        <Button size="sm" isLoading={pending} onClick={() => run(() => approvePlanAction(project.id), () => setApproveState("idle"))}>
-                                            Approve
+                                        <Button size="sm" iconLeading={Stars02} onClick={() => draftPlan({ ...(ai.last ?? { documentIds: null, startDate: project.startDate ?? new Date().toISOString().slice(0, 10), detail: "tasks", mode: "add" }), documentIds: null, typical: true })}>
+                                            Start from a typical plan
                                         </Button>
                                     </div>
                                 }
                             >
-                                The plan is saved as it is now ({work.length} items, {fmt(data.span.start)} to {fmt(data.span.end)}). Progress, delays and changes are compared against it. You can keep editing; changes are measured against this baseline.
+                                No plan was drafted. Start from a typical plan for this kind of project, or plan manually.
                             </FormAlert>
-                        ))}
+                        ) : (
+                            <AIUnavailableNotice
+                                title="AI couldn't draft the plan"
+                                message={ai.message}
+                                onRetry={data.aiAvailable && ai.last ? () => draftPlan(ai.last!) : undefined}
+                                manualAction={
+                                    <Button size="sm" color="secondary" onClick={() => (setAi({ state: "idle" }), !hasPlan && setPickingPhases(true))}>
+                                        Plan manually
+                                    </Button>
+                                }
+                            />
+                        )
+                    )}
 
                     {/* Empty plan: two ways in */}
                     {showEmpty && (
-                        <div className="hw-rise grid grid-cols-1 gap-5 lg:grid-cols-2">
+                        <div className="hw-rise grid grid-cols-1 gap-5 lg:grid-cols-2" data-plan-empty>
                             <div className="flex flex-col gap-5 rounded-xl border border-secondary p-6">
                                 <span className={cx("flex size-11 items-center justify-center rounded-xl shadow-sm", data.aiAvailable ? "hw-gradient text-white" : "bg-secondary text-fg-quaternary")}>
                                     <Stars02 className="size-5" />
@@ -491,137 +510,165 @@ export const PlanScreen = ({ data, isAdmin = false }: { data: PlanScreenData; is
                                     <p className="mt-1 text-sm text-tertiary">
                                         {!data.aiAvailable
                                             ? aiOffMessage(data.aiOffReason, isAdmin)
-                                            : grounded
-                                              ? "AI picks out phases, deliverables, milestones and dependencies from this project's documents, and suggests what's missing. You review the draft before it counts."
-                                              : "No documents yet, so AI will suggest a typical plan for you to edit. Upload the SOW for a plan based on it."}
+                                            : data.sources.some((s) => s.outcome === "read")
+                                              ? "From what Hourswise already understood in your documents. You keep, edit or remove each item before it joins the plan."
+                                              : "No documents have been read yet, so AI suggests a typical plan to start from. Every item is marked Suggested."}
                                     </p>
                                 </div>
-                                {data.aiAvailable && (
-                                    <div className="mt-auto flex flex-wrap gap-2">
-                                        <Button size="md" iconLeading={Stars02} onClick={() => setAiState("confirm")} className="hw-gradient border-0 ring-0 hover:opacity-95">
-                                            {grounded ? "Draft with AI" : "Suggest a plan"}
+                                {data.aiAvailable && data.canEdit && (
+                                    <div className="mt-auto">
+                                        <Button size="md" iconLeading={Stars02} onClick={() => setDraftOpen(true)} className="hw-gradient border-0 ring-0 hover:opacity-95">
+                                            Draft a plan
                                         </Button>
-                                        {!data.hasDocuments && (
-                                            <Button size="md" color="secondary" href={`/projects/${project.id}#documents`}>
-                                                Upload the SOW
-                                            </Button>
-                                        )}
                                     </div>
                                 )}
                             </div>
                             <div className="flex flex-col gap-5 rounded-xl border border-secondary p-6">
-                                <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-fg-secondary shadow-xs ring-1 ring-secondary">
-                                    <Edit05 className="size-5" />
+                                <span className="flex size-11 items-center justify-center rounded-xl bg-secondary text-fg-tertiary ring-1 ring-secondary ring-inset">
+                                    <LayersThree01 className="size-5" />
                                 </span>
                                 <div>
-                                    <h2 className="font-display text-lg font-semibold text-primary">Build it yourself</h2>
-                                    <p className="mt-1 text-sm text-tertiary">Pick the phases first, then add tasks and milestones to each. Drag bars on the chart to set dates.</p>
+                                    <h2 className="font-display text-lg font-semibold text-primary">Plan it yourself</h2>
+                                    <p className="mt-1 text-sm text-tertiary">Pick the phases, then type the work inside each, pressing Enter after each item. A complete plan, no AI needed.</p>
                                 </div>
-                                <div className="mt-auto">
-                                    <Button size="md" color="secondary" iconLeading={LayersThree01} onClick={() => setPickingPhases(true)}>
-                                        Choose phases
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {pickingPhases && items.length === 0 && (
-                        <PhasePicker
-                            busy={pending}
-                            onCancel={() => setPickingPhases(false)}
-                            onCreate={(titles) =>
-                                run(
-                                    () => addPhasesAction(project.id, titles),
-                                    (r) => {
-                                        setPickingPhases(false);
-                                        if (r.ids?.[0]) setAdding(r.ids[0]);
-                                    },
-                                )
-                            }
-                        />
-                    )}
-
-                    {/* Chart */}
-                    {items.length > 0 && aiState !== "running" && (
-                        <div className="flex flex-col gap-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Button size="sm" color="secondary" iconLeading={LayersThree01} onClick={() => setAdding("phase")}>
-                                    Add phase
-                                </Button>
-                                <Button size="sm" color="secondary" iconLeading={Plus} onClick={addTask}>
-                                    Add task
-                                </Button>
-                                {data.aiAvailable && !draft && (
-                                    <Button size="sm" color="tertiary" iconLeading={Stars02} onClick={() => setAiState("confirm")}>
-                                        Redraft with AI
-                                    </Button>
+                                {data.canEdit && (
+                                    <div className="mt-auto">
+                                        <Button size="md" color="secondary" iconLeading={Plus} onClick={() => setPickingPhases(true)}>
+                                            Start with phases
+                                        </Button>
+                                    </div>
                                 )}
+                                {!data.canEdit && <p className="mt-auto text-sm text-tertiary">The project's PM builds the plan. It will appear here.</p>}
                             </div>
-                            <Gantt
-                                items={items}
-                                dependencies={data.dependencies}
-                                phaseSpans={data.phaseSpans}
-                                critical={critical}
-                                violations={violations}
-                                workingDays={data.workingDays}
-                                holidays={data.holidays}
-                                projectStart={project.startDate}
-                                projectEnd={project.endDate}
-                                zoom={zoom}
-                                selectedId={selectedId}
-                                onSelect={setSelectedId}
-                                adding={adding}
-                                onAddingChange={setAdding}
-                                onChangeDates={(id, startDate, endDate) => run(() => updatePlanItemAction(project.id, id, { startDate, endDate }))}
-                                onQuickAdd={(parentId, type, title) => run(() => addPlanItemAction(project.id, { type, title, parentId }))}
-                                onAddPhase={(title) => run(() => addPlanItemAction(project.id, { type: "phase", title }), (r) => r.ok && r.id && setAdding(r.id))}
-                            />
-                            <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-tertiary">
-                                <span className="flex items-center gap-1.5">
-                                    <span className="h-2.5 w-5 rounded-sm bg-brand-solid" /> Task
-                                </span>
-                                <span className="flex items-center gap-1.5">
-                                    <span className="h-2.5 w-5 rounded-sm bg-utility-blue-100 ring-1 ring-utility-blue-300" /> Deliverable
-                                </span>
-                                <span className="flex items-center gap-1.5">
-                                    <span className="size-2.5 rotate-45 rounded-[2px] bg-fg-secondary" /> Milestone
-                                </span>
-                                <span className="flex items-center gap-1.5">
-                                    <span className="h-2.5 w-5 rounded-sm bg-error-solid" /> Critical path
-                                </span>
-                                <span className="flex items-center gap-1.5">
-                                    <AlertTriangle className="size-3.5 text-fg-warning-primary" /> Dashed orange: starts too early
-                                </span>
-                                <span>Drag bars to move, drag edges to resize, or use arrow keys.</span>
-                            </p>
                         </div>
+                    )}
+                    {pickingPhases && data.items.length === 0 && (
+                        <PhasePicker busy={pending} onCancel={() => setPickingPhases(false)} onCreate={(titles) => act(() => addPhasesAction(project.id, titles), () => (setPickingPhases(false), setAdding(null)))} />
+                    )}
+
+                    {/* The plan */}
+                    {data.items.length > 0 && (
+                        <>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {view === "gantt" && (
+                                    <div className="flex items-center rounded-lg bg-secondary p-0.5 ring-1 ring-secondary" role="group" aria-label="Zoom">
+                                        {(["day", "week", "month"] as Zoom[]).map((z) => (
+                                            <button key={z} type="button" onClick={() => setZoom(z)} aria-pressed={zoom === z} className={cx("rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition", zoom === z ? "bg-primary text-primary shadow-xs" : "text-tertiary hover:text-secondary")}>
+                                                {z}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <Toggle on={clientView} onChange={(v) => (setClientView(v), setSelectedId(null))} icon={Eye} label="Client view" />
+                                {view === "gantt" && <Toggle on={showCritical} onChange={setShowCritical} icon={Route} label={`Critical path${critical.size ? ` (${critical.size})` : ""}`} />}
+                                {view === "gantt" && data.versions.length > 1 && (
+                                    <label className="flex items-center gap-1.5 text-xs font-semibold text-tertiary">
+                                        Show under the plan
+                                        <select aria-label="Baseline version shown under the plan" value={underlay?.version ?? data.baseline?.version ?? ""} onChange={(e) => chooseVersion(e.target.value)} className="h-8 rounded-lg bg-primary px-2 text-xs text-secondary ring-1 ring-secondary outline-none ring-inset">
+                                            {data.versions.map((v) => (
+                                                <option key={v.version} value={v.version}>
+                                                    Baseline v{v.version}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
+                                {clientView && <span className="text-sm text-tertiary">Showing only what client users see: phases, milestones, deliverables and anything marked client visible.</span>}
+                            </div>
+                            {view === "gantt" ? (
+                                <Gantt
+                                    items={ganttItems}
+                                    dependencies={dependencies}
+                                    phaseSpans={data.phaseSpans}
+                                    critical={critical}
+                                    showCritical={showCritical}
+                                    flagged={clientView ? new Set() : flagged}
+                                    workingDays={data.workingDays}
+                                    holidays={data.holidays}
+                                    projectStart={project.startDate}
+                                    projectEnd={project.endDate}
+                                    zoom={zoom}
+                                    baselineBars={clientView ? null : baselineBars}
+                                    baselineLabel={`Baseline v${underlay?.version ?? data.baseline?.version ?? 1}`}
+                                    selectedId={selectedId}
+                                    readOnly={readOnly}
+                                    decisions={decisions}
+                                    onDecide={data.canEdit && draft ? (itemIds, d) => act(() => decideDraftAction(project.id, itemIds, d)) : undefined}
+                                    onSelect={setSelectedId}
+                                    onChangeDates={(id, startDate, endDate) => save(id, { startDate, endDate })}
+                                    onLink={(pred, succ) => act(() => addDependencyAction(project.id, pred, succ))}
+                                    onMove={(id, parentId, index) => act(() => movePlanItemAction(project.id, id, parentId, index))}
+                                    onQuickAdd={quickAdd}
+                                    onAddPhase={(title) => act((d) => addPlanItemAction(project.id, { type: "phase", parentId: null, title }, d ?? null))}
+                                    adding={adding}
+                                    onAddingChange={setAdding}
+                                />
+                            ) : (
+                                <ListView items={items} owners={data.owners} flagged={clientView ? new Set() : flagged} selectedId={selectedId} readOnly={readOnly} decisions={decisions} onSelect={setSelectedId} onSave={save} />
+                            )}
+                            <p className="text-xs text-quaternary">
+                                {data.baseline && view === "gantt" && !clientView ? "The thin grey line under each bar is the baseline. " : ""}
+                                {!readOnly && view === "gantt" ? "Drag bars to change dates, the dot at a bar's end onto another bar to link them, and a row's handle to reorder. Focus a bar and use the arrow keys; Alt and Up or Down moves a row." : ""}
+                            </p>
+                        </>
                     )}
                 </div>
 
                 {selected && (
-                    <div className="fixed inset-y-0 right-0 z-40 w-full max-w-[380px] shadow-xl lg:sticky lg:top-0 lg:h-dvh lg:shadow-none">
+                    <div className="fixed inset-0 z-40 flex justify-end bg-black/20 lg:static lg:z-auto lg:bg-transparent">
                         <ItemPanel
+                            key={selected.id}
+                            projectId={project.id}
                             item={selected}
-                            allItems={items}
-                            predecessors={data.dependencies.filter((d) => d.successorId === selected.id).flatMap((d) => byId.get(d.predecessorId) ?? [])}
-                            successors={data.dependencies.filter((d) => d.predecessorId === selected.id).flatMap((d) => byId.get(d.successorId) ?? [])}
+                            allItems={data.items}
+                            dependencies={data.dependencies}
+                            owners={data.owners}
+                            requirements={data.requirements}
+                            workingDays={data.workingDays}
+                            holidays={data.holidays}
+                            projectStart={project.startDate}
+                            projectEnd={project.endDate}
                             isCritical={critical.has(selected.id)}
+                            flagged={flagged.has(selected.id)}
                             slack={data.slack[selected.id]}
-                            busy={pending}
-                            error={panelError}
-                            onClose={() => {
-                                setSelectedId(null);
-                                setPanelError(null);
-                            }}
-                            onSave={(patch) => run(() => updatePlanItemAction(project.id, selected.id, patch))}
-                            onDelete={() => run(() => deletePlanItemAction(project.id, selected.id), () => setSelectedId(null))}
-                            onAddDependency={(pred) => run(() => addDependencyAction(project.id, pred, selected.id))}
-                            onRemoveDependency={(pred) => run(() => removeDependencyAction(project.id, pred, selected.id))}
+                            readOnly={readOnly}
+                            fieldErrors={fieldErrors}
+                            onClose={() => (setSelectedId(null), setFieldErrors({}))}
+                            onSave={(patch) => save(selected.id, patch)}
+                            onDelete={deleteSelected}
+                            onAddDependency={(pred, lag) => act(() => addDependencyAction(project.id, pred, selected.id, lag))}
+                            onSetLag={(pred, lag) => act(() => setLagAction(project.id, pred, selected.id, lag))}
+                            onRemoveDependency={(pred) => act(() => removeDependencyAction(project.id, pred, selected.id))}
+                            onShift={() => act((d) => shiftDependentsAction(project.id, null, d ?? null))}
                         />
                     </div>
                 )}
             </div>
+
+            <DecisionDialog pending={decision} clientPeople={data.clientPeople} projectKind={project.kind} onClose={() => setDecision(null)} />
+            <DraftDialog open={draftOpen} sources={data.sources} projectStart={project.startDate} hasPlan={hasPlan} busy={false} onClose={() => setDraftOpen(false)} onDraft={draftPlan} />
+            <ApproveDialog
+                open={approveOpen}
+                mustFix={data.check.mustFix}
+                outstanding={data.check.outstanding}
+                itemCount={work.length}
+                span={`${fmt(data.span.start)} to ${fmt(data.span.end)}`}
+                busy={pending}
+                onClose={() => setApproveOpen(false)}
+                onShow={showItems}
+                onApprove={() => act(() => approvePlanAction(project.id), (r) => (setApproveOpen(false), router.push(`/projects/${project.id}?approved=${r.version ?? 1}`)))}
+            />
+            <DeletePhaseDialog
+                phase={deletePhase}
+                others={data.items.filter((i) => i.type === "phase" && i.id !== deletePhase?.id && i.review === null).map((i) => ({ id: i.id, title: i.title }))}
+                onClose={() => setDeletePhase(null)}
+                onChoose={(choice) => {
+                    const id = deletePhase!.id;
+                    setDeletePhase(null);
+                    act((d) => deletePlanItemAction(project.id, id, choice, d ?? null), () => setSelectedId(null));
+                }}
+            />
+            <FinishReviewDialog counts={finish} busy={pending} onClose={() => setFinish(null)} onFinish={() => act((d) => finishReviewAction(project.id, d ?? null), () => setFinish(null))} />
         </>
     );
 };

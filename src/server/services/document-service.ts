@@ -279,6 +279,22 @@ export class DocumentService {
         };
     }
 
+    /**
+     * The project summary limited to chosen documents, for drafting a plan (M07.05): what Hourswise
+     * already understood, with the PM's corrections. Never reads a document again.
+     */
+    async summaryFor(projectId: string, documentIds: readonly string[] | null) {
+        const [{ current }, corrections] = await Promise.all([this.currentReadings(projectId), this.docs.corrections(projectId)]);
+        const chosen = documentIds ? current.filter((c) => documentIds.includes(c.doc.id)) : current;
+        const usable = chosen.filter((c) => c.reading?.outcome === "read" && c.reading.reading).map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
+        return {
+            parts: summaryParts(aiParts(usable), corrections),
+            readings: usable,
+            documents: current.map((c) => ({ id: c.doc.id, title: c.doc.title, outcome: c.reading?.outcome ?? null })),
+            chosenNotProject: chosen.length > 0 && chosen.every((c) => c.reading?.outcome === "not_project"),
+        };
+    }
+
     /** Documents offered for Read with AI, SOW, PRD and proposal preselected. */
     async readChoices(projectId: string) {
         const { docs, readings } = await this.currentReadings(projectId);

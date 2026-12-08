@@ -6,7 +6,7 @@ import type { ProjectListRow, ProjectRepository, SetupDraftRecord, SetupPeople, 
 import { type Result, fail, ok } from "@/server/result";
 
 const PROJECT_COLUMNS =
-    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, document_uploaders, archived_at, source, created_at, updated_at";
+    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, document_uploaders, plan_changes, archived_at, source, created_at, updated_at";
 
 type ProjectRow = {
     id: string;
@@ -28,6 +28,7 @@ type ProjectRow = {
     budget_currency: string | null;
     setup_marks: unknown;
     document_uploaders: ProjectRecord["documentUploaders"];
+    plan_changes: ProjectRecord["planChanges"];
     archived_at: string | null;
     source: ProjectRecord["source"];
     created_at: string;
@@ -59,6 +60,7 @@ const toRecord = (r: ProjectRow): ProjectRecord => ({
     budgetNote: r.budget,
     setupMarks: marksOf(r.setup_marks),
     documentUploaders: r.document_uploaders ?? null,
+    planChanges: r.plan_changes ?? null,
     archivedAt: r.archived_at,
     source: r.source,
     createdAt: r.created_at,
@@ -165,6 +167,12 @@ export class SupabaseProjectRepository implements ProjectRepository {
     async setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>> {
         const { error } = await this.db.from("projects").update({ status }).eq("id", projectId);
         return error ? fail("update_failed", "We couldn't update the project status.") : ok(null);
+    }
+
+    async setPlanChanges(projectId: string, value: ProjectRecord["planChanges"]): Promise<Result<null>> {
+        const { data, error } = await this.db.from("projects").update({ plan_changes: value }).eq("id", projectId).select("id");
+        if (!error && !data?.length) return fail("forbidden", "Only the project's PM can change this.");
+        return error ? fail("update_failed", "We couldn't save that. Please try again.") : ok(null);
     }
 
     async setMarks(projectId: string, marks: SetupMarks): Promise<Result<null>> {

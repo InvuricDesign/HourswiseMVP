@@ -169,7 +169,16 @@ const digestSchema = z.object({ mode: z.enum(["off", "daily", "weekly"]), day: z
 export const governanceDefaultsSchema = z.object({
     digests: z.object({ teamMembers: digestSchema, clientProjectMembers: digestSchema, leadership: digestSchema, clientExecutives: digestSchema }),
     escalationDays: z.number().int().min(1, "Use 1 to 30 working days.").max(30, "Use 1 to 30 working days."),
+    /** M07.07.S2 client approval for plan changes; a project can override it. Older settings default to PM decides. */
+    planChanges: z.enum(["pm_decides", "change_request", "inform_only"]).default("pm_decides"),
 });
+export const PLAN_CHANGE_OPTIONS = ["pm_decides", "change_request", "inform_only"] as const;
+export type PlanChangePolicy = (typeof PLAN_CHANGE_OPTIONS)[number];
+export const PLAN_CHANGE_LABELS: Record<PlanChangePolicy, { label: string; hint: string }> = {
+    pm_decides: { label: "PM decides per change", hint: "Apply now and Raise a change request are both offered." },
+    change_request: { label: "Always through a change request", hint: "Apply now is hidden; every baseline change needs a change request." },
+    inform_only: { label: "Inform only", hint: "Apply now is the default; change requests are still available." },
+};
 export type GovernanceDefaults = z.infer<typeof governanceDefaultsSchema>;
 
 /** M02.06 who can create projects and the document defaults. */
@@ -218,6 +227,7 @@ export class WorkspaceConfig {
                           clientExecutives: { mode: "off", day: lastDay },
                       },
                       escalationDays: 3,
+                      planChanges: "pm_decides",
                   },
             projects.success ? projects.data : { whoCanCreate: "all", creators: [], documentVisibility: "internal", uploaders: "pms_and_members" },
         );

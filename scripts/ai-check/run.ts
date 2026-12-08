@@ -2,7 +2,7 @@
  * Runs the app's real AI steps against the mock SOW library, outside the browser.
  *
  * It uses the same services the app uses (DocumentReader, ProjectService extraction,
- * PlanService drafting) with in-memory storage, so nothing touches the database.
+ * PlanService drafting from the reading, never the file) with in-memory storage, so nothing touches the database.
  *
  *   --offline        no AI: only checks each document can be read (free)
  *   --only 01,03     run a subset
@@ -14,10 +14,11 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { AnthropicAIProvider } from "@/server/adapters/anthropic/ai-provider";
-import type { PlanDependency, PlanItem, PlanSnapshot } from "@/server/domain/plan";
+import { MemoryPlanRepository } from "@/server/adapters/memory/plan-repository";
+import { aiParts, summaryParts } from "@/server/domain/documents";
 import type { ProjectRecord } from "@/server/domain/project";
 import type { StoredReading } from "@/server/domain/document-reading";
-import type { AIRunRecord, DocumentStorage, NewPlanItem, NewReading, PlanDraft, PlanRepository, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
+import type { AIRunRecord, DocumentStorage, NewReading, SetupDraftRecord, StoredFile } from "@/server/ports";
 import { ok } from "@/server/result";
 import { AIService } from "@/server/services/ai-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
@@ -92,76 +93,6 @@ class MemoryDrafts {
         return ok({ id });
     }
 }
-
-class MemoryPlans implements PlanRepository {
-    items: PlanItem[] = [];
-    deps: PlanDependency[] = [];
-    draft: PlanDraft | null = null;
-    private n = 0;
-    async load(): Promise<PlanSnapshot> {
-        return { items: this.items.map((i) => ({ ...i })), dependencies: [...this.deps] };
-    }
-    async addItems(_p: string, _c: string, items: (NewPlanItem & { key?: string })[]) {
-        const ids = new Map<string, string>();
-        for (const it of [...items.filter((i) => i.type === "phase"), ...items.filter((i) => i.type !== "phase")]) {
-            const id = `i${++this.n}`;
-            const { key, ...rest } = it;
-            this.items.push({ ...rest, id, parentId: rest.parentId ? (ids.get(rest.parentId) ?? rest.parentId) : null });
-            if (key) ids.set(key, id);
-        }
-        return ok(ids);
-    }
-    async updateItem(id: string, patch: Partial<NewPlanItem>) {
-        this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i));
-        return ok(null);
-    }
-    async updateDates(changes: { id: string; startDate: string; endDate: string }[]) {
-        const m = new Map(changes.map((c) => [c.id, c]));
-        this.items = this.items.map((i) => (m.has(i.id) ? { ...i, ...m.get(i.id)! } : i));
-        return ok(null);
-    }
-    async deleteItem(id: string) {
-        this.items = this.items.filter((i) => i.id !== id && i.parentId !== id);
-        return ok(null);
-    }
-    async clear() {
-        this.items = [];
-        this.deps = [];
-        return ok(null);
-    }
-    async addDependency(_p: string, _c: string, predecessorId: string, successorId: string) {
-        this.deps.push({ id: `${predecessorId}:${successorId}`, predecessorId, successorId });
-        return ok(null);
-    }
-    async removeDependency(p: string, s: string) {
-        this.deps = this.deps.filter((d) => !(d.predecessorId === p && d.successorId === s));
-        return ok(null);
-    }
-    async latestBaseline() {
-        return null;
-    }
-    async saveBaseline(): Promise<never> {
-        throw new Error("not used");
-    }
-    async findDraft() {
-        return this.draft;
-    }
-    async saveDraft(_p: string, _c: string, _u: string, previous: PlanSnapshot, assumptions: string[]) {
-        this.draft = { previous, assumptions, createdAt: new Date().toISOString() };
-        return ok(null);
-    }
-    async deleteDraft() {
-        this.draft = null;
-        return ok(null);
-    }
-}
-
-/** Only what PlanService needs from projects. */
-const projectsFor = (files: StoredFile[]) =>
-    ({
-        listDocumentFiles: async () => files,
-        findById: async () => null,
-    }) as unknown as ProjectRepository;
 
 /* ------------------------- Expected behaviour (README table) ------------------------- */
 
@@ -268,12 +199,14 @@ async function main() {
                 budgetNote: null,
                 setupMarks: {},
                 documentUploaders: null,
+                planChanges: null,
                 archivedAt: null,
                 source: "documents",
                 createdAt: "",
                 updatedAt: "",
             };
 
+            let readingForPlan: { fileName: string; reading: Reading; notProject: boolean } | null = null;
             if (STEPS.includes("extract")) {
                 // The real Fill details path (M05.01.S2): one AI read per document, then the merge rules in code.
                 const drafts = new MemoryDrafts();
@@ -292,6 +225,7 @@ async function main() {
                 if (ex.ok) {
                     const { fill, values } = ex.data;
                     const reading = drafts.readings[0]?.reading;
+                    if (reading) readingForPlan = { fileName: name, reading, notProject: !reading.isProjectDocument };
                     console.log(`   notProject=${fill.notProject} name=${values.name} kind=${values.kind} client=${JSON.stringify(fill.client)}`);
                     console.log(`   dates=${values.startDate || "-"}..${values.endDate || "-"} budget=${values.budgetAmount || "-"} ${values.budgetCurrency} note=${values.budgetNote || "-"}`);
                     console.log(`   deliverables=${values.deliverables.length} contacts=${fill.contacts.length} requirements=${reading?.requirements.length ?? 0} gaps=${fill.gaps.length}`);
@@ -316,44 +250,50 @@ async function main() {
             }
 
             if (STEPS.includes("plan")) {
-                const plans = new MemoryPlans();
-                const planService = new PlanService(plans, projectsFor(doc ? [stored] : []), reader, ai, history);
-                const { value: res, secs } = await timed(() => planService.generateWithAI(user, project, "c1", null, null));
+                // M07.05: the draft is built from the reading (the project summary), never from the file again.
+                const plans = new MemoryPlanRepository();
+                const sources = {
+                    summaryFor: async () => ({
+                        parts: summaryParts(aiParts(readingForPlan && !readingForPlan.notProject ? [readingForPlan] : []), []),
+                        documents: [{ id: "d1", title: name, outcome: readingForPlan ? (readingForPlan.notProject ? "not_project" : "read") : null }],
+                        chosenNotProject: Boolean(readingForPlan?.notProject),
+                        readings: [],
+                    }),
+                };
+                const planService = new PlanService(plans, { findById: async () => project, setStatus: async () => ok(null) }, sources, ai, history, { notify: async () => undefined }, { audience: async () => [] });
+                const company = { id: "c1", name: "AI check", role: "admin", settings: {} } as never;
+                const before = runs.length;
+                const start = project.startDate ?? "2027-01-04";
+                const { value: res, secs } = await timed(() => planService.draft({ user, company }, "p1", { documentIds: ["d1"], startDate: start, detail: "tasks", mode: "add" }, !readingForPlan));
                 row.plan = res.ok ? "ok" : `FAILED (${res.error.code})`;
                 row.planSecs = secs;
-                console.log(`   plan: ${row.plan} in ${secs}s`);
+                console.log(`   plan: ${row.plan} in ${secs}s${res.ok ? "" : `: ${res.error.message}`}`);
+                const items = plans.items.filter((i) => i.type !== "phase");
+                const checks: [boolean, string][] = [];
+                if (name.startsWith("09")) checks.push([!res.ok && res.error.code === "not_project" && runs.length === before, "not a project: no plan drafted, typical plan or manual offered"]);
+                else {
+                    checks.push([res.ok && items.length > 0, "a draft came back"]);
+                    checks.push([runs.length - before === 1, "one AI run; the document was not read again"]);
+                    checks.push([items.every((i) => !i.startDate || i.startDate >= start), `no item starts before ${start}`]);
+                    checks.push([items.every((i) => i.basis === "document" || i.basis === "suggested"), "every item has a source or is Suggested"]);
+                }
+                for (const [ok_, label] of checks) console.log(`   ${ok_ ? "PASS" : "FAIL"} ${label}`);
+                row.planChecks = checks.map(([ok_, label]) => `${ok_ ? "PASS" : "FAIL"} ${label}`);
                 if (res.ok) {
                     const phases = plans.items.filter((i) => i.type === "phase");
-                    row.items = res.data.items;
-                    row.suggested = res.data.suggested;
-                    row.phases = phases.length;
-                    row.dependencies = plans.deps.length;
-                    const work = plans.items.filter((i) => i.type !== "phase" && i.endDate);
-                    row.span = work.length
-                        ? `${work.map((i) => i.startDate!).sort()[0]}..${work
-                              .map((i) => i.endDate!)
-                              .sort()
-                              .at(-1)}`
-                        : null;
-                    console.log(
-                        `   ${phases.length} phases, ${res.data.items} items (${res.data.suggested} suggested), ${plans.deps.length} links, ${row.span}`,
-                    );
-                    res.data.assumptions.forEach((a) => console.log(`   assumes: ${a}`));
+                    const work = items.filter((i) => i.endDate);
+                    row.span = work.length ? `${work.map((i) => i.startDate!).sort()[0]}..${work.map((i) => i.endDate!).sort().at(-1)}` : null;
+                    console.log(`   ${phases.length} phases, ${res.data.items} items (${res.data.suggested} suggested), ${plans.deps.length} links, ${row.span}`);
+                    res.data.warnings.forEach((w) => console.log(`   warning: ${w}`));
+                    (plans.draft?.assumptions ?? []).forEach((a) => console.log(`   assumes: ${a}`));
                     writeFileSync(
                         join(OUT, `${name}.plan.txt`),
                         phases
                             .map((p) =>
-                                [
-                                    `# ${p.title}`,
-                                    ...plans.items
-                                        .filter((i) => i.parentId === p.id)
-                                        .map((i) => `  ${i.type.padEnd(11)} ${i.sourceRequirement ? "DOC " : "SUGG"} ${i.startDate}..${i.endDate}  ${i.title}`),
-                                ].join("\n"),
+                                [`# ${p.title}`, ...plans.items.filter((i) => i.parentId === p.id).map((i) => `  ${i.type.padEnd(11)} ${i.basis === "document" ? "DOC " : "SUGG"} ${i.startDate}..${i.endDate}  ${i.title}${i.sourceRequirement ? `  [${i.sourceRequirement}]` : ""}`)].join("\n"),
                             )
-                            .join("\n") + `\n\nAssumptions:\n${res.data.assumptions.map((a) => `- ${a}`).join("\n")}\n`,
+                            .join("\n") + `\n\nAssumptions:\n${(plans.draft?.assumptions ?? []).map((a) => `- ${a}`).join("\n")}\n`,
                     );
-                } else {
-                    console.log(`   message: ${res.error.message}`);
                 }
             }
         }

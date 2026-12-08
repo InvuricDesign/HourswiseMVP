@@ -72,6 +72,8 @@ export const services = cache(async () => {
     const people = new PeopleService(peopleRepo, clientRepo, limits, notifications, history, serverEnv.siteUrl);
     const clients = new ClientService(clientRepo, history);
     const readings = new ReadingService(new SupabaseReadingRepository(db), reader, ai);
+    const docRepo = new SupabaseDocumentRepository(db);
+    const documents = new DocumentService(docRepo, projectRepo, planRepo, storage, reader, readings, ai, limits, history);
 
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
@@ -91,8 +93,8 @@ export const services = cache(async () => {
         clients,
         home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai),
         projects: new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients),
-        plans: new PlanService(planRepo, projectRepo, reader, ai, history),
-        documents: new DocumentService(new SupabaseDocumentRepository(db), projectRepo, planRepo, storage, reader, readings, ai, limits, history),
+        plans: new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo),
+        documents,
     };
 });
 

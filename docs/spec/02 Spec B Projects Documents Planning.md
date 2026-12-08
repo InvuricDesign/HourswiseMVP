@@ -889,6 +889,15 @@ Rules:
 
 - Given v1 and v2 where one milestone moved 5 days, when compared, then exactly that milestone shows with +5 working days and the end date effect.
 
+### M07 build notes (8 December 2026)
+
+- Who edits the plan follows the permissions table (Product Definition 5): the project's PMs and Admins; Team Members and Leadership view it. M07.04's story mentions Team Members editing in the List view, so this is asked of Ankit and listed in the deferred list.
+- Shift dependents moves each flagged item, and everything that waits on it, later by the same number of working days, so a chain keeps its shape and its gaps.
+- An AI draft reads the project summary of the ticked documents, never the files. Budget and people parts are left out of what AI sees. A requirement code (R03) in an item's source links it to that requirement.
+- Draft items sit beside the plan, dashed, until Finish review. Keep or Remove is remembered per item; a phase decision covers its items; keeping an item keeps its phase.
+- Apply now's attachment arrives with change control (M11); the record asks the PM to say in Why where the email is.
+- My work lists the plan items a person owns, across projects, until Spec C adds check-ins, actions and approvals.
+
 ### M07 decisions needed
 
 All confirmed by Ankit on 7 December 2026:

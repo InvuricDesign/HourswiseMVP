@@ -103,6 +103,15 @@ export class ProjectService {
     }
 
     /** Marks a setup item as not needed, or takes the mark back (M05.03). */
+    /** How changes to the agreed plan are handled on this project (M07.07.S2); null follows the workspace. */
+    async setPlanChanges(user: AuthUser, projectId: string, value: ProjectRecord["planChanges"]): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const saved = await this.projects.setPlanChanges(projectId, value);
+        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { planChanges: project.planChanges }, { planChanges: value });
+        return saved;
+    }
+
     async markSetup(user: AuthUser, projectId: string, key: SetupKey, on: boolean): Promise<Result<null>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");

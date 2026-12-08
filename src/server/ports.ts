@@ -3,7 +3,7 @@ import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Holiday, Holid
 import type { ChecklistFacts, HomeProject, Snooze } from "@/server/domain/home";
 import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
 import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, EmailState, Team, WorkspaceRole } from "@/server/domain/people";
-import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
+import type { Baseline, BaselineKind, BaselineRecord, PlanItem, PlanSnapshot } from "@/server/domain/plan";
 import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
 import type { Reading, StoredReading } from "@/server/domain/document-reading";
 import type {
@@ -191,6 +191,8 @@ export interface ProjectRepository {
     create(input: NewProjectRecord): Promise<Result<{ id: string }>>;
     update(projectId: string, patch: Partial<Omit<NewProjectRecord, "companyId" | "createdBy">>): Promise<Result<null>>;
     setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>>;
+    /** M07.07.S2 project override of the plan change setting; null inherits the workspace's. */
+    setPlanChanges(projectId: string, value: ProjectRecord["planChanges"]): Promise<Result<null>>;
     setMarks(projectId: string, marks: SetupMarks): Promise<Result<null>>;
     setupFacts(projectId: string): Promise<SetupFacts | null>;
     listContacts(projectId: string): Promise<(ContactInput & { id: string })[]>;
@@ -267,25 +269,57 @@ export interface ReadingRepository {
 
 export type NewPlanItem = Omit<PlanItem, "id">;
 
+/** How an AI draft was asked for, and the review state kept until Finish review (M07.05). */
+export type PlanDraft = {
+    assumptions: string[];
+    createdAt: string;
+    mode: "add" | "replace";
+    detail: "milestones" | "tasks";
+    /** What AI didn't return, when the draft is partial. */
+    partial: string[];
+    warnings: string[];
+    /** Assumption index to "accepted" or "wrong". */
+    assumptionStates: Record<string, "accepted" | "wrong">;
+    /** Draft item id to "keep" or "remove"; unreviewed items have no entry. */
+    decisions: Record<string, "keep" | "remove">;
+};
+
+export type BaselineSummary = Omit<Baseline, "snapshot">;
+export type AssignedItem = { id: string; projectId: string; projectName: string; type: PlanItem["type"]; title: string; startDate: string | null; endDate: string | null; status: PlanItem["status"]; priority: PlanItem["priority"] };
+export type OwnerChoice = { userId: string; name: string; email: string; role: "pm" | "member" };
+export type PlanRequirement = { id: string; code: string; statement: string };
+
 export interface PlanRepository {
+    /** Every item (draft items included, with review "pending") and dependency, with requirement links. */
     load(projectId: string): Promise<PlanSnapshot>;
-    addItems(projectId: string, companyId: string, items: (NewPlanItem & { key?: string })[]): Promise<Result<Map<string, string>>>;
+    addItems(projectId: string, companyId: string, items: (Partial<NewPlanItem> & Pick<NewPlanItem, "type" | "title"> & { key?: string })[]): Promise<Result<Map<string, string>>>;
     updateItem(itemId: string, patch: Partial<NewPlanItem>): Promise<Result<null>>;
     updateDates(changes: { id: string; startDate: string; endDate: string }[]): Promise<Result<null>>;
-    deleteItem(itemId: string): Promise<Result<null>>;
+    /** Reorder or move between phases: new parent and position for each item. */
+    moveItems(changes: { id: string; parentId: string | null; sortOrder: number }[]): Promise<Result<null>>;
+    deleteItems(itemIds: string[]): Promise<Result<null>>;
     clear(projectId: string): Promise<Result<null>>;
-    addDependency(projectId: string, companyId: string, predecessorId: string, successorId: string): Promise<Result<null>>;
+    addDependency(projectId: string, companyId: string, predecessorId: string, successorId: string, lagDays?: number): Promise<Result<null>>;
+    setLag(predecessorId: string, successorId: string, lagDays: number): Promise<Result<null>>;
     removeDependency(predecessorId: string, successorId: string): Promise<Result<null>>;
+    setRequirementLinks(projectId: string, companyId: string, itemId: string, requirementIds: string[]): Promise<Result<null>>;
     latestBaseline(projectId: string): Promise<Baseline | null>;
-    saveBaseline(projectId: string, companyId: string, approvedBy: string, snapshot: PlanSnapshot): Promise<Result<{ version: number }>>;
-    /** An AI draft waiting for keep or discard, with the plan it replaced. */
+    baselines(projectId: string): Promise<BaselineSummary[]>;
+    baseline(projectId: string, version: number): Promise<Baseline | null>;
+    /** Saved by the database function that checks the caller is the project's PM (M07.07). */
+    saveBaseline(projectId: string, kind: BaselineKind, snapshot: PlanSnapshot, record?: Partial<BaselineRecord>): Promise<Result<{ version: number }>>;
     findDraft(projectId: string): Promise<PlanDraft | null>;
-    /** Starts a draft; if one is already open, keeps its original "previous" plan and updates the assumptions. */
-    saveDraft(projectId: string, companyId: string, createdBy: string, previous: PlanSnapshot, assumptions: string[]): Promise<Result<null>>;
+    saveDraft(projectId: string, companyId: string, createdBy: string, draft: Omit<PlanDraft, "createdAt" | "assumptionStates" | "decisions">): Promise<Result<null>>;
+    updateDraft(projectId: string, patch: Partial<Pick<PlanDraft, "assumptionStates" | "decisions">>): Promise<Result<null>>;
     deleteDraft(projectId: string): Promise<Result<null>>;
+    ownerChoices(projectId: string): Promise<OwnerChoice[]>;
+    /** PMs of the project and workspace Admins edit the plan (Product Definition 5); everyone else views it. */
+    canEdit(projectId: string): Promise<boolean>;
+    /** Plan items a person owns across their projects (My work, until Spec C adds the rest). */
+    assignedTo(userId: string, companyId: string): Promise<AssignedItem[]>;
+    /** The project's requirements in the plan's terms (kept ones, not AI suggestions waiting for review). */
+    requirements(projectId: string): Promise<PlanRequirement[]>;
 }
-
-export type PlanDraft = { previous: PlanSnapshot; assumptions: string[]; createdAt: string };
 
 export type StoredFile = { path: string; fileName: string; mimeType: string; sizeBytes: number };
 

@@ -39,6 +39,29 @@ export type PlanSummary = {
     end: string | null;
     criticalCount: number;
     baseline: { version: number; approvedAt: string } | null;
+    /** Outstanding planning items (M07.07.S1): shown as a checklist after approval. */
+    outstanding: { code: string; text: string; itemIds: string[] }[];
+};
+
+/** After approval, open planning items live on the overview until they're done (M07.07.S1). */
+const OutstandingCard = ({ projectId, plan }: { projectId: string; plan: PlanSummary }) => {
+    if (!plan.baseline || plan.outstanding.length === 0) return null;
+    return (
+        <Card title="Planning items to finish" className="hw-rise" id="outstanding">
+            <p className="-mt-1 mb-3 text-sm text-tertiary">The plan is approved. These details are still open; they didn't block approval.</p>
+            <ul className="flex flex-col divide-y divide-secondary">
+                {plan.outstanding.map((o) => (
+                    <li key={o.code} className="flex items-center gap-3 py-2.5 text-sm">
+                        <span className="size-4 shrink-0 rounded border-[1.5px] border-primary" aria-hidden />
+                        <span className="flex-1 text-secondary">{o.text}</span>
+                        <a href={`/projects/${projectId}/plan${o.itemIds[0] ? `?item=${o.itemIds[0]}` : ""}`} className="shrink-0 font-semibold text-brand-secondary hover:underline">
+                            Open
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </Card>
+    );
 };
 
 const formatDate = (iso: string | null) =>
@@ -226,7 +249,7 @@ export const ProjectOverview = ({
     setupItems: SetupItem[];
     contacts: { id: string; name: string; email: string | null; role: string | null }[];
     documents: { id: string; fileName: string; sizeBytes: number | null; createdAt: string }[];
-    banner: "created" | "updated" | null;
+    banner: "created" | "updated" | "approved" | null;
     warning: string | null;
     plan: PlanSummary;
 }) => {
@@ -256,6 +279,11 @@ export const ProjectOverview = ({
                     </FormAlert>
                 )}
                 {banner === "updated" && <FormAlert tone="success">Changes saved.</FormAlert>}
+                {banner === "approved" && plan.baseline && (
+                    <FormAlert tone="success" title={`Plan approved as baseline v${plan.baseline.version}`}>
+                        Progress and changes are now measured against it.{plan.outstanding.length ? " The open planning items are listed below." : ""}
+                    </FormAlert>
+                )}
 
                 <div className="flex hw-rise flex-col gap-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -280,6 +308,8 @@ export const ProjectOverview = ({
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
                     <div className="flex min-w-0 flex-col gap-6">
                         <SetupCard projectId={project.id} items={setupItems} />
+
+                        <OutstandingCard projectId={project.id} plan={plan} />
 
                         <PlanCard projectId={project.id} plan={plan} />
 

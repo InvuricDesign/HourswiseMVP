@@ -1,108 +1,216 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { planItemInputSchema } from "@/server/services/plan-service";
+import { z } from "zod";
+import { type BaselineDecision, type ChangeOutcome, decisionSchema, draftRequestSchema, planItemInputSchema, planItemPatchSchema } from "@/server/services/plan-service";
+import type { Result } from "@/server/result";
 import { requireWorkspace } from "@/server/session";
 
-/** Server actions for the plan screen (W02 TF02). Each returns a small result; the screen refreshes. */
+/**
+ * Server actions for the plan (Spec B M07). Each returns a small result the screen can show;
+ * a change to the agreed plan comes back as `needsDecision` and is saved only when called
+ * again with the PM's choice (M07.07.S2).
+ */
 
-export type PlanActionResult = { ok: true; message?: string; id?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
+export type PlanActionResult =
+    | { ok: true; message?: string; id?: string; flagged?: number; version?: number }
+    | { ok: false; needsDecision: { changes: string[]; policy: "pm_decides" | "change_request" | "inform_only" } }
+    | { ok: false; message: string; code?: string; fieldErrors?: Record<string, string> };
 
-const done = (projectId: string, message?: string, id?: string): PlanActionResult => {
-    revalidatePath(`/projects/${projectId}`, "layout");
-    return { ok: true, message, id };
+const refresh = (projectId: string) => revalidatePath(`/projects/${projectId}`, "layout");
+
+const answer = (projectId: string, r: Result<ChangeOutcome & { id?: string; shifted?: number }>, fallback?: string): PlanActionResult => {
+    if (!r.ok) return { ok: false, message: r.error.message, code: r.error.code, fieldErrors: r.error.fieldErrors };
+    if (!r.data.saved) return { ok: false, needsDecision: { changes: r.data.changes, policy: r.data.policy } };
+    refresh(projectId);
+    const flagged = r.data.flagged;
+    const message =
+        r.data.message ??
+        (flagged > 0 ? `${flagged} item${flagged > 1 ? "s now start" : " now starts"} before the work ${flagged > 1 ? "they wait" : "it waits"} on. Use Shift dependents to move ${flagged > 1 ? "them" : "it"}.` : fallback);
+    return { ok: true, message, id: r.data.id, flagged, version: r.data.version };
 };
 
-const shiftedMessage = (n: number) => (n > 0 ? `Moved ${n} dependent item${n > 1 ? "s" : ""} later to keep the order of work.` : undefined);
+const parseDecision = (raw: unknown): BaselineDecision | null | { error: string } => {
+    if (raw === null || raw === undefined) return null;
+    const d = decisionSchema.safeParse(raw);
+    if (!d.success) return { error: d.error.issues[0]?.message ?? "Fill in why, who agreed, how and when." };
+    if (d.data.kind === "apply_now" && !d.data.agreedByUser && !d.data.agreedByName) return { error: "Say who agreed." };
+    return d.data;
+};
 
-export async function addPlanItemAction(projectId: string, input: unknown): Promise<PlanActionResult> {
-    const { company, services } = await requireWorkspace();
+async function ctx() {
+    const { user, company, services } = await requireWorkspace();
+    return { c: { user, company }, services };
+}
+
+export async function addPlanItemAction(projectId: string, input: unknown, decision: unknown = null): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
     const parsed = planItemInputSchema.safeParse(input);
     if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the details." };
-    const result = await services.plans.addItem(projectId, company.id, parsed.data, company.settings);
-    return result.ok ? done(projectId, undefined, result.data.id) : { ok: false, message: result.error.message, fieldErrors: result.error.fieldErrors };
+    const d = parseDecision(decision);
+    if (d && "error" in d) return { ok: false, message: d.error };
+    return answer(projectId, await services.plans.addItem(c, projectId, parsed.data, d));
 }
 
-export async function updatePlanItemAction(projectId: string, itemId: string, patch: unknown): Promise<PlanActionResult> {
-    const { user, company, services } = await requireWorkspace();
-    const parsed = planItemInputSchema.partial().safeParse(patch);
-    if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the details." };
+export async function updatePlanItemAction(projectId: string, itemId: string, patch: unknown, decision: unknown = null): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    const parsed = planItemPatchSchema.safeParse(patch);
+    if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return { ok: false, message: issue?.message ?? "Check the details.", fieldErrors: issue ? { [String(issue.path[0])]: issue.message } : undefined };
+    }
+    // Only the fields sent are changed.
     const clean = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => k in (patch as object)));
-    const result = await services.plans.updateItem(user, projectId, company.id, itemId, clean, company.settings);
-    return result.ok
-        ? done(projectId, shiftedMessage(result.data.shifted))
-        : { ok: false, message: result.error.message, fieldErrors: result.error.fieldErrors };
+    const d = parseDecision(decision);
+    if (d && "error" in d) return { ok: false, message: d.error };
+    return answer(projectId, await services.plans.updateItem(c, projectId, itemId, clean, d));
 }
 
-export async function deletePlanItemAction(projectId: string, itemId: string): Promise<PlanActionResult> {
-    const { user, company, services } = await requireWorkspace();
-    const result = await services.plans.deleteItem(user, projectId, company.id, itemId);
-    return result.ok ? done(projectId) : { ok: false, message: result.error.message };
+export async function movePlanItemAction(projectId: string, itemId: string, parentId: string | null, index: number): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    return answer(projectId, await services.plans.moveItem(c, projectId, itemId, { parentId, index: Math.max(0, Math.floor(Number(index) || 0)) }));
 }
 
-export async function addDependencyAction(projectId: string, predecessorId: string, successorId: string): Promise<PlanActionResult> {
-    const { company, services } = await requireWorkspace();
-    const result = await services.plans.addDependency(projectId, company.id, predecessorId, successorId, company.settings);
-    return result.ok ? done(projectId, shiftedMessage(result.data.shifted)) : { ok: false, message: result.error.message };
+export async function deletePlanItemAction(projectId: string, itemId: string, children: { moveTo: string } | "delete" | null = null, decision: unknown = null): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    const d = parseDecision(decision);
+    if (d && "error" in d) return { ok: false, message: d.error };
+    return answer(projectId, await services.plans.deleteItem(c, projectId, itemId, children, d));
+}
+
+export async function addDependencyAction(projectId: string, predecessorId: string, successorId: string, lagDays = 0): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    return answer(projectId, await services.plans.addDependency(c, projectId, predecessorId, successorId, Number(lagDays) || 0), "Linked.");
+}
+
+export async function setLagAction(projectId: string, predecessorId: string, successorId: string, lagDays: number): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    return answer(projectId, await services.plans.setLag(c, projectId, predecessorId, successorId, Number(lagDays) || 0));
 }
 
 export async function removeDependencyAction(projectId: string, predecessorId: string, successorId: string): Promise<PlanActionResult> {
-    const { services } = await requireWorkspace();
-    const result = await services.plans.removeDependency(predecessorId, successorId);
-    return result.ok ? done(projectId) : { ok: false, message: result.error.message };
+    const { c, services } = await ctx();
+    const r = await services.plans.removeDependency(c, projectId, predecessorId, successorId);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true };
 }
 
-export async function fixOrderAction(projectId: string): Promise<PlanActionResult> {
-    const { company, services } = await requireWorkspace();
-    const result = await services.plans.fixOrder(projectId, company.settings);
-    return result.ok ? done(projectId, shiftedMessage(result.data.shifted) ?? "Everything is already in order.") : { ok: false, message: result.error.message };
-}
-
-export async function generatePlanAction(projectId: string, note: string | null): Promise<PlanActionResult & { code?: string }> {
-    const { user, company, services } = await requireWorkspace();
-    const project = await services.projects.overview(projectId);
-    if (!project) return { ok: false, message: "We couldn't find that project." };
-    const result = await services.plans.generateWithAI(user, project.project, company.id, company.settings, note?.trim().slice(0, 500) || null);
-    if (!result.ok) return { ok: false, code: result.error.code, message: result.error.message };
-    const { items, suggested } = result.data;
-    const fromDocs = items - suggested;
-    return done(
-        projectId,
-        suggested === items
-            ? `AI suggested ${items} items. Nothing came from documents, so check each one, then keep or discard the draft.`
-            : `AI drafted ${items} items: ${fromDocs} from your documents and ${suggested} suggested. Review them, then keep or discard the draft.`,
-    );
-}
-
-export async function keepDraftAction(projectId: string): Promise<PlanActionResult> {
-    const { services } = await requireWorkspace();
-    const result = await services.plans.keepDraft(projectId);
-    return result.ok ? done(projectId, "Draft kept. It's now your working plan. Approve it when it's ready.") : { ok: false, message: result.error.message };
-}
-
-export async function discardDraftAction(projectId: string): Promise<PlanActionResult> {
-    const { company, services } = await requireWorkspace();
-    const result = await services.plans.discardDraft(projectId, company.id);
-    return result.ok ? done(projectId, "Draft discarded. Your previous plan is back.") : { ok: false, message: result.error.message };
+export async function shiftDependentsAction(projectId: string, fromId: string | null, decision: unknown = null): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    const d = parseDecision(decision);
+    if (d && "error" in d) return { ok: false, message: d.error };
+    return answer(projectId, await services.plans.shiftDependents(c, projectId, fromId, d));
 }
 
 export async function addPhasesAction(projectId: string, titles: string[]): Promise<PlanActionResult & { ids?: string[] }> {
-    const { company, services } = await requireWorkspace();
-    const result = await services.plans.addPhases(projectId, company.id, Array.isArray(titles) ? titles.map(String) : []);
-    if (!result.ok) return { ok: false, message: result.error.message };
-    return { ...done(projectId), ids: result.data.ids };
+    const { c, services } = await ctx();
+    const r = await services.plans.addPhases(c, projectId, Array.isArray(titles) ? titles.map(String) : []);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true, ids: r.data.ids } as PlanActionResult & { ids?: string[] };
 }
 
-export async function clearPlanAction(projectId: string): Promise<PlanActionResult> {
-    const { services } = await requireWorkspace();
-    const result = await services.plans.clear(projectId);
-    return result.ok ? done(projectId) : { ok: false, message: result.error.message };
+/* ----------------------------------- AI draft ----------------------------------- */
+
+export async function draftPlanAction(projectId: string, request: unknown, typical = false): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    const parsed = draftRequestSchema.safeParse(request);
+    if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the start date." };
+    const r = await services.plans.draft(c, projectId, parsed.data, Boolean(typical));
+    if (!r.ok) return { ok: false, message: r.error.message, code: r.error.code };
+    refresh(projectId);
+    const { items, suggested } = r.data;
+    return {
+        ok: true,
+        message:
+            suggested === items
+                ? `AI suggested ${items} items. Nothing came from documents, so check each one.`
+                : `AI drafted ${items} items: ${items - suggested} from your documents and ${suggested} suggested. Keep, edit or remove each one.`,
+    };
 }
+
+const decideSchema = z.object({ ids: z.array(z.string()).max(500), decision: z.enum(["keep", "remove"]).nullable() });
+
+export async function decideDraftAction(projectId: string, ids: string[], decision: "keep" | "remove" | null): Promise<PlanActionResult> {
+    const { services } = await ctx();
+    const parsed = decideSchema.safeParse({ ids, decision });
+    if (!parsed.success) return { ok: false, message: "Check the items." };
+    const r = await services.plans.decide(projectId, parsed.data.ids, parsed.data.decision);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true };
+}
+
+export async function keepAllDraftAction(projectId: string): Promise<PlanActionResult> {
+    const { services } = await ctx();
+    const r = await services.plans.keepAll(projectId);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true };
+}
+
+export async function markAssumptionAction(projectId: string, index: number, state: "accepted" | "wrong" | null): Promise<PlanActionResult> {
+    const { services } = await ctx();
+    if (state !== null && state !== "accepted" && state !== "wrong") return { ok: false, message: "Check the choice." };
+    const r = await services.plans.markAssumption(projectId, Math.floor(Number(index)), state);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true };
+}
+
+export async function reviewCountsAction(projectId: string) {
+    const { services } = await ctx();
+    return services.plans.reviewCounts(projectId);
+}
+
+export async function finishReviewAction(projectId: string, decision: unknown = null): Promise<PlanActionResult> {
+    const { c, services } = await ctx();
+    const d = parseDecision(decision);
+    if (d && "error" in d) return { ok: false, message: d.error };
+    const r = await services.plans.finishReview(c, projectId, d);
+    if (r.ok && r.data.saved) {
+        const kept = r.data.kept ?? 0;
+        return answer(projectId, r, kept ? `${kept} item${kept > 1 ? "s" : ""} added to the plan.` : "The draft is closed. Nothing was added.");
+    }
+    return answer(projectId, r);
+}
+
+export async function discardDraftAction(projectId: string): Promise<PlanActionResult> {
+    const { services } = await ctx();
+    const r = await services.plans.discardDraft(projectId);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true, message: "Draft discarded. Your plan is as it was." };
+}
+
+/* -------------------------------- Approve and baselines -------------------------------- */
 
 export async function approvePlanAction(projectId: string): Promise<PlanActionResult> {
-    const { user, company, services } = await requireWorkspace();
-    const result = await services.plans.approve(user, projectId, company.id, company.settings);
-    return result.ok
-        ? done(projectId, `Plan approved as baseline version ${result.data.version}. Progress will be compared against it.`)
-        : { ok: false, message: result.error.message };
+    const { c, services } = await ctx();
+    const r = await services.plans.approve(c, projectId);
+    if (!r.ok) return { ok: false, message: r.error.message, code: r.error.code };
+    refresh(projectId);
+    return { ok: true, version: r.data.version, message: `Plan approved as baseline v${r.data.version}.` };
+}
+
+export async function compareBaselinesAction(projectId: string, from: number, to: number) {
+    const { company, services } = await requireWorkspace();
+    return services.plans.compare(projectId, Math.floor(Number(from)), Math.floor(Number(to)), company.settings);
+}
+
+export async function versionBarsAction(projectId: string, version: number) {
+    const { services } = await requireWorkspace();
+    return services.plans.versionBars(projectId, Math.floor(Number(version)));
+}
+
+export async function setPlanChangesAction(projectId: string, value: string | null): Promise<PlanActionResult> {
+    const { user, services } = await requireWorkspace();
+    const allowed = ["pm_decides", "change_request", "inform_only"] as const;
+    const v = value === null || value === "" ? null : allowed.find((a) => a === value);
+    if (v === undefined) return { ok: false, message: "Pick one of the options." };
+    const r = await services.projects.setPlanChanges(user, projectId, v);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh(projectId);
+    return { ok: true, message: "Saved." };
 }

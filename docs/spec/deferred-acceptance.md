@@ -70,7 +70,7 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 
 ### Spec B part 1 (M05.00 to M05.04), built 9 Dec 2026: what can't pass yet
 
-- [ ] M05.01.S2 tests: run the 10 mock SOWs through real AI on Ankit's Mac (`npm run ai-check -- --steps extract`) and confirm every PASS line (decision of 9 Dec 2026: run after M06 and again after M07; the key never leaves the Mac). Unit tests cover the rules with a stand-in today.
+- [x] M05.01.S2 tests: run the 10 mock SOWs through real AI on Ankit's Mac (`npm run ai-check -- --steps extract`) and confirm every PASS line (8 Dec 2026: first run 17 of 20; the reading prompt now shows the answer shape, long SOWs get room, dates written as words are understood; second run 20 of 20, PR #15).
 - [ ] M05.00: the Health and Progress columns show real values (needs M05.05 health rules and M07 task status; today every project honestly shows Not enough data and "No baseline" or "Not tracked yet").
 - [ ] M05.00 and M05.10: the Archived tab lists archived projects (the tab, its empty state and the archived_at field exist; Archive and Restore are built in M05.10).
 - [ ] M05.03: the Check-ins setup item ticks when check-ins are turned on (Spec C, M09); today it can only be marked "Not using check-ins".
@@ -98,20 +98,23 @@ Home's start box (M04.01) already answers from what Hourswise knows (status, dat
 
 ### M07.06 Task owners
 
+Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These are the follow ups in Home and People that use them, next in line.
+
 - [ ] M03.06.S1: Given a removed member with open tasks, when removal is confirmed with Leave unassigned, then those tasks show as Unassigned and appear in Needs your attention.
 - [ ] M03.07.S1 test 1: remove a Team Member with open tasks, reassign to another member: tasks move, history shows the change.
 - [ ] M04.03.S1: Unassigned tasks or actions appear as attention item type 7.
-- [ ] M04.04.S1: My work lists tasks assigned to the person (owners are free text until M07.06).
+- [x] M04.04.S1: My work lists tasks assigned to the person (8 Dec 2026: plan items the person owns, across projects; Spec C adds check-ins, actions and approvals).
 - [ ] M04.03 Internal Leadership version: missed milestones (milestones have no done status until tasks have owners and statuses).
 - [ ] M04.04 PM version: My work's fourth group, Requests I'm chasing (needs client actions, Spec D).
 - [ ] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs).
 
 ### Spec B part 2 (M06), built 9 Dec 2026: what can't pass yet
 
-- [ ] M06.04 and M06.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract`): a 32 page SOW is covered or its unread pages listed; the contradictory SOW gives a Conflicting gap per contradiction with both sources; the long messy SOW gives about 10 requirements, not 20.
-- [ ] M06.04: Given a read SOW, when the PM drafts a plan, then no new document read happens (plan drafting moves onto the summary in M07.05).
+- [x] M06.04 and M06.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract`): the 32 page SOW is read without being cut off; the contradictory SOW gives a Conflicting gap per contradiction (dates, fees, deliverable count, Tally in and out of scope); the long messy SOW gives 10 requirements, not 20 (8 Dec 2026, second run).
+- [x] M06.04: Given a read SOW, when the PM drafts a plan, then no new document read happens (8 Dec 2026, M07.05: the draft uses the project summary; unit test and the AI check's plan step confirm one AI run and no file).
 - [ ] M06.05: the project overview's Needs attention shows the count of gaps that block start (the count exists; the overview is rebuilt in M05.05).
-- [ ] M06.07: Delivered is set when all linked tasks are Done (needs task statuses, M07); a requirement with no task is listed as an open planning item at approval (M07.07).
+- [x] M06.07: a requirement with no task is listed as an outstanding planning item at approval (8 Dec 2026, M07.07).
+- [ ] M06.07: Delivered is set when all linked tasks are Done (task statuses exist since M07; the automatic update comes with progress, M08).
 - [ ] M06.03: Given an internal document, when a client user opens Documents in the portal, then it is not listed and its link returns no file (the database already refuses it; the portal screen is Spec D, M14).
 - [ ] M06.01: client uploads through the portal are client visible and marked From client (Spec D, M14; the field and its rule exist).
 - [ ] M06.06: the client answers each question in the portal and the PM is notified (Spec D, M14). Copy for email works today.
@@ -120,6 +123,15 @@ Home's start box (M04.01) already answers from what Hourswise knows (status, dat
 
 - [ ] M06.02 and M07.07.S2: Raise a change request (Spec C, M11).
 - [ ] M06.06 and M07.07.S1: Send to the client as a client action or approval request, and the client's answers (Spec D, M14).
+
+### Spec B part 3 (M07), built 8 Dec 2026: what can't pass yet
+
+- [ ] M07.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract,plan`): each project document gets a draft from its summary in one AI run, no item before the start date, every item from a document or Suggested; the meeting minutes get no draft.
+- [ ] M07.07.S2: Apply now's optional attachment (the email as PDF) arrives with change control (M11). Today the PM says in Why where the email is.
+- [ ] M07.07.S2: client users see the change in the portal timeline (Spec D, M14). They already get the notification.
+- [ ] M07.07.S1: Given Send to client with Approve, when the client approves in the portal, then the baseline shows "Approved by Paul, 9 Dec 2026" (Spec D, M14; the field exists on every baseline).
+- [ ] M07.03: the Gantt shows a client view in the portal itself (Spec D). The Client view switch on the plan already shows exactly what they will see.
+- [ ] Question for Ankit: can Team Members edit the plan? The permissions table (Product Definition 5) says View; M07.04's story says a Team Member can edit in the List view. Built as View until answered.
 
 ## Waiting on Spec C
 

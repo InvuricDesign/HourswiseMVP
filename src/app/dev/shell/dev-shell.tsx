@@ -18,6 +18,11 @@ import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
 import { DocumentPage } from "@/components/hourswise/documents/document-page";
 import { DocumentsScreen } from "@/components/hourswise/documents/documents-screen";
+import { BaselinesScreen } from "@/components/hourswise/plan/baselines-screen";
+import { PlanScreen } from "@/components/hourswise/plan/plan-screen";
+import { DecisionDialog } from "@/components/hourswise/plan/plan-dialogs";
+import { MyWorkList } from "@/components/hourswise/my-work";
+import { baselinesSample, myWorkSample, planApproved, planLarge, planDraft, planEmpty, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 
 export type DevSamples = {
@@ -134,10 +139,30 @@ export function DevShell({
                 documents={[]}
                 banner="created"
                 warning={null}
-                plan={{ itemCount: 0, phases: [], start: null, end: null, criticalCount: 0, baseline: null }}
+                plan={{ itemCount: 0, phases: [], start: null, end: null, criticalCount: 0, baseline: null, outstanding: [] }}
             />
         ),
-        "my-work": <MyWorkEmpty hrefFor={hrefFor} />,
+        "my-work": <MyWorkList items={myWorkSample} today="2026-12-08" />,
+        "my-work-empty": <MyWorkEmpty hrefFor={hrefFor} />,
+        plan: <PlanScreen data={planApproved()} preview />,
+        "plan-300": <PlanScreen data={planLarge()} preview />,
+        "plan-list": <PlanScreen data={planApproved()} preview initialView="list" />,
+        "plan-new": <PlanScreen data={planNew()} preview />,
+        "plan-draft": <PlanScreen data={planDraft()} preview />,
+        "plan-empty": <PlanScreen data={planEmpty()} preview />,
+        "plan-member": <PlanScreen data={planMember()} preview />,
+        baselines: <BaselinesScreen {...baselinesSample()} />,
+        "plan-apply-now": (
+            <>
+                <PlanScreen data={planApproved()} preview />
+                <DecisionDialog
+                    pending={{ changes: ["Milestone Go live: +5 working days", "Plan end: +5 working days"], policy: "pm_decides", retry: async () => "This is a preview. Nothing is saved." }}
+                    clientPeople={[{ userId: "dddddddd-0000-4000-8000-000000000001", name: "Paul Andersson" }]}
+                    projectKind="client"
+                    onClose={() => undefined}
+                />
+            </>
+        ),
         clients: <ClientsScreen clients={samples.clients} canAdd />,
         "clients-empty": <ClientsEmpty hrefFor={hrefFor} />,
         client: <ClientPage {...samples.client} />,
