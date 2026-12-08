@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProgressScreen } from "@/components/hourswise/check-ins/progress-screen";
 import { FEED_TYPES, type FeedType } from "@/server/domain/check-in";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Progress" };
@@ -23,7 +24,25 @@ export default async function ProgressPage({ params, searchParams }: { params: P
         q.tab === "variance" && seesVariance
             ? { tab: "variance" as const, variance: await services.variance.view(company, id, q.version ? Number(q.version) || null : null) }
             : q.tab === "check-ins" && isPm
-            ? { tab: "check-ins" as const, responses: await services.checkIns.responses(company, id, q.day ?? null) }
-            : { tab: "feed" as const, feed: await services.checkIns.feed(company, id, { personId: person, types: type ? [type] : undefined, from: q.from ?? null, to: q.to ?? null }, isPm), filter: { personId: person, type } };
-    return <ProgressScreen projectId={id} projectName={overview.project.name} isPm={isPm} seesVariance={seesVariance} archived={!!overview.project.archivedAt} data={data} />;
+              ? { tab: "check-ins" as const, responses: await services.checkIns.responses(company, id, q.day ?? null) }
+              : {
+                    tab: "feed" as const,
+                    feed: await services.checkIns.feed(
+                        company,
+                        id,
+                        { personId: person, types: type ? [type] : undefined, from: q.from ?? null, to: q.to ?? null },
+                        isPm,
+                    ),
+                    filter: { personId: person, type },
+                };
+    return (
+        <ProgressScreen
+            projectId={id}
+            projectName={overview.project.name}
+            isPm={isPm}
+            seesVariance={seesVariance}
+            archived={isReadOnly(overview.project)}
+            data={data}
+        />
+    );
 }

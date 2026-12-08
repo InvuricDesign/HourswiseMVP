@@ -15,7 +15,7 @@ const LIFECYCLE_REASONS: Record<string, string> = {
 };
 
 const PROJECT_COLUMNS =
-    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget_visibility, setup_marks, document_uploaders, plan_changes, archived_at, health_note, health_note_by, health_note_at, health_settings, client_status_hidden, source, created_at, updated_at";
+    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget_visibility, setup_marks, document_uploaders, plan_changes, archived_at, closed_at, closed_without_acceptance, health_note, health_note_by, health_note_at, health_settings, client_status_hidden, source, created_at, updated_at";
 
 type ProjectRow = {
     id: string;
@@ -42,6 +42,8 @@ type ProjectRow = {
     health_settings: unknown;
     client_status_hidden: boolean | null;
     archived_at: string | null;
+    closed_at?: string | null;
+    closed_without_acceptance?: string | null;
     source: ProjectRecord["source"];
     created_at: string;
     updated_at: string;
@@ -82,6 +84,8 @@ const toRecord = (r: ProjectRow, budget: BudgetRow | null = null, canSeeBudget =
     healthSettings: r.health_settings ?? {},
     clientStatusHidden: Boolean(r.client_status_hidden),
     archivedAt: r.archived_at,
+    closedAt: r.closed_at ?? null,
+    closedWithoutAcceptance: r.closed_without_acceptance ?? null,
     source: r.source,
     createdAt: r.created_at,
     updatedAt: r.updated_at,

@@ -45,7 +45,7 @@ export type ActionItem = {
     ownerName: string | null;
     dueDate: string | null;
     status: ActionStatus;
-    source: "manual" | "meeting" | "task" | "risk" | "check_in" | "next_step" | "gaps" | "change_request" | "baseline" | "sign_off";
+    source: "manual" | "meeting" | "task" | "risk" | "check_in" | "next_step" | "gaps" | "change_request" | "baseline" | "sign_off" | "closure";
     logEntryId: string | null;
     planItemId: string | null;
     riskId: string | null;

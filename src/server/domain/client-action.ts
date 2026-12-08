@@ -28,7 +28,7 @@ export const CLIENT_STATUS_WORDS: Record<ActionStatus, string> = {
     cancelled: "Cancelled",
 };
 
-export type SubjectType = "change_request" | "baseline" | "sign_off";
+export type SubjectType = "change_request" | "baseline" | "sign_off" | "closure";
 export type Question = { gapId: string | null; text: string };
 
 /* ------------------------------------ Status for clients ------------------------------------ */

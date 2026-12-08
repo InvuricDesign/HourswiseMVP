@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { type CapturePrefill, ChangeCaptureForm } from "@/components/hourswise/changes/change-capture-form";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { todayIn } from "@/lib/time-zones";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "New change request" };
@@ -52,7 +53,7 @@ export default async function NewChangePage({
     const people = (team?.members ?? []).filter((m) => m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email, role: m.role }));
     return (
         <>
-            <ProjectHeader projectId={id} projectName={overview.project.name} active="changes" archived={!!overview.project.archivedAt} />
+            <ProjectHeader projectId={id} projectName={overview.project.name} active="changes" archived={isReadOnly(overview.project)} />
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
                 <div className="hw-rise">
                     <a href={`/projects/${id}/changes`} className="text-sm font-semibold text-tertiary hover:text-secondary">

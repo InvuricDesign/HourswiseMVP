@@ -164,3 +164,14 @@ export async function demoVideoAction(projectId: string, demoId: string): Promis
     const r = await services.portalQuality.demoLink(projectId, demoId);
     return r.ok ? { ok: true, url: r.data } : { ok: false, message: r.error.message };
 }
+
+/** Accept a handover, or ask the PM a question about it (Spec D M17.05). */
+export async function respondHandoverPortalAction(projectId: string, response: "accepted" | "question", question: string | null): Promise<PortalDone> {
+    if (!uuid.safeParse(projectId).success || !["accepted", "question"].includes(response) || (question ?? "").length > 2000) return bad;
+    if (response === "question" && !question?.trim()) return { ok: false, message: "Write your question first." };
+    const { services } = await requirePortal();
+    const r = await services.closure.respondHandover(projectId, response, question?.trim() || null);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, message: response === "accepted" ? "Handover accepted. Thank you." : "Sent. The PM will answer." };
+}

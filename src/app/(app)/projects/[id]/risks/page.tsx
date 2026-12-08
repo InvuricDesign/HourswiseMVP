@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RegisterScreen } from "@/components/hourswise/risks/register-screen";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Risks and issues" };
@@ -21,7 +22,7 @@ export default async function RisksPage({ params, searchParams }: { params: Prom
             projectName={overview.project.name}
             data={data}
             initialItem={item && data.items.some((i) => i.id === item) ? item : null}
-            archived={!!overview.project.archivedAt}
+            archived={isReadOnly(overview.project)}
             scan={scan}
         />
     );

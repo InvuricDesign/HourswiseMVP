@@ -772,6 +772,19 @@ Closure proves everything promised was delivered or consciously accepted, record
 
 - Given all items complete and acceptance recorded, when Close is confirmed, then the project is Closed, read only, and no longer counts toward the limit.
 
+### M17 build notes (8 December 2026)
+
+How the build reads the spec where it was silent. Change any of these and the matching code changes too.
+
+- **Where it lives.** A Closure section on every project. Starting closure opens the checklist; nothing is stored about the checklist itself, it is worked out from the project on every view.
+- **What counts as complete.** A requirement is Complete when Verified, Unverified when Delivered. A deliverable is Complete when Done, its evidence is verified (or not needed) and the client signed it off; internal projects need no sign off. Milestones must be reached. Every open task, open defect, open risk, issue or blocker, pending client action, open change request and pending approval or sign off is listed as Incomplete with its owner, deadline and a link.
+- **Verify requirements.** AI compares open requirements with the evidence on their linked deliverables and only suggests; the PM marks each one verified (feature `closure_requirements`).
+- **Exceptions.** Any Incomplete or Unverified item can be accepted as an exception with a reason and the impact; Client facing ones are listed in the acceptance request and in the portal. Exceptions can be removed while the project is open.
+- **Summary.** Draft writes the internal summary, the client facing summary and lessons learned (feature `closure_summary`; without AI a plain draft from data). Drafts are marked for review and must be saved or kept before the acceptance request goes. The client facing text uses client visible facts only.
+- **Acceptance.** Client projects send an approve request to client users with Approver (backups apply, the first answer closes the rest). Internal projects name someone on the project other than the PM, who accepts or rejects on the Closure page. A rejection needs a reason and the PM can send again.
+- **Handover.** Notes are drafted the same way (feature `handover_notes`). The receiver is a project member or a client user; they accept or ask a question, and the PM is told. The pack downloads as a ZIP: a PDF index (notes, documents, decisions, changes, accepted exceptions, open defects, key contacts) and the latest version of each document. A client receiver's pack holds only what the portal shows them, without open defects.
+- **Close.** Available when every item is Complete or an exception, and the client accepted or the PM records why they are closing without acceptance. The project becomes read only (the database refuses changes), check-ins and digests stop, open closure requests are cancelled, everyone on it is told, and it no longer counts toward active projects. An Admin can reopen with a reason if the plan has room.
+
 ### M17 decisions needed
 
 All confirmed by Ankit on 7 December 2026.

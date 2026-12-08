@@ -13,6 +13,7 @@ import { countryOptions } from "@/lib/countries";
 import { workspaceDefaultsFor } from "@/lib/countries";
 import type { Invitation } from "@/server/domain/invitation";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
+import { portalClosureSample } from "../shell/closure-samples";
 import { portalQualitySample } from "../shell/quality-samples";
 import { portalReportsSample } from "../shell/report-samples";
 import { PORTAL_TODAY, portalHome, portalMe, portalProject } from "./portal-samples";
@@ -207,6 +208,7 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                     base={`/dev/onboarding?screen=${screen}`}
                     quality={screen === "portal-project-empty" ? { demos: [], defects: [] } : portalQualitySample()}
                     reports={screen === "portal-project-empty" ? [] : portalReportsSample()}
+                    closure={screen === "portal-project" ? portalClosureSample() : null}
                 />,
                 screen === "portal-preview" ? { projectId: "#", name: "Charito Reyes" } : null,
             );

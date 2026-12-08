@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChangeLogScreen } from "@/components/hourswise/changes/change-log-screen";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Changes" };
@@ -28,7 +29,7 @@ export default async function ChangesPage({
     if (!overview || !view) notFound();
     return (
         <>
-            <ProjectHeader projectId={id} projectName={overview.project.name} active="changes" archived={!!overview.project.archivedAt} />
+            <ProjectHeader projectId={id} projectName={overview.project.name} active="changes" archived={isReadOnly(overview.project)} />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
                 <div className="hw-rise">
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Changes</h1>

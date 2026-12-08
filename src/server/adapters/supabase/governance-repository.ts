@@ -293,7 +293,8 @@ export class SupabaseDigestSystemRepository implements DigestSystemRepository {
                     )
                     .eq("company_id", id)
                     .is("archived_at", null)
-                    .is("deleted_at", null),
+                    .is("deleted_at", null)
+                    .neq("status", "closed"),
                 this.db.from("project_members").select("project_id, user_id, role").eq("company_id", id),
                 this.db
                     .from("client_memberships")
@@ -413,9 +414,10 @@ export class SupabaseDigestSystemRepository implements DigestSystemRepository {
     async openClientActions(companyId: string) {
         const { data } = await this.db
             .from("action_items")
-            .select("id, project_id, title, owner_id, due_date, status, projects!inner(company_id, archived_at, deleted_at)")
+            .select("id, project_id, title, owner_id, due_date, status, projects!inner(company_id, archived_at, deleted_at, status)")
             .eq("projects.company_id", companyId)
             .is("projects.archived_at", null)
+            .neq("projects.status", "closed")
             .is("projects.deleted_at", null)
             .eq("for_client", true)
             .eq("status", "open")

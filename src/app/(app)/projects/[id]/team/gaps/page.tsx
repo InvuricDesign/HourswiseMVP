@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { GapsScreen } from "@/components/hourswise/coordination/gaps-screen";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
+import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Gaps" };
@@ -14,7 +15,7 @@ export default async function GapsPage({ params }: { params: Promise<{ id: strin
     const { company, services } = await requireWorkspace();
     const [overview, team, plan] = await Promise.all([services.projects.overview(id), services.people.team(id), services.plans.view(id, company)]);
     if (!overview) notFound();
-    const archived = !!overview.project.archivedAt;
+    const archived = isReadOnly(overview.project);
     const { gaps, canManage } = await services.coordination.gaps(company, id);
     const members = (team?.members ?? []).filter((m) => m.role !== "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email }));
     const load = canManage && !archived ? await services.workload.forProject(company, id, members, 1).catch(() => null) : null;

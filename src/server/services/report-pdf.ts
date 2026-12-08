@@ -127,3 +127,25 @@ export async function reportPdf(r: PdfReport): Promise<Uint8Array> {
     }
     return doc.save();
 }
+
+/** A plain document of titled sections of lines, for the handover pack's index (M17.05). */
+export async function listPdf(doc: {
+    workspace: string;
+    title: string;
+    subtitle: string;
+    sections: { title: string; lines: string[] }[];
+}): Promise<Uint8Array> {
+    const pdf = await PDFDocument.create();
+    pdf.setTitle(safe(doc.title));
+    pdf.setCreator("Hourswise");
+    const w = new Writer(pdf, await pdf.embedFont(StandardFonts.Helvetica), await pdf.embedFont(StandardFonts.HelveticaBold));
+    w.text(`${doc.workspace} on Hourswise`, { size: 9, color: MUTED, gap: 6 });
+    w.text(doc.title, { size: 20, bold: true });
+    w.text(doc.subtitle, { size: 11, color: MUTED, gap: 8 });
+    for (const s of doc.sections) {
+        w.rule();
+        w.text(s.title, { size: 13, bold: true, gap: 2 });
+        for (const l of s.lines.length ? s.lines : ["None."]) w.text(l.includes("\n") ? l : `- ${l}`, { indent: l.includes("\n") ? 0 : 6 });
+    }
+    return pdf.save();
+}

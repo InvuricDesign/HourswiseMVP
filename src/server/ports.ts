@@ -1518,3 +1518,83 @@ export type PortalReport = {
     summary: string | null;
     sections: import("@/server/domain/reports").ReportSection[];
 };
+
+/* ------------------------------ Closure and handover (Spec D M17) ------------------------------ */
+
+export type ClosureRecord = {
+    projectId: string;
+    startedAt: string;
+    internalSummary: string | null;
+    clientSummary: string | null;
+    lessons: string | null;
+    aiDrafted: { internal?: boolean; client?: boolean; lessons?: boolean; handover?: boolean };
+    acceptanceStatus: import("@/server/domain/closure").Acceptance;
+    acceptanceVersion: number;
+    acceptanceApprover: string | null;
+    acceptanceReason: string | null;
+    acceptanceBy: string | null;
+    acceptanceAt: string | null;
+    handoverNotes: string | null;
+    handoverReceiver: string | null;
+    handoverStatus: "not_sent" | "sent" | "accepted" | "question";
+    handoverQuestion: string | null;
+    handoverSentAt: string | null;
+    handoverAnsweredAt: string | null;
+};
+export type ClosurePatch = Partial<
+    Pick<
+        ClosureRecord,
+        | "internalSummary"
+        | "clientSummary"
+        | "lessons"
+        | "aiDrafted"
+        | "acceptanceStatus"
+        | "acceptanceVersion"
+        | "acceptanceApprover"
+        | "handoverNotes"
+        | "handoverReceiver"
+        | "handoverStatus"
+        | "handoverSentAt"
+    >
+>;
+/** What the closure needs beyond Quality: the plan, register, actions and changes, plus the handover pack's contents. */
+export type ClosureRawFacts = Omit<import("@/server/domain/closure").ClosureFacts, "projectId" | "kind" | "deliverables" | "defects"> & {
+    deliverableIds: string[];
+    plannedEnd: string | null;
+    scope: string | null;
+    changesApplied: { title: string; clientVisible: boolean }[];
+    risksClosed: number;
+    decisions: { title: string; occurredOn: string; clientVisible: boolean }[];
+    documents: { id: string; title: string; version: number; clientVisible: boolean; path: string; fileName: string }[];
+    contacts: { name: string; role: string | null; email: string | null }[];
+    allChanges: { number: number; title: string; status: string; clientVisible: boolean }[];
+    linkedRequirements: Record<string, string[]>;
+};
+export type PortalClosure = {
+    closedAt: string | null;
+    summary: string | null;
+    acceptance: import("@/server/domain/closure").Acceptance;
+    exceptions: { title: string; reason: string; impact: string }[];
+    handover: { status: "sent" | "accepted" | "question"; notes: string | null; question: string | null; sentAt: string | null } | null;
+};
+
+export interface ClosureRepository {
+    get(projectId: string): Promise<ClosureRecord | null>;
+    start(companyId: string, userId: string, projectId: string): Promise<Result<null>>;
+    update(projectId: string, patch: ClosurePatch): Promise<Result<null>>;
+    exceptions(projectId: string): Promise<import("@/server/domain/closure").ClosureException[]>;
+    addException(
+        companyId: string,
+        userId: string,
+        projectId: string,
+        e: { itemKey: string; itemTitle: string; reason: string; impact: string; clientFacing: boolean },
+    ): Promise<Result<null>>;
+    removeException(id: string): Promise<Result<null>>;
+    facts(projectId: string): Promise<ClosureRawFacts>;
+    setRequirementStatus(requirementId: string, status: "verified" | "delivered"): Promise<Result<null>>;
+    respond(projectId: string, response: "accepted" | "rejected", reason: string | null): Promise<Result<null>>;
+    respondHandover(projectId: string, response: "accepted" | "question", question: string | null): Promise<Result<null>>;
+    close(projectId: string, withoutAcceptance: string | null): Promise<Result<null>>;
+    reopen(projectId: string, reason: string): Promise<Result<null>>;
+    portalClosure(projectId: string, as: string | null): Promise<PortalClosure | null>;
+}
