@@ -52,3 +52,40 @@ export function wrapEmail(workspaceName: string, sectionsHtml: string): string {
         `</table></td></tr></table></body></html>`,
     ].join("");
 }
+
+/**
+ * A digest (Spec D M13.02): sections per project with short lines, each section linking to its page, and an
+ * unsubscribe link for digests only. The caller wraps it with `wrapEmail` (or it is queued and wrapped at send time).
+ */
+export function renderDigest(
+    d: { subject: string; intro: string; sections: { heading: string; link: string; lines: { text: string; strong?: boolean; tone?: "error" | "warning" }[] }[] },
+    o: { siteUrl: string; unsubscribeUrl: string | null; reason: string },
+): { html: string; text: string } {
+    const site = o.siteUrl.replace(/\/$/, "");
+    const tone = { error: "#B42318", warning: "#B54708" } as const;
+    const html = [
+        `<h1 style="margin:0 0 8px;color:#101828;font-size:18px;line-height:26px;font-weight:600">${escape(d.subject)}</h1>`,
+        `<p style="margin:0 0 16px;color:#475467;font-size:15px;line-height:22px">${escape(d.intro)}</p>`,
+        ...d.sections.map(
+            (s) =>
+                `<div style="margin:0 0 16px;padding:12px 16px;border:1px solid #EAECF0;border-radius:8px">` +
+                `<a href="${escape(site + s.link)}" style="color:#101828;font-size:15px;font-weight:600;text-decoration:none">${escape(s.heading)}</a>` +
+                `<ul style="margin:8px 0 0;padding:0 0 0 18px;color:#475467;font-size:14px;line-height:21px">` +
+                s.lines.map((l) => `<li style="${l.tone ? `color:${tone[l.tone]};` : ""}${l.strong ? "font-weight:600;" : ""}">${escape(l.text)}</li>`).join("") +
+                `</ul></div>`,
+        ),
+        `<p style="margin:16px 0 0;color:#667085;font-size:13px;line-height:18px">You're receiving this because ${escape(o.reason)}.` +
+            (o.unsubscribeUrl ? ` <a href="${escape(o.unsubscribeUrl)}" style="color:#667085">Unsubscribe from digests</a>.` : "") +
+            `</p>`,
+    ].join("");
+    const text = [
+        d.subject,
+        d.intro,
+        ...d.sections.map((s) => [`${s.heading} (${site}${s.link})`, ...s.lines.map((l) => `- ${l.text}`)].join("\n")),
+        `You're receiving this because ${o.reason}.`,
+        o.unsubscribeUrl ? `Unsubscribe from digests: ${o.unsubscribeUrl}` : "",
+    ]
+        .filter(Boolean)
+        .join("\n\n");
+    return { html, text };
+}

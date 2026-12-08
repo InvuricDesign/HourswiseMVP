@@ -23,6 +23,11 @@ export class ResendEmailSender implements EmailSender {
                     subject: email.subject,
                     html: email.html,
                     text: email.text,
+                    attachments: email.attachments?.map((a) => ({
+                        filename: a.filename,
+                        content: Buffer.from(a.content, "utf8").toString("base64"),
+                        content_type: a.contentType,
+                    })),
                 }),
                 signal: AbortSignal.timeout(15_000),
             });

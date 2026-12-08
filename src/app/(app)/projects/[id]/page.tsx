@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ProjectOverview } from "@/components/hourswise/projects/project-overview";
+import { overlapText } from "@/components/hourswise/governance/time-zones";
 import { requireWorkspace } from "@/server/session";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -34,6 +35,13 @@ export default async function ProjectPage({
     }
     const p = overview.project;
     const health = await services.health.forProject(p, company);
+    // Communication Window (Spec D M13.07) on client projects.
+    const window =
+        p.kind === "client"
+            ? await services.governance
+                  .window(company, p.id, (await services.availability.mine(company, user.id).catch(() => null))?.timezone ?? company.timezone ?? null)
+                  .catch(() => null)
+            : null;
     // The client portal shows a snapshot of this status (Spec D M14.02), refreshed when the team looks.
     if (p.kind === "client" && !p.archivedAt) await services.portal.recordStatus(p.id, health, p.clientStatusHidden);
     const owners = view?.owners ?? [];
@@ -71,6 +79,7 @@ export default async function ProjectPage({
                 canManage,
                 canSeeBudget: p.canSeeBudget,
                 archivedAt: p.archivedAt,
+                overlap: window ? overlapText(window) : null,
             }}
         />
     );

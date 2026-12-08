@@ -32,9 +32,12 @@ export const PortalHomeScreen = ({
     today,
     vendorName,
     colleagues = [],
+    colleaguesByProject = {},
     readOnly = false,
     projectHref = "/portal/projects/{id}",
 }: {
+    /** Client Executives can pass any action to someone in their organisation (M14.03, M13.03). */
+    colleaguesByProject?: Record<string, { userId: string; name: string }[]>;
     /** Where a project card goes; {id} is replaced (the gallery keeps its links inside the gallery). */
     projectHref?: string;
     home: PortalHome;
@@ -66,7 +69,7 @@ export const PortalHomeScreen = ({
                                 a={a}
                                 today={today}
                                 showProject
-                                colleagues={colleagues.filter((c) => c.userId !== a.ownerId)}
+                                colleagues={(colleaguesByProject[a.projectId] ?? colleagues).filter((c) => c.userId !== a.ownerId)}
                                 readOnly={readOnly}
                             />
                         ))}

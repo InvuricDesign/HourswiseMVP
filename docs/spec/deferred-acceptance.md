@@ -167,8 +167,7 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 
 - [ ] M08.05: the end of day summary also arrives in the PM's daily digest (M13.02). Today it shows on the Progress feed and as an in app notification.
 
-- [ ] M02.04.S1: Given changed governance defaults, when a new project is created, then its governance rules match them; existing projects keep theirs.
-- [ ] M04.03.S1: escalation prompt (type 1) is listed first; test 1 (overdue client action past threshold shows Escalate to the Client Executive) and test 2 (snooze until tomorrow, back the next day).
+- [ ] M02.04.S1: Given changed governance defaults, when a new project is created, then its governance rules match them; existing projects keep theirs. Built today: every project follows the workspace defaults live unless it overrides a setting, so existing projects also pick up a changed default. Ask Ankit which he wants (keeping theirs means copying the defaults into each project when it is created).
 - [ ] M04.03.S1 Internal Leadership version: escalations sent to clients this week.
 
 ### M14 Client portal
@@ -181,10 +180,26 @@ Still open:
 - [ ] M03.05: removing Approver from someone with pending approval requests asks the PM to reassign them.
 - [ ] M03.07: removing a client user flags their pending client actions and requests to the PM.
 - [ ] M03.03: a client's holidays are skipped when counting due dates and overdue days for client actions and approvals, and shown on the project timeline.
-- [ ] M04.03 type 3: a request that expired without an answer (needs the reminder rules of M13).
+- [ ] M04.03 type 3: a request that expired without an answer (needs the reminder decision above).
 - [ ] M09.01: a client visible log entry shows in the portal's Recent updates (decisions marked client visible show today; documents shared and milestones completed are not yet listed there).
-- [ ] M11.04 and M14.03: reminders and escalation for client actions and requests follow the governance rules (M13, Spec D Part 2).
+- [ ] M11.04 and M14.03: separate reminder emails for client actions and requests. Today the client's weekly digest lists everything overdue first and the PM is prompted to escalate (M13); ask Ankit whether a reminder email before the due date is also wanted, and how often.
 - [ ] M14.02.S2: timeline zoom, and a link from a moved item to the change that moved it (the first agreed date shows faintly today).
 - [ ] M14.05.S1: attachments on an approval request (the summary and version show today).
 - [ ] M14.06.S1: reports and demos in the portal (M15.04, M16.03); the tab shows an empty state until then.
 - [ ] M14 human testing with a real client account: answering, uploading, reassigning and away dates are checked by unit tests and the database functions, not yet in the live database, because test client accounts can't be created from here.
+
+### M13 Governance and communication
+
+Built in Spec D Part 2 (8 Dec 2026), removed from the M13 list above: escalation prompt type 1 (M04.03.S1 test 1 and the snooze test).
+
+Still open:
+
+- [ ] M13.02: digests are built and tested but are not sent until the Supabase service role key is added (setup list). Then check one real week: team, client, leadership and executive digests, and the unsubscribe link.
+- [ ] M13.02: reports shared this week in the client digest (M15.04).
+- [ ] M13.02: the AI end of day summary in the team digest (leadership digests include it today).
+- [ ] M13.03: overdue counts in Health, My work and the portal use the workspace calendar; the client's holidays are counted in the escalation prompt, the Escalate dialog and digests.
+- [ ] M13.03 Internal Leadership version of Needs your attention: escalations sent to clients this week (the leadership digest lists them today).
+- [ ] M13.04: invite a contact as a client user straight from Stakeholders (today: from the Team page).
+- [ ] M13.05: replies to emails sent from Hourswise arrive in the PM's inbox only; receiving them into Hourswise comes with integrations (Spec E).
+- [ ] M13.06: calendar busy times (Decision: integrations, Spec E).
+- [ ] M13 human testing: send a real escalation, message and meeting invite with the Resend key set, and check the client receives them.

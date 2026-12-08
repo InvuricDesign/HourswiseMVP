@@ -41,6 +41,9 @@ import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/che
 import { ClientService } from "@/server/services/client-service";
 import { CoordinationService } from "@/server/services/coordination-service";
 import { SupabasePortalRepository } from "@/server/adapters/supabase/portal-repository";
+import { SupabaseDigestSystemRepository, SupabaseGovernanceRepository } from "@/server/adapters/supabase/governance-repository";
+import { DigestJobs, DigestLinks, DigestSubscriptions } from "@/server/services/digest-jobs";
+import { GovernanceService } from "@/server/services/governance-service";
 import { PortalService } from "@/server/services/portal-service";
 import { DocumentReader } from "@/server/services/document-reader";
 import { DocumentService } from "@/server/services/document-service";
@@ -120,6 +123,35 @@ export const services = cache(async () => {
         portalRepo,
         riskRepo,
         docRepo,
+        { forProjects: (c, ids) => governance.rulesFor(c, ids) },
+    );
+    const governanceRepo = new SupabaseGovernanceRepository(db);
+    const governance: GovernanceService = new GovernanceService(
+        governanceRepo,
+        { plans: planRepo, health, risks: riskRepo, actions: coordinationRepo, repo: governanceRepo },
+        projectRepo,
+        planRepo,
+        coordinationRepo,
+        riskRepo,
+        people,
+        portalRepo,
+        notifications,
+        history,
+        emailSender(),
+        ai,
+        { addEntry: (ctx, projectId, e) => coordination.addEntry(ctx, projectId, e as never) },
+    ).withPeopleLookups(
+        async (company, ids) => new Map((await availabilityRepo.availability(company.id, ids)).map((a) => [a.userId, { zone: a.timezone, workingDays: a.workingDays }])),
+        async (company, ids, from) => {
+            const out = new Map<string, Set<string>>();
+            for (const l of await availabilityRepo.leave(company.id, { userIds: ids, from })) {
+                if (l.halfDay) continue;
+                const set = out.get(l.userId) ?? out.set(l.userId, new Set()).get(l.userId)!;
+                for (let d = Date.parse(`${l.fromDate}T00:00:00Z`), end = Date.parse(`${l.toDate}T00:00:00Z`); d <= end && set.size < 400; d += 86_400_000)
+                    set.add(new Date(d).toISOString().slice(0, 10));
+            }
+            return out;
+        },
     );
     const checkIns = new CheckInService(checkInRepo, notifications, history, new CheckInLinks(serverEnv.checkInLinkSecret), systemCheckIns());
     const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
@@ -191,6 +223,14 @@ export const services = cache(async () => {
         changes,
         riskScan,
         portal: new PortalService(portalRepo, storage),
+        governance,
+        digests: new DigestSubscriptions(
+            new DigestLinks(serverEnv.checkInLinkSecret),
+            (() => {
+                const system = getServiceSupabase();
+                return system ? new SupabaseDigestSystemRepository(system) : null;
+            })(),
+        ),
         reader,
         progress: new ProgressService(progressRepo, risks, notifications),
         workload,
@@ -237,5 +277,21 @@ export function jobRunner() {
           )
         : null;
     const checkIns = system ? new CheckInJobs(system.repo, system.notifications, new CheckInLinks(serverEnv.checkInLinkSecret), ai) : null;
-    return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailQueue(), emailSender(), serverEnv.siteUrl, Date.now, checkIns);
+    // Digests (Spec D M13.02) read every project with the privileged client.
+    const digests = db
+        ? (() => {
+              const plans = new SupabasePlanRepository(db);
+              const risks = new SupabaseRiskRepository(db);
+              const actions = new SupabaseCoordinationRepository(db);
+              const repo = new SupabaseGovernanceRepository(db);
+              return new DigestJobs(
+                  new SupabaseDigestSystemRepository(db),
+                  { plans, health: new HealthService(plans, risks, new SupabaseCheckInRepository(db), actions), risks, actions, repo },
+                  emailQueue(),
+                  new DigestLinks(serverEnv.checkInLinkSecret),
+                  serverEnv.siteUrl,
+              );
+          })()
+        : null;
+    return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailQueue(), emailSender(), serverEnv.siteUrl, Date.now, checkIns, digests);
 }

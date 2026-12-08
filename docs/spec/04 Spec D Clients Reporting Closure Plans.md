@@ -215,6 +215,17 @@ All confirmed by Ankit on 7 December 2026.
 3. Meeting slots use working hours, leave and holidays only until calendar integrations exist.
 4. F23 Communication Window means the overlap view plus the escalation path.
 
+### M13 build notes (8 December 2026)
+
+- **Where it lives:** the project's Communication section now has four tabs: Log (Spec C), Messages, Stakeholders (with the Time zones panel) and Governance. The overview of a client project shows when both sides are working.
+- **Governance (M13.01):** a project stores only what it overrides; everything else follows the workspace defaults (M02.04), and the screen marks overrides with Use default. Saving writes change history. Preview digest shows exactly what any team member, client user, Client Executive or leader would get for this project.
+- **Digests (M13.02):** built from structured data in one place (`domain/governance.ts`) and sent by the scheduled job in each person's time zone: the team at the start of their working day (not on leave or holidays), the weekly ones on the report day at 16:00. Clients get one digest per project. A digest with nothing new is recorded and not sent; the same period is never sent twice. Client digests contain no AI text and no internal reasons. Every digest has an unsubscribe link for digests only, which changes nothing until the person presses the button. Sending needs the Supabase service role key (setup list); Preview works without it.
+- **Escalation (M13.03):** at the threshold the PM's Needs your attention shows "Escalate?" naming the item, owner and days, counted on the workspace's working days plus the client's holidays. Escalate opens a template message (not AI) with recipients preselected per governance; the PM can edit both. The recipient gets an email and, for clients, the item marked "Escalated to you" in the portal with Reassign and Add a note. Dismissing hides the prompt for 2 working days; after an escalation the prompt returns 2 working days later as a second escalation. Blockers inside the team escalate to Internal Leadership from the register.
+- **Client working hours (Ankit, 8 Dec 2026):** the Communication Window and meeting slots use the workspace's working hours in the client's time zone; client organisations have no hours of their own.
+- **Stakeholders (M13.04):** team, client users and contacts without a login, each with an optional note on their part in decisions (team only). Contacts can get messages and meeting invites; giving one a login is done from the Team page.
+- **Messages (M13.05):** a rule draft from project data is always available; AI rewrites it on request (feature `message_draft`). Messages going to anyone on the client side use client visible facts only. Email goes from Hourswise in the PM's name with replies to the PM's inbox; messages sent elsewhere are logged with a date. Everything is kept in the project's communication log.
+- **Meetings (M13.06):** up to 5 slots inside everyone's working hours, avoiding leave and holidays, best overlap first, never two within an hour. The invite is a standard calendar file attached to the email, and the meeting is added to the Log for notes afterwards.
+
 ## M14 Client Portal
 
 The portal is where client users see where their projects stand and do what is asked of them. It must be understood without training, work well on a phone, and show nothing that isn't client visible. It carries the vendor's brand; Hourswise is a small "Powered by" mark.

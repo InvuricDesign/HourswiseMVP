@@ -12,7 +12,7 @@ const SKIPPED = "Skipped: SUPABASE_SERVICE_ROLE_KEY is not set.";
  * 2. Email system notifications that asked for it (join requests, requests for a new invite).
  * 3. Remove accounts never verified within 7 days (Spec A, M01.02).
  * 4. Check-ins: send at each person's time, remind, mark missed, end of day summaries (Spec C M08).
- * Later modules add overdue client actions and digests here.
+ * 5. Digests: each audience's digest at its time in each person's zone (Spec D M13.02).
  */
 export class JobRunner {
     constructor(
@@ -23,6 +23,8 @@ export class JobRunner {
         private readonly now: () => number = Date.now,
         /** Check-ins (Spec C M08): send, remind, mark missed, end of day summaries. */
         private readonly checkIns: { runAll(): Promise<JobReport[]> } | null = null,
+        /** Digests (Spec D M13.02): each audience's digest at its time in each person's zone. */
+        private readonly digests: { run(): Promise<JobReport> } | null = null,
     ) {}
 
     async runAll(): Promise<JobReport[]> {
@@ -32,9 +34,12 @@ export class JobRunner {
         const checkIns = this.checkIns
             ? await this.checkIns.runAll().catch((e) => [{ job: "check_ins", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` }])
             : [];
+        // Digests queue their emails before the send step, so they go out in this same run.
+        const digests = this.digests ? await this.digests.run().catch((e) => ({ job: "send_digests", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` })) : null;
         return [
             systemEmails,
             ...checkIns,
+            ...(digests ? [digests] : []),
             await this.sendDueEmails(),
             await this.purgeUnverified(),
             await this.purgeDeletedWorkspaces(),

@@ -5,6 +5,7 @@ import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { JoinRequestStatus } from "@/components/hourswise/onboarding/join-request-status";
 import { WelcomeFlow } from "@/components/hourswise/onboarding/welcome-flow";
 import { PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
+import { DigestUnsubscribe } from "@/components/hourswise/governance/digest-unsubscribe";
 import { PortalShell } from "@/components/hourswise/portal/portal-kit";
 import { PortalHomeScreen, PortalProjectScreen, PortalSettingsScreen, type PortalTab } from "@/components/hourswise/portal/portal-screens";
 import { WorkspaceDeleted } from "@/components/hourswise/settings/workspace-deleted";
@@ -179,6 +180,10 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                     home={portalHome(screen === "portal-empty")}
                     today={PORTAL_TODAY}
                     vendorName="Invuric Technologies"
+                    colleagues={[
+                        { userId: "c1", name: "Charito Reyes" },
+                        { userId: "c2", name: "Paul Tan" },
+                    ]}
                     readOnly
                     projectHref="/dev/onboarding?screen=portal-project"
                 />,
@@ -201,6 +206,8 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                 />,
                 screen === "portal-preview" ? { projectId: "#", name: "Charito Reyes" } : null,
             );
+        case "digest-unsubscribe":
+            return <DigestUnsubscribe token="sample" valid preview />;
         case "portal-settings":
             return portal(<PortalSettingsScreen me={portalMe} readOnly homeHref="/dev/onboarding?screen=portal-home" />);
         case "deleted-admin":

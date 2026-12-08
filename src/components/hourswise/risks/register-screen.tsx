@@ -8,6 +8,7 @@ import { deleteRiskAction, raiseRiskAction, riskToIssueAction, setRiskStatusActi
 import { Button } from "@/components/base/buttons/button";
 import { AiButton } from "@/components/hourswise/changes/change-dialogs";
 import { FormAlert } from "@/components/hourswise/forms";
+import { EscalateDialog } from "@/components/hourswise/governance/escalate-dialog";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
@@ -770,6 +771,7 @@ const RiskPanel = ({
     const [outcomeFor, setOutcomeFor] = useState<RiskStatus | null>(null);
     const [outcome, setOutcome] = useState("");
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const [escalating, setEscalating] = useState(false);
     const [clientAction, setClientAction] = useState<{ title: string; ownerId: string; kind: "task" | "upload" | "information"; dueDate: string } | null>(null);
     const [pending, start] = useTransition();
     const names = new Map(data.members.map((m) => [m.userId, m.name]));
@@ -945,6 +947,37 @@ const RiskPanel = ({
                             </div>
                         )}
                     </section>
+                )}
+
+                {data.canManage && item.type === "blocker" && isOpenStatus(item.status) && item.waitingOn !== "client" && (
+                    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-secondary px-3 py-2">
+                        <p className="min-w-0 flex-1 text-sm text-tertiary">Stuck inside the team? Ask Internal Leadership for help.</p>
+                        <Button size="sm" color="secondary" onClick={() => setEscalating(true)}>
+                            Escalate to leadership
+                        </Button>
+                    </div>
+                )}
+                {escalating && (
+                    <EscalateDialog
+                        target={{ riskId: item.id }}
+                        onClose={() => setEscalating(false)}
+                        onDone={(text) => (setEscalating(false), onDone(text, item.id))}
+                        preview={
+                            preview
+                                ? {
+                                      kind: "internal",
+                                      title: item.title,
+                                      ownerName: "Priya Nair",
+                                      daysOverdue: item.daysOpen,
+                                      round: 1,
+                                      choices: [{ userId: "l1", name: "Meera Iyer" }],
+                                      preselected: ["l1"],
+                                      blocks: null,
+                                      message: `Hi Meera,\n\n"${item.title}" on Flick Connect has been blocked for ${item.daysOpen} working days. Could you help unblock it?\n\nThank you,\nAsha Rao`,
+                                  }
+                                : null
+                        }
+                    />
                 )}
 
                 {item.outcome && !isOpenStatus(item.status) && (

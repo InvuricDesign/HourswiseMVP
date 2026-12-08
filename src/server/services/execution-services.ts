@@ -394,6 +394,11 @@ export class AvailabilityService {
         private readonly notifications: Notifier,
     ) {}
 
+    /** A person's own working pattern, or null when they haven't set one (their time zone for the Communication Window). */
+    async mine(company: { id: string }, userId: string): Promise<Availability | null> {
+        return (await this.repo.availability(company.id, [userId]))[0] ?? null;
+    }
+
     async save(ctx: Ctx, a: Availability): Promise<Result<null>> {
         if (a.hoursPerDay !== null && (a.hoursPerDay <= 0 || a.hoursPerDay > 24)) return fail("invalid", "Hours per day must be between 1 and 24.");
         if (a.workingDays && a.workingDays.length === 0) return fail("invalid", "Choose at least one working day.");

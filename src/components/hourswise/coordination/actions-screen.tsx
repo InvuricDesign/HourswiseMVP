@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/base/buttons/button";
 import { MeetingNotesDialog } from "@/components/hourswise/coordination/meeting-notes-dialog";
 import { FormAlert } from "@/components/hourswise/forms";
+import { EscalateDialog } from "@/components/hourswise/governance/escalate-dialog";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { CLIENT_KIND_LABELS, type ClientKind } from "@/server/domain/client-action";
@@ -62,9 +63,12 @@ export const ActionsScreen = ({
     phases,
     prefill = null,
     focus = null,
+    escalate = false,
     archived = false,
     preview = false,
 }: {
+    /** ?escalate=1 from the escalation prompt: opens Escalate for the focused action (M13.03). */
+    escalate?: boolean;
     /** ?action= from Needs your attention: opens that action. */
     focus?: string | null;
     projectId: string;
@@ -83,7 +87,8 @@ export const ActionsScreen = ({
         prefill ? { title: prefill.title, ownerId: "", ownerName: "", dueDate: "", logEntryId: prefill.logEntryId, source: prefill.source, ...blank } : null,
     );
     const [editing, setEditing] = useState<string | null>(null);
-    const [detail, setDetail] = useState<string | null>(focus && view.items.some((a) => a.id === focus) ? focus : null);
+    const [escalating, setEscalating] = useState<string | null>(escalate && focus && view.items.some((a) => a.id === focus) ? focus : null);
+    const [detail, setDetail] = useState<string | null>(!escalating && focus && view.items.some((a) => a.id === focus) ? focus : null);
     const [toPlan, setToPlan] = useState<string | null>(null);
     const [notes, setNotes] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -304,6 +309,21 @@ export const ActionsScreen = ({
                                             {a.status === "cancelled" ? ACTION_STATUS_LABELS.cancelled : (SOURCE[a.source] ?? "")}
                                         </td>
                                         <td className="px-4 py-2 text-right whitespace-nowrap">
+                                            {view.canManage &&
+                                                a.forClient &&
+                                                a.status === "open" &&
+                                                a.overdue &&
+                                                !archived &&
+                                                a.kind !== "approve" &&
+                                                a.kind !== "acknowledge" && (
+                                                    <button
+                                                        type="button"
+                                                        className="mr-3 text-sm font-semibold text-error-primary hover:underline"
+                                                        onClick={() => setEscalating(a.id)}
+                                                    >
+                                                        Escalate
+                                                    </button>
+                                                )}
                                             {view.canManage && a.status === "waiting" && !archived && (
                                                 <Button size="sm" onClick={() => run(() => confirmReceivedAction(a.id))} isDisabled={pending}>
                                                     Confirm received
@@ -483,6 +503,30 @@ export const ActionsScreen = ({
                 {opened && <ClientActionDetail projectId={projectId} a={opened} preview={preview} />}
             </Sheet>
 
+            {escalating && (
+                <EscalateDialog
+                    target={{ actionId: escalating }}
+                    onClose={() => setEscalating(null)}
+                    onDone={(text) => (setEscalating(null), setNotice({ tone: "success", text }))}
+                    preview={
+                        preview
+                            ? {
+                                  kind: "client",
+                                  title: view.items.find((a) => a.id === escalating)?.title ?? "",
+                                  ownerName: "Charito Reyes",
+                                  daysOverdue: 4,
+                                  round: 1,
+                                  choices: [{ userId: "x", name: "Paul Grant" }],
+                                  preselected: ["x"],
+                                  blocks: "Design the onboarding screens",
+                                  message:
+                                      'Hi Paul,\n\n"Upload the brand assets" (with Charito Reyes) is 4 working days overdue on Flick Connect. It is holding up Design the onboarding screens. Could you help get it moving, or let us know who should take it?\n\nThank you,\nAsha Rao',
+                              }
+                            : null
+                    }
+                />
+            )}
+
             <Sheet
                 open={!!toPlan}
                 onClose={() => setToPlan(null)}
@@ -541,6 +585,17 @@ const ClientActionDetail = ({ projectId, a, preview }: { projectId: string; a: A
                   : ACTION_STATUS_LABELS[a.status]}
         </p>
         {(a.details || a.summary) && <p className="whitespace-pre-wrap text-secondary">{a.details ?? a.summary}</p>}
+        {a.escalatedAt && (
+            <p className="rounded-lg bg-warning-primary px-3 py-2 text-warning-primary">
+                Escalated {(a.escalationRound ?? 1) > 1 ? `${a.escalationRound} times, last` : ""} on {fmt(a.escalatedAt.slice(0, 10))}.
+            </p>
+        )}
+        {a.clientFollowUp && (
+            <p>
+                <span className="block text-xs text-tertiary">The client's note{a.clientFollowUpAt ? `, ${fmt(a.clientFollowUpAt.slice(0, 10))}` : ""}</span>
+                <span className="whitespace-pre-wrap text-secondary">{a.clientFollowUp}</span>
+            </p>
+        )}
         {!!a.questions?.length && (
             <ol className="flex list-decimal flex-col gap-2 pl-5">
                 {a.questions.map((q, i) => (
