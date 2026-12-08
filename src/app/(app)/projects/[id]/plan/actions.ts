@@ -15,13 +15,18 @@ import { requireWorkspace } from "@/server/session";
 export type PlanActionResult =
     | { ok: true; message?: string; id?: string; flagged?: number; version?: number }
     | { ok: false; needsDecision: { changes: string[]; policy: "pm_decides" | "change_request" | "inform_only" } }
+    /** Raised as a change request (Spec C M11.01): nothing saved; open the request. */
+    | { ok: false; changeRequest: { id: string; number: number } }
     | { ok: false; message: string; code?: string; fieldErrors?: Record<string, string> };
 
 const refresh = (projectId: string) => revalidatePath(`/projects/${projectId}`, "layout");
 
 const answer = (projectId: string, r: Result<ChangeOutcome & { id?: string; shifted?: number }>, fallback?: string): PlanActionResult => {
     if (!r.ok) return { ok: false, message: r.error.message, code: r.error.code, fieldErrors: r.error.fieldErrors };
-    if (!r.data.saved) return { ok: false, needsDecision: { changes: r.data.changes, policy: r.data.policy } };
+    if (!r.data.saved)
+        return "changeRequestId" in r.data
+            ? { ok: false, changeRequest: { id: r.data.changeRequestId, number: r.data.number } }
+            : { ok: false, needsDecision: { changes: r.data.changes, policy: r.data.policy } };
     refresh(projectId);
     const flagged = r.data.flagged;
     const message =

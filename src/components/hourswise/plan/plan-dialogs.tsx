@@ -9,8 +9,20 @@ import { cx } from "@/utils/cx";
 
 /* -------------------------------- Change control -------------------------------- */
 
-export type ApplyNowRecord = { kind: "apply_now"; reason: string; agreedByUser: string | null; agreedByName: string | null; agreedHow: "email" | "call" | "meeting" | "other"; agreedOn: string; attachmentPath: null };
-export type PendingDecision = { changes: string[]; policy: "pm_decides" | "change_request" | "inform_only"; retry: (decision: ApplyNowRecord | { kind: "change_request" }) => Promise<string | null> };
+export type ApplyNowRecord = {
+    kind: "apply_now";
+    reason: string;
+    agreedByUser: string | null;
+    agreedByName: string | null;
+    agreedHow: "email" | "call" | "meeting" | "other";
+    agreedOn: string;
+    attachmentPath: null;
+};
+export type PendingDecision = {
+    changes: string[];
+    policy: "pm_decides" | "change_request" | "inform_only";
+    retry: (decision: ApplyNowRecord | { kind: "change_request" }) => Promise<string | null>;
+};
 
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const HOW = [
@@ -24,7 +36,17 @@ const HOW = [
  * "This changes the agreed plan" (M07.07.S2). Nothing is saved until the PM chooses: Apply now
  * (agreed outside Hourswise, recorded, client informed), Raise a change request (Spec C), or Undo.
  */
-export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: { pending: PendingDecision | null; clientPeople: { userId: string; name: string }[]; projectKind: "client" | "internal"; onClose: () => void }) => {
+export const DecisionDialog = ({
+    pending,
+    clientPeople,
+    projectKind,
+    onClose,
+}: {
+    pending: PendingDecision | null;
+    clientPeople: { userId: string; name: string }[];
+    projectKind: "client" | "internal";
+    onClose: () => void;
+}) => {
     const [mode, setMode] = useState<"choose" | "apply">("choose");
     const [reason, setReason] = useState("");
     const [who, setWho] = useState("");
@@ -46,13 +68,38 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
     const crOnly = pending.policy === "change_request";
     const stakeholder = projectKind === "internal" ? "the internal stakeholder" : "the client";
     const typedName = who === "typed" || clientPeople.length === 0;
-    const missing = !reason.trim() ? "Say why the plan changed." : typedName && !typed.trim() ? "Say who agreed." : !how ? "Pick how it was agreed." : !when ? "Pick when it was agreed." : null;
+    const missing = !reason.trim()
+        ? "Say why the plan changed."
+        : typedName && !typed.trim()
+          ? "Say who agreed."
+          : !how
+            ? "Pick how it was agreed."
+            : !when
+              ? "Pick when it was agreed."
+              : null;
 
     const apply = async () => {
         if (missing) return setError(missing);
         setBusy(true);
         setError(null);
-        const err = await pending.retry({ kind: "apply_now", reason: reason.trim(), agreedByUser: typedName ? null : who, agreedByName: typedName ? typed.trim() : null, agreedHow: how as ApplyNowRecord["agreedHow"], agreedOn: when, attachmentPath: null });
+        const err = await pending.retry({
+            kind: "apply_now",
+            reason: reason.trim(),
+            agreedByUser: typedName ? null : who,
+            agreedByName: typedName ? typed.trim() : null,
+            agreedHow: how as ApplyNowRecord["agreedHow"],
+            agreedOn: when,
+            attachmentPath: null,
+        });
+        setBusy(false);
+        if (err) setError(err);
+        else onClose();
+    };
+
+    const raise = async () => {
+        setBusy(true);
+        setError(null);
+        const err = await pending.retry({ kind: "change_request" });
         setBusy(false);
         if (err) setError(err);
         else onClose();
@@ -71,6 +118,11 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
                         {!crOnly && pending.policy !== "inform_only" && (
                             <Button size="md" color="tertiary" onClick={() => setMode("choose")}>
                                 Back
+                            </Button>
+                        )}
+                        {pending.policy === "inform_only" && (
+                            <Button size="md" color="tertiary" isDisabled={busy} onClick={raise}>
+                                Raise a change request
                             </Button>
                         )}
                         <Button size="md" color="secondary" onClick={onClose}>
@@ -100,19 +152,31 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
             {error && <FormAlert tone="error">{error}</FormAlert>}
             {mode === "choose" ? (
                 <div className="grid gap-3 sm:grid-cols-2">
-                    <button type="button" disabled={crOnly} onClick={() => setMode("apply")} className="flex flex-col gap-1 rounded-xl p-4 text-left ring-1 ring-secondary transition ring-inset hover:bg-primary_hover hover:ring-brand disabled:cursor-not-allowed disabled:opacity-50">
+                    <button
+                        type="button"
+                        disabled={crOnly}
+                        onClick={() => setMode("apply")}
+                        className="flex flex-col gap-1 rounded-xl p-4 text-left ring-1 ring-secondary transition ring-inset hover:bg-primary_hover hover:ring-brand disabled:cursor-not-allowed disabled:opacity-50"
+                    >
                         <CheckCircle className="size-5 text-fg-brand-primary" />
                         <span className="mt-1 font-display text-md font-semibold text-primary">Apply now</span>
-                        <span className="text-sm text-tertiary">Already agreed by email, call or in a meeting. Saved as a new baseline with a record, and {stakeholder} is informed.</span>
+                        <span className="text-sm text-tertiary">
+                            Already agreed by email, call or in a meeting. Saved as a new baseline with a record, and {stakeholder} is informed.
+                        </span>
                         {crOnly && <span className="text-sm font-medium text-warning-primary">This project sends every change through a change request.</span>}
                     </button>
-                    <div className="flex flex-col gap-1 rounded-xl p-4 opacity-70 ring-1 ring-secondary ring-inset" aria-disabled>
-                        <FileCheck02 className="size-5 text-fg-quaternary" />
-                        <span className="mt-1 flex items-center gap-2 font-display text-md font-semibold text-primary">
-                            Raise a change request <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-tertiary">Coming soon</span>
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={raise}
+                        className="flex flex-col gap-1 rounded-xl p-4 text-left ring-1 ring-secondary transition ring-inset hover:bg-primary_hover hover:ring-brand disabled:cursor-wait"
+                    >
+                        <FileCheck02 className="size-5 text-fg-brand-primary" />
+                        <span className="mt-1 font-display text-md font-semibold text-primary">Raise a change request</span>
+                        <span className="text-sm text-tertiary">
+                            Nothing changes yet. The request opens with this change filled in, to assess and agree with {stakeholder} first.
                         </span>
-                        <span className="text-sm text-tertiary">Ask {stakeholder} to approve it first. Arrives with change control.</span>
-                    </div>
+                    </button>
                 </div>
             ) : (
                 <div className="flex flex-col gap-4">
@@ -120,7 +184,14 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
                         <label htmlFor="apply-reason" className="mb-1.5 block text-sm font-medium text-secondary">
                             Why did it change?
                         </label>
-                        <textarea id="apply-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-lg px-3 py-2 text-sm shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand" placeholder="For example: the client asked to move launch after Diwali" />
+                        <textarea
+                            id="apply-reason"
+                            rows={2}
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            className="w-full rounded-lg px-3 py-2 text-sm shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                            placeholder="For example: the client asked to move launch after Diwali"
+                        />
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div>
@@ -137,7 +208,16 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
                                     <option value="typed">Someone else</option>
                                 </select>
                             )}
-                            {typedName && <input id={clientPeople.length ? "apply-who-name" : "apply-who"} aria-label="Name of who agreed" className={cx(field, clientPeople.length > 0 && "mt-2")} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Their name" />}
+                            {typedName && (
+                                <input
+                                    id={clientPeople.length ? "apply-who-name" : "apply-who"}
+                                    aria-label="Name of who agreed"
+                                    className={cx(field, clientPeople.length > 0 && "mt-2")}
+                                    value={typed}
+                                    onChange={(e) => setTyped(e.target.value)}
+                                    placeholder="Their name"
+                                />
+                            )}
                         </div>
                         <div>
                             <label htmlFor="apply-when" className="mb-1.5 block text-sm font-medium text-secondary">
@@ -150,7 +230,18 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
                         <legend className="mb-1.5 text-sm font-medium text-secondary">How?</legend>
                         <div className="flex flex-wrap gap-2">
                             {HOW.map(([v, l]) => (
-                                <button key={v} type="button" aria-pressed={how === v} onClick={() => setHow(v)} className={cx("rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition ring-inset", how === v ? "bg-brand-primary text-brand-secondary ring-brand-200" : "text-secondary ring-primary hover:bg-primary_hover")}>
+                                <button
+                                    key={v}
+                                    type="button"
+                                    aria-pressed={how === v}
+                                    onClick={() => setHow(v)}
+                                    className={cx(
+                                        "rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition ring-inset",
+                                        how === v
+                                            ? "bg-brand-primary text-brand-secondary ring-brand-200"
+                                            : "text-secondary ring-primary hover:bg-primary_hover",
+                                    )}
+                                >
                                     {l}
                                 </button>
                             ))}
@@ -167,12 +258,36 @@ export const DecisionDialog = ({ pending, clientPeople, projectKind, onClose }: 
 
 type CheckItem = { code: string; text: string; itemIds: string[] };
 
-export const ApproveDialog = ({ open, mustFix, outstanding, itemCount, span, busy, onClose, onApprove, onShow }: { open: boolean; mustFix: CheckItem[]; outstanding: CheckItem[]; itemCount: number; span: string; busy: boolean; onClose: () => void; onApprove: () => void; onShow: (ids: string[]) => void }) => (
+export const ApproveDialog = ({
+    open,
+    mustFix,
+    outstanding,
+    itemCount,
+    span,
+    busy,
+    onClose,
+    onApprove,
+    onShow,
+}: {
+    open: boolean;
+    mustFix: CheckItem[];
+    outstanding: CheckItem[];
+    itemCount: number;
+    span: string;
+    busy: boolean;
+    onClose: () => void;
+    onApprove: () => void;
+    onShow: (ids: string[]) => void;
+}) => (
     <Sheet
         open={open}
         onClose={onClose}
         title={mustFix.length ? "Fix these before approving" : "Approve the plan as baseline v1"}
-        description={mustFix.length ? "These stop the plan from being a usable baseline." : `The plan is saved as it is now (${itemCount} items, ${span}). Progress and changes are measured against it. Details can still be open.`}
+        description={
+            mustFix.length
+                ? "These stop the plan from being a usable baseline."
+                : `The plan is saved as it is now (${itemCount} items, ${span}). Progress and changes are measured against it. Details can still be open.`
+        }
         width="max-w-xl"
         actions={
             <>
@@ -220,7 +335,11 @@ export const ApproveDialog = ({ open, mustFix, outstanding, itemCount, span, bus
                                 <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-warning-solid" />
                                 <span className="flex-1">{o.text}</span>
                                 {o.itemIds.length > 0 && (
-                                    <button type="button" onClick={() => onShow(o.itemIds)} className="shrink-0 font-semibold text-brand-secondary hover:underline">
+                                    <button
+                                        type="button"
+                                        onClick={() => onShow(o.itemIds)}
+                                        className="shrink-0 font-semibold text-brand-secondary hover:underline"
+                                    >
                                         Show
                                     </button>
                                 )}
@@ -234,7 +353,9 @@ export const ApproveDialog = ({ open, mustFix, outstanding, itemCount, span, bus
             <div className="flex items-start gap-3 rounded-lg bg-secondary p-3 text-sm text-tertiary">
                 <Send01 className="mt-0.5 size-4 shrink-0 text-fg-quaternary" />
                 <span>
-                    After approval you'll be able to send the plan to the client to acknowledge or approve. <span className="font-medium text-secondary">Coming with the client portal.</span> Their response is recorded on the baseline, never required for it.
+                    After approval you'll be able to send the plan to the client to acknowledge or approve.{" "}
+                    <span className="font-medium text-secondary">Coming with the client portal.</span> Their response is recorded on the baseline, never
+                    required for it.
                 </span>
             </div>
         )}
@@ -272,7 +393,11 @@ export const DraftDialog = ({
         setPicked(new Set(sources.filter((s) => s.outcome === "read").map((s) => s.id)));
         setStart(projectStart ?? new Date().toISOString().slice(0, 10));
     }, [open, sources, projectStart]);
-    const radio = (on: boolean) => cx("flex flex-1 cursor-pointer flex-col gap-0.5 rounded-xl p-3 text-left ring-1 transition ring-inset", on ? "bg-brand-primary/40 ring-2 ring-brand" : "ring-secondary hover:bg-primary_hover");
+    const radio = (on: boolean) =>
+        cx(
+            "flex flex-1 cursor-pointer flex-col gap-0.5 rounded-xl p-3 text-left ring-1 transition ring-inset",
+            on ? "bg-brand-primary/40 ring-2 ring-brand" : "ring-secondary hover:bg-primary_hover",
+        );
     const unread = sources.filter((s) => s.outcome === null || s.outcome === "unreadable");
 
     return (
@@ -287,7 +412,15 @@ export const DraftDialog = ({
                     <Button size="md" color="secondary" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button size="md" iconLeading={Stars02} isLoading={busy} showTextWhileLoading isDisabled={!start} onClick={() => onDraft({ documentIds: readable.length ? [...picked] : null, startDate: start, detail, mode })} className="hw-gradient border-0 ring-0 hover:opacity-95">
+                    <Button
+                        size="md"
+                        iconLeading={Stars02}
+                        isLoading={busy}
+                        showTextWhileLoading
+                        isDisabled={!start}
+                        onClick={() => onDraft({ documentIds: readable.length ? [...picked] : null, startDate: start, detail, mode })}
+                        className="border-0 hw-gradient ring-0 hover:opacity-95"
+                    >
                         Draft
                     </Button>
                 </>
@@ -296,12 +429,19 @@ export const DraftDialog = ({
             <fieldset>
                 <legend className="mb-1.5 text-sm font-medium text-secondary">Sources</legend>
                 {readable.length === 0 ? (
-                    <p className="text-sm text-tertiary">No documents have been read yet, so AI will suggest a typical plan for this kind of project. Every item will be marked Suggested.</p>
+                    <p className="text-sm text-tertiary">
+                        No documents have been read yet, so AI will suggest a typical plan for this kind of project. Every item will be marked Suggested.
+                    </p>
                 ) : (
                     <div className="flex flex-col gap-1.5">
                         {readable.map((s) => (
                             <label key={s.id} className="flex items-center gap-3 rounded-lg px-3 py-2 ring-1 ring-secondary ring-inset">
-                                <input type="checkbox" className="accent-[var(--color-brand-600)]" checked={picked.has(s.id)} onChange={() => setPicked((p) => (p.has(s.id) ? new Set([...p].filter((x) => x !== s.id)) : new Set([...p, s.id])))} />
+                                <input
+                                    type="checkbox"
+                                    className="accent-[var(--color-brand-600)]"
+                                    checked={picked.has(s.id)}
+                                    onChange={() => setPicked((p) => (p.has(s.id) ? new Set([...p].filter((x) => x !== s.id)) : new Set([...p, s.id])))}
+                                />
                                 <span className="flex-1 truncate text-sm text-primary">{s.title}</span>
                                 {s.outcome === "not_project" && <span className="text-xs text-warning-primary">Not a project document</span>}
                             </label>
@@ -309,7 +449,11 @@ export const DraftDialog = ({
                         {picked.size === 0 && <p className="text-sm text-tertiary">With no documents ticked, AI suggests a typical plan.</p>}
                     </div>
                 )}
-                {unread.length > 0 && <p className="mt-1.5 text-xs text-quaternary">Not read yet, so not offered: {unread.map((u) => u.title).join(", ")}. Read them in Documents first.</p>}
+                {unread.length > 0 && (
+                    <p className="mt-1.5 text-xs text-quaternary">
+                        Not read yet, so not offered: {unread.map((u) => u.title).join(", ")}. Read them in Documents first.
+                    </p>
+                )}
             </fieldset>
             <div>
                 <label htmlFor="draft-start" className="mb-1.5 block text-sm font-medium text-secondary">
@@ -321,7 +465,12 @@ export const DraftDialog = ({
             <fieldset>
                 <legend className="mb-1.5 text-sm font-medium text-secondary">Level of detail</legend>
                 <div className="flex gap-2">
-                    <button type="button" aria-pressed={detail === "milestones"} onClick={() => setDetail("milestones")} className={radio(detail === "milestones")}>
+                    <button
+                        type="button"
+                        aria-pressed={detail === "milestones"}
+                        onClick={() => setDetail("milestones")}
+                        className={radio(detail === "milestones")}
+                    >
                         <span className="text-sm font-semibold text-primary">Phases and milestones</span>
                         <span className="text-sm text-tertiary">The shape of the plan</span>
                     </button>
@@ -352,7 +501,17 @@ export const DraftDialog = ({
 
 /* ------------------------------- Delete a phase ------------------------------- */
 
-export const DeletePhaseDialog = ({ phase, others, onClose, onChoose }: { phase: { id: string; title: string; count: number } | null; others: { id: string; title: string }[]; onClose: () => void; onChoose: (choice: { moveTo: string } | "delete") => void }) => {
+export const DeletePhaseDialog = ({
+    phase,
+    others,
+    onClose,
+    onChoose,
+}: {
+    phase: { id: string; title: string; count: number } | null;
+    others: { id: string; title: string }[];
+    onClose: () => void;
+    onChoose: (choice: { moveTo: string } | "delete") => void;
+}) => {
     const [moveTo, setMoveTo] = useState("");
     useEffect(() => setMoveTo(others[0]?.id ?? ""), [phase, others]);
     if (!phase) return null;
@@ -400,7 +559,17 @@ export const DeletePhaseDialog = ({ phase, others, onClose, onChoose }: { phase:
 
 /* ------------------------------- Finish review ------------------------------- */
 
-export const FinishReviewDialog = ({ counts, busy, onClose, onFinish }: { counts: { kept: number; discarded: number; replaced: number } | null; busy: boolean; onClose: () => void; onFinish: () => void }) => {
+export const FinishReviewDialog = ({
+    counts,
+    busy,
+    onClose,
+    onFinish,
+}: {
+    counts: { kept: number; discarded: number; replaced: number } | null;
+    busy: boolean;
+    onClose: () => void;
+    onFinish: () => void;
+}) => {
     if (!counts) return null;
     return (
         <Sheet

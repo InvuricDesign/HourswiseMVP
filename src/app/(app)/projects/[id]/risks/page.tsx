@@ -10,7 +10,18 @@ export default async function RisksPage({ params, searchParams }: { params: Prom
     const [{ id }, { item }] = await Promise.all([params, searchParams]);
     if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
     const { company, services } = await requireWorkspace();
-    const [overview, data] = await Promise.all([services.projects.overview(id), services.risks.register(company, id)]);
+    const [overview, data, ai] = await Promise.all([services.projects.overview(id), services.risks.register(company, id), services.ai.status(company.id)]);
     if (!overview || !data) notFound();
-    return <RegisterScreen projectId={id} projectName={overview.project.name} data={data} initialItem={item && data.items.some((i) => i.id === item) ? item : null} archived={!!overview.project.archivedAt} />;
+    // Scan for risks (M10.05) is for the PM; the last scan is shown again until something changes.
+    const scan = data.canManage ? { aiAvailable: ai.available, latest: await services.riskScan.latest(id) } : null;
+    return (
+        <RegisterScreen
+            projectId={id}
+            projectName={overview.project.name}
+            data={data}
+            initialItem={item && data.items.some((i) => i.id === item) ? item : null}
+            archived={!!overview.project.archivedAt}
+            scan={scan}
+        />
+    );
 }

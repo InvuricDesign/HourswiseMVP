@@ -123,6 +123,13 @@ export class HomeService {
             capacity?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
             /** Spec C Part 4: overdue action items and coordination gaps. */
             coordination?: { attentionFor(company: CompanyRecord, led: { id: string; name: string }[]): Promise<AttentionItem[]> };
+            /** Spec C Part 5: deferred change requests whose revisit date has come (M11.03). */
+            changes?: {
+                deferredDue(
+                    projectIds: string[],
+                    today: string,
+                ): Promise<{ id: string; projectId: string; number: number; title: string; deferUntil: string }[]>;
+            };
         } | null = null,
     ) {}
 
@@ -214,6 +221,26 @@ export class HomeService {
             }
         }
         if (ci && led.length) out.push(...(await this.checkInItems(ci, company, led, plans, today).catch(() => [])));
+        if (this.execution.changes && led.length) {
+            const names = new Map(led.map((p) => [p.id, p.name]));
+            for (const c of await this.execution.changes
+                .deferredDue(
+                    led.map((p) => p.id),
+                    today,
+                )
+                .catch(() => []))
+                out.push({
+                    key: `change_deferred:${c.id}:${c.deferUntil}`,
+                    type: "change_deferred",
+                    title: `CR-${String(c.number).padStart(2, "0")} ${c.title} is due for another look`,
+                    detail: `Deferred until ${c.deferUntil}`,
+                    projectId: c.projectId,
+                    projectName: names.get(c.projectId) ?? null,
+                    since: c.deferUntil,
+                    action: { label: "Open", href: `/projects/${c.projectId}/changes/${c.id}` },
+                    level: 1,
+                });
+        }
         if (this.execution.coordination && led.length)
             out.push(
                 ...(await this.execution.coordination

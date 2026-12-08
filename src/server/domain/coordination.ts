@@ -29,7 +29,7 @@ export type LogEntry = {
     createdBy: string | null;
     createdAt: string;
     updatedAt: string;
-    links: { planItemIds: string[]; riskIds: string[]; documentIds: string[] };
+    links: { planItemIds: string[]; riskIds: string[]; documentIds: string[]; changeRequestIds?: string[] };
 };
 
 export const ACTION_STATUSES = ["open", "done", "cancelled"] as const;

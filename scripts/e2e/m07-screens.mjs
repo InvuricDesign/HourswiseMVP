@@ -179,7 +179,10 @@ check(
         (await decide.getByRole("button", { name: "Undo" }).isVisible()),
     "Apply now, Raise a change request and Undo are offered",
 );
-check(await decide.getByText("Coming soon").isVisible(), "change requests are marked as coming (Spec C)");
+check(
+    (await decide.getByRole("button", { name: /Raise a change request/ }).isEnabled()) && !(await decide.getByText("Coming soon").count()),
+    "Raise a change request is live (Spec C M11)",
+);
 await decide
     .getByRole("button", { name: /Apply now/ })
     .first()

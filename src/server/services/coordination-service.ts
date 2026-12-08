@@ -181,23 +181,37 @@ export class CoordinationService {
     async recordAppliedChange(
         ctx: Ctx,
         projectId: string,
-        d: { changes: string[]; reason: string; agreedBy: string | null; agreedHow: string | null; agreedOn: string; version: number },
+        d: {
+            changes: string[];
+            reason: string;
+            agreedBy: string | null;
+            agreedHow: string | null;
+            agreedOn: string;
+            version: number;
+            /** Set when a change request was applied (M11.05): the entry names and links it. */
+            changeRequest?: { id: string; code: string; title: string; agreed: string };
+        },
     ) {
+        const cr = d.changeRequest;
         await this.repo.addEntry(ctx.company.id, ctx.user.id, {
             projectId,
             kind: "decision",
             meetingId: null,
-            title: `Plan changed: ${d.changes.join("; ")}`.slice(0, 200),
+            title: (cr ? `${cr.code} applied: ${cr.title}` : `Plan changed: ${d.changes.join("; ")}`).slice(0, 200),
             occurredOn: d.agreedOn,
             attendees: [],
             notes: null,
             decidedBy: d.agreedBy,
             decidedByUserId: null,
-            context: `${d.reason}${d.agreedHow ? ` Agreed by ${d.agreedHow}.` : ""} Saved as baseline v${d.version}.`.slice(0, 4000),
+            context: (cr
+                ? `${cr.agreed}. ${d.changes.length ? `${d.changes.join("; ")}. ` : ""}Saved as baseline v${d.version}.`
+                : `${d.reason}${d.agreedHow ? ` Agreed by ${d.agreedHow}.` : ""} Saved as baseline v${d.version}.`
+            ).slice(0, 4000),
             sourceDocumentId: null,
-            sourceLink: `/projects/${projectId}/plan/baselines`,
+            sourceLink: cr ? `/projects/${projectId}/changes/${cr.id}` : `/projects/${projectId}/plan/baselines`,
             clientVisible: false,
             origin: "apply_now",
+            ...(cr ? { links: { planItemIds: [], riskIds: [], documentIds: [], changeRequestIds: [cr.id] } } : {}),
         });
     }
 

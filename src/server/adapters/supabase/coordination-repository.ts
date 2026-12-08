@@ -5,7 +5,7 @@ import type { CoordinationRepository, NewActionItem, NewLogEntry } from "@/serve
 import { GENERIC_ERROR, type Result, fail, ok } from "@/server/result";
 
 const ENTRY_COLUMNS =
-    "id, project_id, kind, meeting_id, title, occurred_on, attendees, notes, decided_by, decided_by_user, context, source_document_id, source_link, client_visible, origin, created_by, created_at, updated_at, log_entry_links(plan_item_id, risk_id, document_id)";
+    "id, project_id, kind, meeting_id, title, occurred_on, attendees, notes, decided_by, decided_by_user, context, source_document_id, source_link, client_visible, origin, created_by, created_at, updated_at, log_entry_links(plan_item_id, risk_id, document_id, change_request_id)";
 
 type EntryRow = {
     id: string;
@@ -26,7 +26,7 @@ type EntryRow = {
     created_by: string | null;
     created_at: string;
     updated_at: string;
-    log_entry_links: { plan_item_id: string | null; risk_id: string | null; document_id: string | null }[] | null;
+    log_entry_links: { plan_item_id: string | null; risk_id: string | null; document_id: string | null; change_request_id: string | null }[] | null;
 };
 
 const toEntry = (r: EntryRow): LogEntry => {
@@ -54,6 +54,7 @@ const toEntry = (r: EntryRow): LogEntry => {
             planItemIds: links.map((l) => l.plan_item_id).filter((x): x is string => !!x),
             riskIds: links.map((l) => l.risk_id).filter((x): x is string => !!x),
             documentIds: links.map((l) => l.document_id).filter((x): x is string => !!x),
+            changeRequestIds: links.map((l) => l.change_request_id).filter((x): x is string => !!x),
         },
     };
 };
@@ -179,6 +180,7 @@ export class SupabaseCoordinationRepository implements CoordinationRepository {
             ...links.planItemIds.map((plan_item_id) => ({ entry_id: entryId, plan_item_id })),
             ...links.riskIds.map((risk_id) => ({ entry_id: entryId, risk_id })),
             ...links.documentIds.map((document_id) => ({ entry_id: entryId, document_id })),
+            ...(links.changeRequestIds ?? []).map((change_request_id) => ({ entry_id: entryId, change_request_id })),
         ];
         if (!rows.length) return ok(null);
         const { error } = await this.db.from("log_entry_links").insert(rows);

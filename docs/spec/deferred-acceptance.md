@@ -121,13 +121,13 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 
 ### Spec B links into Spec C and D (decision of 9 Dec 2026: shown, marked as coming)
 
-- [ ] M06.02 and M07.07.S2: Raise a change request (Spec C, M11).
+- [x] M06.02 and M07.07.S2: Raise a change request (8 Dec 2026, Spec C Part 5).
 - [ ] M06.06 and M07.07.S1: Send to the client as a client action or approval request, and the client's answers (Spec D, M14).
 
 ### Spec B part 3 (M07), built 8 Dec 2026: what can't pass yet
 
 - [x] M07.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract,plan`): each project document gets a draft from its summary in one AI run, no item before the start date, every item from a document or Suggested; the non project document gets no draft (8 Dec 2026: 58 of 58 checks; plans took 15 to 55 seconds, the 32 page SOW 96 seconds; 19 AI runs, 41 credits).
-- [ ] M07.07.S2: Apply now's optional attachment (the email as PDF) arrives with change control (M11). Today the PM says in Why where the email is.
+- [ ] M07.07.S2: Apply now's optional attachment (the email as PDF) on the plan prompt. Built on a change request's Apply now (M11.05, 8 Dec 2026); the plan prompt's Apply now still asks the PM to say in Why where the email is.
 - [ ] M07.07.S2: client users see the change in the portal timeline (Spec D, M14). They already get the notification.
 - [ ] M07.07.S1: Given Send to client with Approve, when the client approves in the portal, then the baseline shows "Approved by Paul, 9 Dec 2026" (Spec D, M14; the field exists on every baseline).
 - [ ] M07.03: the Gantt shows a client view in the portal itself (Spec D). The Client view switch on the plan already shows exactly what they will see.
@@ -189,3 +189,8 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M04.04.S1: PM's "Requests I'm chasing" group lists client actions and approvals they sent.
 - [ ] M09.02: Given an action owned by Charito (client), when kept, then it appears in her portal as a client action, with reminders and escalation. The action is stored and readable by her today; the portal shows it with M14.
 - [ ] M09.01: a client visible log entry shows in the portal (the PM can mark it today).
+- [ ] M11.04 AC: Given an Approve request, when Paul approves in the portal, then the change request shows "Approved by Paul" with the date and the version he saw. The answer function, the version check and the screen are built; the portal button arrives with M14.
+- [ ] M11.04: reminders and escalation for a change request the client hasn't answered follow the governance rules (M13, M14).
+- [ ] M11.01: a client user requests a change from the portal; it arrives as a Captured request (source "portal" is ready).
+- [ ] M11.07: the portal shows client visible changes that were sent, agreed or applied.
+- [ ] M03.05.S1 (respond side): the database answer function also checks Approver when the portal adds the client's own approval. Sending already lets only approvers be asked to approve.

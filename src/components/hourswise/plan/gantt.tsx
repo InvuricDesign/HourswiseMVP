@@ -70,13 +70,43 @@ type Props = {
     onAddingChange: (row: AddingRow) => void;
 };
 
-type Row = { kind: "phase"; item: GanttItem; childCount: number } | { kind: "item"; item: GanttItem; index: number } | { kind: "add"; parentId: string } | { kind: "addPhase" };
+type Row =
+    | { kind: "phase"; item: GanttItem; childCount: number }
+    | { kind: "item"; item: GanttItem; index: number }
+    | { kind: "add"; parentId: string }
+    | { kind: "addPhase" };
 
 const TYPE_ICON = { task: CheckSquare, milestone: Flag05, deliverable: Package } as const;
 const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 export const Gantt = memo(function Gantt(props: Props) {
-    const { items, dependencies, phaseSpans, critical, showCritical, flagged, workingDays, holidays = [], projectStart, projectEnd, zoom, baselineBars, baselineLabel = "Baseline", selectedId, readOnly = false, decisions = {}, onDecide, onSelect, onChangeDates, onLink, onMove, onQuickAdd, onAddPhase, adding, onAddingChange: setAdding } = props;
+    const {
+        items,
+        dependencies,
+        phaseSpans,
+        critical,
+        showCritical,
+        flagged,
+        workingDays,
+        holidays = [],
+        projectStart,
+        projectEnd,
+        zoom,
+        baselineBars,
+        baselineLabel = "Baseline",
+        selectedId,
+        readOnly = false,
+        decisions = {},
+        onDecide,
+        onSelect,
+        onChangeDates,
+        onLink,
+        onMove,
+        onQuickAdd,
+        onAddPhase,
+        adding,
+        onAddingChange: setAdding,
+    } = props;
     const dayWidth = DAY_WIDTH[zoom];
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
     const [preview, setPreview] = useState<{ id: string; startDate: string; endDate: string } | null>(null);
@@ -133,7 +163,7 @@ export const Gantt = memo(function Gantt(props: Props) {
         see(projectStart);
         see(projectEnd);
         const today = toDay(new Date().toISOString().slice(0, 10));
-        if (!Number.isFinite(min)) (min = today), (max = today + 42);
+        if (!Number.isFinite(min)) ((min = today), (max = today + 42));
         const start = min - 7 - weekdayOf(min - 7);
         const end = Math.max(max + 21, start + 56);
         return { start, end, days: end - start + 1 };
@@ -155,7 +185,18 @@ export const Gantt = memo(function Gantt(props: Props) {
      * Drag a bar to move or resize. While dragging only the held bar moves (its style is set
      * directly), so a 300 item plan stays smooth; the chart redraws once, on release (M07.03).
      */
-    const drag = useRef<{ id: string; mode: "move" | "start" | "end"; originX: number; startDate: string; endDate: string; moved: boolean; el: HTMLElement; left: number; width: number; last: { startDate: string; endDate: string } } | null>(null);
+    const drag = useRef<{
+        id: string;
+        mode: "move" | "start" | "end";
+        originX: number;
+        startDate: string;
+        endDate: string;
+        moved: boolean;
+        el: HTMLElement;
+        left: number;
+        width: number;
+        last: { startDate: string; endDate: string };
+    } | null>(null);
     const onPointerDown = (e: ReactPointerEvent, item: GanttItem, mode: "move" | "start" | "end") => {
         if (!item.startDate || !item.endDate) return;
         e.stopPropagation();
@@ -163,7 +204,18 @@ export const Gantt = memo(function Gantt(props: Props) {
         const el = (e.target as HTMLElement).closest<HTMLElement>("[data-bar]");
         if (!el) return;
         (e.target as Element).setPointerCapture(e.pointerId);
-        drag.current = { id: item.id, mode, originX: e.clientX, startDate: item.startDate, endDate: item.endDate, moved: false, el, left: el.offsetLeft, width: el.offsetWidth, last: { startDate: item.startDate, endDate: item.endDate } };
+        drag.current = {
+            id: item.id,
+            mode,
+            originX: e.clientX,
+            startDate: item.startDate,
+            endDate: item.endDate,
+            moved: false,
+            el,
+            left: el.offsetLeft,
+            width: el.offsetWidth,
+            last: { startDate: item.startDate, endDate: item.endDate },
+        };
     };
     const onPointerMove = (e: ReactPointerEvent) => {
         if (linking && timeline.current) {
@@ -176,7 +228,7 @@ export const Gantt = memo(function Gantt(props: Props) {
         const delta = Math.round((e.clientX - d.originX) / dayWidth);
         if (delta !== 0) d.moved = true;
         let { startDate, endDate } = d;
-        if (d.mode === "move") (startDate = addDays(d.startDate, delta)), (endDate = addDays(d.endDate, delta));
+        if (d.mode === "move") ((startDate = addDays(d.startDate, delta)), (endDate = addDays(d.endDate, delta)));
         if (d.mode === "end") endDate = addDays(d.endDate, delta) < d.startDate ? d.startDate : addDays(d.endDate, delta);
         if (d.mode === "start") startDate = addDays(d.startDate, delta) > d.endDate ? d.endDate : addDays(d.startDate, delta);
         if (startDate === d.last.startDate && endDate === d.last.endDate) return;
@@ -222,7 +274,8 @@ export const Gantt = memo(function Gantt(props: Props) {
 
     /* Reorder: Alt + Up or Down on a focused row; at the edge of a phase it moves to the next one. */
     const phases = useMemo(() => items.filter((i) => i.type === "phase").sort((a, b) => a.sortOrder - b.sortOrder), [items]);
-    const siblingsOf = (item: GanttItem) => items.filter((i) => i.parentId === item.parentId && (i.type === "phase") === (item.type === "phase")).sort((a, b) => a.sortOrder - b.sortOrder);
+    const siblingsOf = (item: GanttItem) =>
+        items.filter((i) => i.parentId === item.parentId && (i.type === "phase") === (item.type === "phase")).sort((a, b) => a.sortOrder - b.sortOrder);
     const onRowKey = (e: React.KeyboardEvent, item: GanttItem) => {
         if (readOnly || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
         e.preventDefault();
@@ -257,7 +310,11 @@ export const Gantt = memo(function Gantt(props: Props) {
         if (!moving || !over || (over.kind !== "item" && over.kind !== "phase" && over.kind !== "add")) return;
         if (moving.type === "phase") {
             if (over.kind !== "phase") return;
-            return onMove(moving.id, null, siblingsOf(moving).findIndex((s) => s.id === over.item.id));
+            return onMove(
+                moving.id,
+                null,
+                siblingsOf(moving).findIndex((s) => s.id === over.item.id),
+            );
         }
         if (over.kind === "phase") return onMove(moving.id, over.item.id, 0);
         if (over.kind === "add") return onMove(moving.id, over.parentId, items.filter((i) => i.parentId === over.parentId && i.id !== moving.id).length);
@@ -271,7 +328,11 @@ export const Gantt = memo(function Gantt(props: Props) {
         while (d <= range.end) {
             const date = new Date(d * 86_400_000);
             const next = Math.min(range.end + 1, Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / 86_400_000));
-            out.push({ label: date.toLocaleDateString(undefined, { month: zoom === "month" ? "short" : "long", year: "numeric", timeZone: "UTC" }), left: (d - range.start) * dayWidth, width: (next - d) * dayWidth });
+            out.push({
+                label: date.toLocaleDateString(undefined, { month: zoom === "month" ? "short" : "long", year: "numeric", timeZone: "UTC" }),
+                left: (d - range.start) * dayWidth,
+                width: (next - d) * dayWidth,
+            });
             d = next;
         }
         return out;
@@ -281,7 +342,8 @@ export const Gantt = memo(function Gantt(props: Props) {
         const out: { label: string; left: number; off: boolean; day: number }[] = [];
         for (let d = range.start; d <= range.end; d++) {
             const show = zoom === "day" || (zoom === "week" && weekdayOf(d) === 0);
-            if (show || isOff(d)) out.push({ label: show ? String(new Date(d * 86_400_000).getUTCDate()) : "", left: (d - range.start) * dayWidth, off: isOff(d), day: d });
+            if (show || isOff(d))
+                out.push({ label: show ? String(new Date(d * 86_400_000).getUTCDate()) : "", left: (d - range.start) * dayWidth, off: isOff(d), day: d });
         }
         return out;
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -298,23 +360,39 @@ export const Gantt = memo(function Gantt(props: Props) {
     const isCritical = (id: string) => showCritical && critical.has(id);
 
     return (
-        <div ref={scroller} className="relative overflow-auto rounded-xl border border-secondary bg-primary" style={{ maxHeight: "calc(100dvh - 280px)" }} data-gantt>
+        <div
+            ref={scroller}
+            className="relative overflow-auto rounded-xl border border-secondary bg-primary"
+            style={{ maxHeight: "calc(100dvh - 280px)" }}
+            data-gantt
+        >
             <div className="relative" style={{ width: LEFT + width, minHeight: HEADER + height }}>
                 {/* Header */}
                 <div className="sticky top-0 z-30 flex border-b border-secondary bg-primary" style={{ height: HEADER }}>
-                    <div className="sticky left-0 z-40 flex items-end border-r border-secondary bg-primary px-4 pb-2 text-xs font-medium text-tertiary" style={{ width: LEFT, minWidth: LEFT }}>
+                    <div
+                        className="sticky left-0 z-40 flex items-end border-r border-secondary bg-primary px-4 pb-2 text-xs font-medium text-tertiary"
+                        style={{ width: LEFT, minWidth: LEFT }}
+                    >
                         Work
                     </div>
                     <div className="relative" style={{ width }}>
                         {months.map((m) => (
-                            <div key={m.left} className="absolute top-0 truncate border-l border-secondary px-2 pt-2 text-xs font-semibold text-secondary" style={{ left: m.left, width: m.width }}>
+                            <div
+                                key={m.left}
+                                className="absolute top-0 truncate border-l border-secondary px-2 pt-2 text-xs font-semibold text-secondary"
+                                style={{ left: m.left, width: m.width }}
+                            >
                                 {m.label}
                             </div>
                         ))}
                         {ticks
                             .filter((t) => t.label)
                             .map((t) => (
-                                <div key={t.day} className={cx("absolute bottom-1.5 text-center text-[11px]", t.off ? "text-quaternary" : "text-tertiary")} style={{ left: t.left, width: zoom === "day" ? dayWidth : dayWidth * 7 }}>
+                                <div
+                                    key={t.day}
+                                    className={cx("absolute bottom-1.5 text-center text-[11px]", t.off ? "text-quaternary" : "text-tertiary")}
+                                    style={{ left: t.left, width: zoom === "day" ? dayWidth : dayWidth * 7 }}
+                                >
                                     {t.label}
                                 </div>
                             ))}
@@ -384,11 +462,22 @@ export const Gantt = memo(function Gantt(props: Props) {
                                     >
                                         {collapsed.has(r.item.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
                                     </button>
-                                    <button type="button" onClick={() => onSelect(r.item.id)} onKeyDown={(e) => onRowKey(e, r.item)} className="min-w-0 flex-1 truncate text-left font-display text-sm font-semibold text-primary outline-focus-ring focus-visible:outline-2" data-row={r.item.id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => onSelect(r.item.id)}
+                                        onKeyDown={(e) => onRowKey(e, r.item)}
+                                        className="min-w-0 flex-1 truncate text-left font-display text-sm font-semibold text-primary outline-focus-ring focus-visible:outline-2"
+                                        data-row={r.item.id}
+                                    >
                                         {r.item.title}
                                     </button>
                                     {r.item.review === "pending" && onDecide ? (
-                                        <ReviewButtons id={r.item.id} title={`${r.item.title} and its items`} decision={decisions[r.item.id]} onDecide={onDecide} />
+                                        <ReviewButtons
+                                            id={r.item.id}
+                                            title={`${r.item.title} and its items`}
+                                            decision={decisions[r.item.id]}
+                                            onDecide={onDecide}
+                                        />
                                     ) : (
                                         <span className="pr-2 text-xs text-quaternary">{r.childCount}</span>
                                     )}
@@ -407,22 +496,56 @@ export const Gantt = memo(function Gantt(props: Props) {
                                     {!readOnly && <DragHandle onPointerDown={(e) => onHandleDown(e, r.item)} label={`Move ${r.item.title}`} />}
                                     {(() => {
                                         const Icon = TYPE_ICON[r.item.type as keyof typeof TYPE_ICON];
-                                        return <Icon className={cx("size-4 shrink-0", isCritical(r.item.id) ? "text-fg-error-primary" : "text-fg-quaternary")} aria-hidden />;
+                                        return (
+                                            <Icon
+                                                className={cx("size-4 shrink-0", isCritical(r.item.id) ? "text-fg-error-primary" : "text-fg-quaternary")}
+                                                aria-hidden
+                                            />
+                                        );
                                     })()}
-                                    <button type="button" onClick={() => onSelect(r.item.id)} onKeyDown={(e) => onRowKey(e, r.item)} className={cx("min-w-0 flex-1 truncate text-left text-sm outline-focus-ring focus-visible:outline-2", r.item.status === "done" || r.item.status === "cancelled" ? "text-tertiary line-through" : "text-secondary", decisions[r.item.id] === "remove" && "line-through")} data-row={r.item.id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => onSelect(r.item.id)}
+                                        onKeyDown={(e) => onRowKey(e, r.item)}
+                                        className={cx(
+                                            "min-w-0 flex-1 truncate text-left text-sm outline-focus-ring focus-visible:outline-2",
+                                            r.item.status === "done" || r.item.status === "cancelled" ? "text-tertiary line-through" : "text-secondary",
+                                            decisions[r.item.id] === "remove" && "line-through",
+                                        )}
+                                        data-row={r.item.id}
+                                    >
                                         {r.item.title}
                                     </button>
-                                    {flagged.has(r.item.id) && <AlertTriangle className="size-4 shrink-0 text-fg-warning-primary" aria-label="Starts before the work it waits on is finished" />}
+                                    {flagged.has(r.item.id) && (
+                                        <AlertTriangle
+                                            className="size-4 shrink-0 text-fg-warning-primary"
+                                            aria-label="Starts before the work it waits on is finished"
+                                        />
+                                    )}
                                     {r.item.basis === "suggested" && (
-                                        <span className="shrink-0 rounded-full px-1.5 py-px text-[11px] font-medium text-tertiary ring-1 ring-secondary ring-inset" title="AI suggested this. It isn't in your documents.">
+                                        <span
+                                            className="shrink-0 rounded-full px-1.5 py-px text-[11px] font-medium text-tertiary ring-1 ring-secondary ring-inset"
+                                            title="AI suggested this. It isn't in your documents."
+                                        >
                                             Suggested
                                         </span>
                                     )}
-                                    {r.item.basis === "document" && <Stars02 className="size-3.5 shrink-0 text-fg-brand-primary" aria-label="From your documents" />}
+                                    {r.item.basis === "document" && (
+                                        <Stars02 className="size-3.5 shrink-0 text-fg-brand-primary" aria-label="From your documents" />
+                                    )}
                                     {r.item.review === "pending" && onDecide ? (
                                         <ReviewButtons id={r.item.id} title={r.item.title} decision={decisions[r.item.id]} onDecide={onDecide} />
                                     ) : (
-                                        r.item.ownerLabel && <span className={cx("max-w-24 shrink-0 truncate text-xs", r.item.ownerLabel.startsWith("Unassigned") ? "text-warning-primary" : "text-quaternary")}>{r.item.ownerLabel}</span>
+                                        r.item.ownerLabel && (
+                                            <span
+                                                className={cx(
+                                                    "max-w-24 shrink-0 truncate text-xs",
+                                                    r.item.ownerLabel.startsWith("Unassigned") ? "text-warning-primary" : "text-quaternary",
+                                                )}
+                                            >
+                                                {r.item.ownerLabel}
+                                            </span>
+                                        )
                                     )}
                                 </div>
                             ),
@@ -432,11 +555,26 @@ export const Gantt = memo(function Gantt(props: Props) {
                     {/* Timeline */}
                     <div ref={timeline} className="relative" style={{ width, height }}>
                         {/* Days off: weekends and holidays */}
-                        {zoom !== "month" && ticks.filter((t) => t.off).map((t) => <div key={`w${t.day}`} className="absolute top-0 bottom-0 bg-secondary/70" style={{ left: t.left, width: dayWidth }} />)}
+                        {zoom !== "month" &&
+                            ticks
+                                .filter((t) => t.off)
+                                .map((t) => (
+                                    <div key={`w${t.day}`} className="absolute top-0 bottom-0 bg-secondary/70" style={{ left: t.left, width: dayWidth }} />
+                                ))}
                         {rows.map((r, i) => (
-                            <div key={i} className={cx("absolute right-0 left-0 border-b border-secondary", r.kind === "phase" && "bg-secondary/40")} style={{ top: i * ROW, height: ROW }} />
+                            <div
+                                key={i}
+                                className={cx("absolute right-0 left-0 border-b border-secondary", r.kind === "phase" && "bg-secondary/40")}
+                                style={{ top: i * ROW, height: ROW }}
+                            />
                         ))}
-                        {projectEnd && <div className="absolute top-0 bottom-0 border-l-2 border-dashed border-utility-orange-400" style={{ left: x(projectEnd) + dayWidth }} title="Project end date" />}
+                        {projectEnd && (
+                            <div
+                                className="absolute top-0 bottom-0 border-l-2 border-dashed border-utility-orange-400"
+                                style={{ left: x(projectEnd) + dayWidth }}
+                                title="Project end date"
+                            />
+                        )}
                         {todayX >= 0 && todayX <= width && (
                             <div className="absolute top-0 bottom-0 z-10 w-px bg-brand-solid" style={{ left: todayX + dayWidth / 2 }} title="Today" data-today>
                                 <span className="absolute -top-0.5 -left-1 size-2 rounded-full bg-brand-solid" />
@@ -448,7 +586,16 @@ export const Gantt = memo(function Gantt(props: Props) {
                             <defs>
                                 {["normal", "critical", "violation"].map((k) => (
                                     <marker key={k} id={`arrow-${k}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-                                        <path d="M0 0 L8 4 L0 8 z" className={k === "critical" ? "fill-fg-error-primary" : k === "violation" ? "fill-fg-warning-primary" : "fill-fg-quaternary"} />
+                                        <path
+                                            d="M0 0 L8 4 L0 8 z"
+                                            className={
+                                                k === "critical"
+                                                    ? "fill-fg-error-primary"
+                                                    : k === "violation"
+                                                      ? "fill-fg-warning-primary"
+                                                      : "fill-fg-quaternary"
+                                            }
+                                        />
                                     </marker>
                                 ))}
                             </defs>
@@ -465,8 +612,16 @@ export const Gantt = memo(function Gantt(props: Props) {
                                 const y1 = pi * ROW + ROW / 2;
                                 const x2 = x(sd.startDate);
                                 const y2 = si * ROW + ROW / 2;
-                                const kind = flagged.has(d.successorId) && sd.startDate <= pd.endDate ? "violation" : isCritical(d.predecessorId) && isCritical(d.successorId) ? "critical" : "normal";
-                                const path = x2 >= x1 + 12 ? `M${x1} ${y1} H${x1 + 6} V${y2} H${x2 - 2}` : `M${x1} ${y1} H${x1 + 6} V${(y1 + y2) / 2} H${x2 - 10} V${y2} H${x2 - 2}`;
+                                const kind =
+                                    flagged.has(d.successorId) && sd.startDate <= pd.endDate
+                                        ? "violation"
+                                        : isCritical(d.predecessorId) && isCritical(d.successorId)
+                                          ? "critical"
+                                          : "normal";
+                                const path =
+                                    x2 >= x1 + 12
+                                        ? `M${x1} ${y1} H${x1 + 6} V${y2} H${x2 - 2}`
+                                        : `M${x1} ${y1} H${x1 + 6} V${(y1 + y2) / 2} H${x2 - 10} V${y2} H${x2 - 2}`;
                                 return (
                                     <path
                                         key={`${d.predecessorId}:${d.successorId}`}
@@ -475,16 +630,31 @@ export const Gantt = memo(function Gantt(props: Props) {
                                         strokeWidth={kind === "normal" ? 1.25 : 1.75}
                                         strokeDasharray={kind === "violation" ? "4 3" : undefined}
                                         markerEnd={`url(#arrow-${kind})`}
-                                        className={kind === "critical" ? "stroke-fg-error-primary" : kind === "violation" ? "stroke-fg-warning-primary" : "stroke-fg-quaternary"}
+                                        className={
+                                            kind === "critical"
+                                                ? "stroke-fg-error-primary"
+                                                : kind === "violation"
+                                                  ? "stroke-fg-warning-primary"
+                                                  : "stroke-fg-quaternary"
+                                        }
                                     />
                                 );
                             })}
-                            {linking && (() => {
-                                const from = byId.get(linking.from);
-                                const fi = rowIndex.get(linking.from);
-                                if (!from?.endDate || fi === undefined) return null;
-                                return <path d={`M${x(from.endDate) + dayWidth} ${fi * ROW + ROW / 2} L${linking.x} ${linking.y}`} className="stroke-fg-brand-primary" strokeWidth={1.75} strokeDasharray="4 3" fill="none" />;
-                            })()}
+                            {linking &&
+                                (() => {
+                                    const from = byId.get(linking.from);
+                                    const fi = rowIndex.get(linking.from);
+                                    if (!from?.endDate || fi === undefined) return null;
+                                    return (
+                                        <path
+                                            d={`M${x(from.endDate) + dayWidth} ${fi * ROW + ROW / 2} L${linking.x} ${linking.y}`}
+                                            className="stroke-fg-brand-primary"
+                                            strokeWidth={1.75}
+                                            strokeDasharray="4 3"
+                                            fill="none"
+                                        />
+                                    );
+                                })()}
                         </svg>
 
                         {/* Bars */}
@@ -496,7 +666,17 @@ export const Gantt = memo(function Gantt(props: Props) {
                                 const span = phaseSpans[item.id];
                                 if (!span?.startDate || !span.endDate) return null;
                                 return (
-                                    <div key={item.id} className="absolute z-10" style={{ top: i * ROW + 15, left: x(span.startDate), width: (toDay(span.endDate) - toDay(span.startDate) + 1) * dayWidth, height: 10 }} title={`${item.title}: ${fmt(span.startDate)} to ${fmt(span.endDate)}, from its items`}>
+                                    <div
+                                        key={item.id}
+                                        className="absolute z-10"
+                                        style={{
+                                            top: i * ROW + 15,
+                                            left: x(span.startDate),
+                                            width: (toDay(span.endDate) - toDay(span.startDate) + 1) * dayWidth,
+                                            height: 10,
+                                        }}
+                                        title={`${item.title}: ${fmt(span.startDate)} to ${fmt(span.endDate)}, from its items`}
+                                    >
                                         <div className={cx("h-1.5 rounded-full bg-fg-tertiary/70", item.review === "pending" && "bg-fg-brand-primary/40")} />
                                         <span className="absolute top-0 left-0 h-2.5 w-1 rounded-b bg-fg-tertiary/70" />
                                         <span className="absolute top-0 right-0 h-2.5 w-1 rounded-b bg-fg-tertiary/70" />
@@ -509,7 +689,12 @@ export const Gantt = memo(function Gantt(props: Props) {
                                 <div
                                     key={`${item.id}-base`}
                                     className="absolute z-10 rounded-full bg-fg-quaternary/60"
-                                    style={{ top: i * ROW + ROW - 7, left: x(base.startDate), width: Math.max(dayWidth / 2, (toDay(base.endDate) - toDay(base.startDate) + 1) * dayWidth), height: 3 }}
+                                    style={{
+                                        top: i * ROW + ROW - 7,
+                                        left: x(base.startDate),
+                                        width: Math.max(dayWidth / 2, (toDay(base.endDate) - toDay(base.startDate) + 1) * dayWidth),
+                                        height: 3,
+                                    }}
                                     title={`${baselineLabel}: ${fmt(base.startDate)} to ${fmt(base.endDate)}`}
                                     data-baseline-bar={item.id}
                                 />
@@ -554,19 +739,29 @@ export const Gantt = memo(function Gantt(props: Props) {
                                     onKeyDown={(e) => onBarKey(e, item)}
                                     className={cx(
                                         "group absolute z-20 flex cursor-grab items-center overflow-visible rounded-md px-2 text-left text-xs font-medium shadow-xs outline-focus-ring transition-[box-shadow] select-none focus-visible:outline-2 active:cursor-grabbing",
-                                        item.type === "deliverable" ? "bg-utility-blue-100 text-utility-blue-700 ring-1 ring-utility-blue-300" : "bg-brand-solid text-white",
+                                        item.type === "deliverable"
+                                            ? "bg-utility-blue-100 text-utility-blue-700 ring-1 ring-utility-blue-300"
+                                            : "bg-brand-solid text-white",
                                         crit && item.type !== "deliverable" && "bg-error-solid",
                                         crit && item.type === "deliverable" && "ring-2 ring-error",
-                                        flagged.has(item.id) && "ring-2 ring-warning",
+                                        flagged.has(item.id) && "ring-warning ring-2",
                                         item.review === "pending" && cx(pendingStyle, "border-brand bg-brand-primary text-brand-secondary shadow-none"),
                                         item.status === "done" && "opacity-60",
                                         selectedId === item.id && "ring-2 ring-brand ring-offset-1",
                                     )}
                                     style={{ top: i * ROW + 8, left, width: w, height: ROW - 18 }}
                                 >
-                                    <span aria-hidden onPointerDown={(e) => onPointerDown(e, item, "start")} className="absolute inset-y-0 left-0 w-2 cursor-ew-resize opacity-0 group-hover:bg-black/10 group-hover:opacity-100" />
+                                    <span
+                                        aria-hidden
+                                        onPointerDown={(e) => onPointerDown(e, item, "start")}
+                                        className="absolute inset-y-0 left-0 w-2 cursor-ew-resize opacity-0 group-hover:bg-black/10 group-hover:opacity-100"
+                                    />
                                     {w > 60 && <span className="truncate">{item.title}</span>}
-                                    <span aria-hidden onPointerDown={(e) => onPointerDown(e, item, "end")} className="absolute inset-y-0 right-0 w-2 cursor-ew-resize opacity-0 group-hover:bg-black/10 group-hover:opacity-100" />
+                                    <span
+                                        aria-hidden
+                                        onPointerDown={(e) => onPointerDown(e, item, "end")}
+                                        className="absolute inset-y-0 right-0 w-2 cursor-ew-resize opacity-0 group-hover:bg-black/10 group-hover:opacity-100"
+                                    />
                                     {!readOnly && (
                                         <span
                                             aria-hidden
@@ -591,12 +786,27 @@ export const Gantt = memo(function Gantt(props: Props) {
 });
 
 const DragHandle = ({ onPointerDown, label }: { onPointerDown: (e: ReactPointerEvent) => void; label: string }) => (
-    <span aria-label={label} title="Drag to reorder or move to another phase. With the row focused, Alt and Up or Down also moves it." onPointerDown={onPointerDown} className="cursor-grab touch-none rounded p-0.5 text-fg-quaternary opacity-0 group-hover:opacity-100 hover:bg-primary_hover active:cursor-grabbing">
+    <span
+        aria-label={label}
+        title="Drag to reorder or move to another phase. With the row focused, Alt and Up or Down also moves it."
+        onPointerDown={onPointerDown}
+        className="cursor-grab touch-none rounded p-0.5 text-fg-quaternary opacity-0 group-hover:opacity-100 hover:bg-primary_hover active:cursor-grabbing"
+    >
         <DotsGrid className="size-3.5" />
     </span>
 );
 
-const ReviewButtons = ({ id, title, decision, onDecide }: { id: string; title: string; decision: "keep" | "remove" | undefined; onDecide: (ids: string[], d: "keep" | "remove" | null) => void }) => (
+const ReviewButtons = ({
+    id,
+    title,
+    decision,
+    onDecide,
+}: {
+    id: string;
+    title: string;
+    decision: "keep" | "remove" | undefined;
+    onDecide: (ids: string[], d: "keep" | "remove" | null) => void;
+}) => (
     <span className="flex shrink-0 gap-0.5" role="group" aria-label={`Review ${title}`}>
         {(["keep", "remove"] as const).map((d) => (
             <button
@@ -605,8 +815,12 @@ const ReviewButtons = ({ id, title, decision, onDecide }: { id: string; title: s
                 aria-pressed={decision === d}
                 onClick={() => onDecide([id], decision === d ? null : d)}
                 className={cx(
-                    "rounded-md px-1.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset transition",
-                    decision === d ? (d === "keep" ? "bg-success-primary text-success-primary ring-success-200" : "bg-error-primary text-error-primary ring-error-200") : "text-tertiary ring-secondary hover:bg-primary_hover",
+                    "rounded-md px-1.5 py-0.5 text-[11px] font-semibold capitalize ring-1 transition ring-inset",
+                    decision === d
+                        ? d === "keep"
+                            ? "ring-success-200 bg-success-primary text-success-primary"
+                            : "ring-error-200 bg-error-primary text-error-primary"
+                        : "text-tertiary ring-secondary hover:bg-primary_hover",
                 )}
             >
                 {d}
@@ -616,11 +830,28 @@ const ReviewButtons = ({ id, title, decision, onDecide }: { id: string; title: s
 );
 
 /* Add a phase. Tab turns what you typed into a task in the phase above (M07.01). */
-const PhaseAdd = ({ open, onOpen, onClose, onAdd, onIndent }: { open: boolean; onOpen: () => void; onClose: () => void; onAdd: (title: string) => void; onIndent: (title: string) => boolean }) => {
+const PhaseAdd = ({
+    open,
+    onOpen,
+    onClose,
+    onAdd,
+    onIndent,
+}: {
+    open: boolean;
+    onOpen: () => void;
+    onClose: () => void;
+    onAdd: (title: string) => void;
+    onIndent: (title: string) => boolean;
+}) => {
     const [title, setTitle] = useState("");
     if (!open)
         return (
-            <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 overflow-hidden border-b border-secondary px-3 text-left text-sm font-medium whitespace-nowrap text-tertiary transition hover:bg-primary_hover hover:text-secondary" style={{ height: ROW }}>
+            <button
+                type="button"
+                onClick={onOpen}
+                className="flex w-full items-center gap-2 overflow-hidden border-b border-secondary px-3 text-left text-sm font-medium whitespace-nowrap text-tertiary transition hover:bg-primary_hover hover:text-secondary"
+                style={{ height: ROW }}
+            >
                 <LayersThree01 className="size-4 shrink-0" /> <span className="truncate">Add phase</span>
             </button>
         );
@@ -657,12 +888,29 @@ const PhaseAdd = ({ open, onOpen, onClose, onAdd, onIndent }: { open: boolean; o
 };
 
 /* Add work inside a phase: type, Enter, type the next. Shift+Tab turns it into a new phase. */
-const QuickAdd = ({ open, onOpen, onClose, onAdd, onOutdent }: { open: boolean; onOpen: () => void; onClose: () => void; onAdd: (type: "task" | "milestone" | "deliverable", title: string) => void; onOutdent: (title: string) => void }) => {
+const QuickAdd = ({
+    open,
+    onOpen,
+    onClose,
+    onAdd,
+    onOutdent,
+}: {
+    open: boolean;
+    onOpen: () => void;
+    onClose: () => void;
+    onAdd: (type: "task" | "milestone" | "deliverable", title: string) => void;
+    onOutdent: (title: string) => void;
+}) => {
     const [title, setTitle] = useState("");
     const [type, setType] = useState<"task" | "milestone" | "deliverable">("task");
     if (!open)
         return (
-            <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 overflow-hidden border-b border-secondary pr-3 pl-9 text-left text-sm whitespace-nowrap text-quaternary transition hover:bg-primary_hover hover:text-tertiary" style={{ height: ROW }}>
+            <button
+                type="button"
+                onClick={onOpen}
+                className="flex w-full items-center gap-2 overflow-hidden border-b border-secondary pr-3 pl-9 text-left text-sm whitespace-nowrap text-quaternary transition hover:bg-primary_hover hover:text-tertiary"
+                style={{ height: ROW }}
+            >
                 <Plus className="size-4 shrink-0" /> <span className="truncate">Add task, milestone or deliverable</span>
             </button>
         );
@@ -677,7 +925,12 @@ const QuickAdd = ({ open, onOpen, onClose, onAdd, onOutdent }: { open: boolean; 
                 setTitle("");
             }}
         >
-            <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as typeof type)} className="h-7 rounded-md bg-secondary px-1 text-xs text-secondary outline-none">
+            <select
+                aria-label="Type"
+                value={type}
+                onChange={(e) => setType(e.target.value as typeof type)}
+                className="h-7 rounded-md bg-secondary px-1 text-xs text-secondary outline-none"
+            >
                 <option value="task">Task</option>
                 <option value="milestone">Milestone</option>
                 <option value="deliverable">Deliverable</option>

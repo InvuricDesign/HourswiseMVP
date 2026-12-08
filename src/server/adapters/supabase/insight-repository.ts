@@ -29,16 +29,14 @@ export class SupabaseInsightRepository implements InsightRepository {
     }
 
     async saveSummary(companyId: string, projectId: string, userId: string, content: string, inputHash: string): Promise<Result<null>> {
-        const { error } = await this.db
-            .from("project_ai_summaries")
-            .upsert({
-                company_id: companyId,
-                project_id: projectId,
-                user_id: userId,
-                content: content.slice(0, 4000),
-                input_hash: inputHash,
-                created_at: new Date().toISOString(),
-            });
+        const { error } = await this.db.from("project_ai_summaries").upsert({
+            company_id: companyId,
+            project_id: projectId,
+            user_id: userId,
+            content: content.slice(0, 4000),
+            input_hash: inputHash,
+            created_at: new Date().toISOString(),
+        });
         return error ? fail("save_failed", GENERIC_ERROR) : ok(null);
     }
 
