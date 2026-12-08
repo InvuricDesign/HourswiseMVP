@@ -214,6 +214,7 @@ const FEATURE_NAMES: Record<string, string> = {
     plan_draft: "Drafting plans",
     fill_from_website: "Fill from website",
     workspace_settings: "Workspace setup",
+    home_start_box: "Start box on Home",
 };
 
 export const AiTab = ({

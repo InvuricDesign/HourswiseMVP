@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { currentZoneName } from "@/lib/time-zones";
 import type { CompanyRecord } from "@/server/domain/company";
 import {
@@ -7,18 +8,25 @@ import {
     DISMISSIBLE,
     type Health,
     type HomeProject,
+    START_BOX_SYSTEM,
+    type StartIntent,
+    aiStartSchema,
     arrangeAttention,
     checklistFor,
+    fromAiStart,
     greetingLine,
     healthOf,
+    needsAi,
     sortWorstFirst,
     startChips,
     startOfNextDay,
+    understandStart,
 } from "@/server/domain/home";
 import { LIMIT_LABELS, type LimitKey } from "@/server/domain/limits";
 import { Project } from "@/server/domain/project";
 import type { ClientRepository, HomeRepository, PeopleRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
+import type { AIService } from "./ai-service";
 import type { LimitsService } from "./limits-service";
 
 export type HomeRole = "admin" | "pm" | "member" | "leadership";
@@ -96,7 +104,51 @@ export class HomeService {
         private readonly people: PeopleRepository,
         private readonly clients: ClientRepository,
         private readonly limits: LimitsService,
+        private readonly ai: AIService,
     ) {}
+
+    /**
+     * The start box (M04.01): the rules answer first, instantly and at no cost. Only a sentence they can't
+     * place goes to AI, within 5 seconds, with nothing but the names of projects and clients the person can see.
+     * AI unavailable or slow: the rules' answer stands (search). Nothing is created; actions open a screen to review.
+     */
+    async understand(user: { id: string }, company: CompanyRecord, raw: string, canCreate: boolean): Promise<{ intent: StartIntent; byAi: boolean }> {
+        const text = String(raw ?? "")
+            .trim()
+            .slice(0, 500);
+        const [projects, clients] = await Promise.all([this.home.projects(company.id), this.clients.list(company.id)]);
+        const ctx = {
+            projects: projects.map((p) => ({ id: p.id, name: p.name })),
+            clients: clients.filter((c) => !c.archivedAt).map((c) => ({ id: c.id, name: c.name })),
+            canCreate,
+        };
+        const ruled = understandStart(text, ctx);
+        if (!needsAi(ruled, text)) return { intent: ruled, byAi: false };
+
+        const answer = await this.ai.askJSON(
+            {
+                companyId: company.id,
+                userId: user.id,
+                feature: "home_start_box",
+                // The same sentence twice in a row is one run.
+                inputRef: createHash("sha256").update(text.toLowerCase()).digest("hex").slice(0, 16),
+            },
+            {
+                system: START_BOX_SYSTEM,
+                prompt: [
+                    `Projects this person can see: ${ctx.projects.map((p) => p.name).join("; ") || "none"}`,
+                    `Clients: ${ctx.clients.map((c) => c.name).join("; ") || "none"}`,
+                    `They ${canCreate ? "can" : "cannot"} create projects.`,
+                    `Request: ${text}`,
+                ].join("\n"),
+                maxTokens: 300,
+                timeoutMs: 5000,
+                schema: aiStartSchema,
+            },
+        );
+        if (!answer.ok) return { intent: ruled.kind === "beyond" ? ruled : { kind: "search", text }, byAi: false };
+        return { intent: fromAiStart(answer.data, ctx, text), byAi: true };
+    }
 
     async view(company: CompanyRecord, opts: { isPm: boolean; canCreate: boolean; showChecklist?: boolean; now?: Date }): Promise<HomeView> {
         const now = opts.now ?? new Date();

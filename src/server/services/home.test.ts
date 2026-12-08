@@ -16,6 +16,7 @@ import {
     startOfNextDay,
     understandStart,
 } from "../domain/home";
+import { aiStartSchema, fromAiStart, needsAi } from "../domain/home";
 import { ok } from "../result";
 import { HomeService } from "./home-service";
 
@@ -206,6 +207,18 @@ assert(
     "no create chips without create rights",
 );
 
+assert(
+    needsAi({ kind: "search", text: "" }, "anything the flick folks need") &&
+        !needsAi({ kind: "search", text: "" }, "flick") &&
+        needsAi({ kind: "beyond" }, "x y z"),
+    "AI is asked only for sentences the rules can't place",
+);
+assert(
+    fromAiStart(aiStartSchema.parse({ kind: "open", projects: ["FLICK CONNECT", "Lew website"] }), ctx, "x").kind === "choose",
+    "AI naming two visible projects: the person chooses",
+);
+assert(!aiStartSchema.safeParse({ kind: "delete_everything" }).success, "AI can only answer the allowed kinds");
+
 /* -------------------------------------- Service -------------------------------------- */
 
 const admin: CompanyRecord = {
@@ -288,7 +301,15 @@ const limits = {
         ],
     }),
 };
-const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo as never, limits as never);
+let aiCalls: { prompt: string; timeoutMs?: number; feature: string }[] = [];
+let aiAnswer: unknown = { ok: false, reason: "disabled", message: "AI is off" };
+const ai = {
+    askJSON: async (c: { feature: string }, r: { prompt: string; timeoutMs?: number }) => (
+        aiCalls.push({ prompt: r.prompt, timeoutMs: r.timeoutMs, feature: c.feature }),
+        aiAnswer
+    ),
+};
+const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo as never, limits as never, ai as never);
 
 (async () => {
     const v = await svc.view(admin, { isPm: false, canCreate: true, now });
@@ -338,7 +359,7 @@ const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo a
         ...checklistState,
     });
     // Check-ins arrive with Spec C, so the list can't be complete yet; force it to see the once only message.
-    const done = await new HomeService({ ...homeRepo } as never, peopleRepo as never, clientRepo as never, limits as never).view(admin, {
+    const done = await new HomeService({ ...homeRepo } as never, peopleRepo as never, clientRepo as never, limits as never, ai as never).view(admin, {
         isPm: false,
         canCreate: true,
         now,
@@ -351,6 +372,43 @@ const svc = new HomeService(homeRepo as never, peopleRepo as never, clientRepo a
     assert(!noDismiss.ok, "only suggestions can be dismissed");
     const badKey = await svc.snooze(admin, "drop table", 1, false);
     assert(!badKey.ok, "item keys are checked");
+
+    // AI on top of the rules (decision of 8 Dec 2026)
+    aiCalls = [];
+    const clear = await svc.understand({ id: "u1" }, admin, "summarise Flick Connect", true);
+    assert(clear.intent.kind === "question" && !clear.byAi && aiCalls.length === 0, "a request the rules understand never calls AI");
+    const short = await svc.understand({ id: "u1" }, admin, "flick", true);
+    assert(short.intent.kind !== "beyond" && aiCalls.length === 0, "a short search word never calls AI");
+    aiAnswer = { ok: true, data: { kind: "question", topic: "due", projects: ["flick connect"] } };
+    const odd = await svc.understand({ id: "u1" }, admin, "anything the flick folks need from us before friday", true);
+    assert(
+        odd.byAi && odd.intent.kind === "question" && odd.intent.project.id === "p1" && odd.intent.topic === "due",
+        "a sentence the rules can't place is understood by AI",
+    );
+    assert(aiCalls[0].feature === "home_start_box" && aiCalls[0].timeoutMs === 5000, "AI runs as its own feature, within 5 seconds");
+    assert(
+        aiCalls[0].prompt.includes("Flick Connect") && !aiCalls[0].prompt.includes("Kiran"),
+        "AI gets only the names of projects and clients the person can see",
+    );
+    aiAnswer = { ok: true, data: { kind: "question", topic: "blocked", projects: ["Secret Merger"] } };
+    const hidden = await svc.understand({ id: "u1" }, admin, "is anything stuck over at the secret merger thing", true);
+    assert(hidden.intent.kind === "unknown_project", "a project the AI names that the person can't see: I can't see a project called that");
+    aiAnswer = { ok: true, data: { kind: "create", name: "Spring catalogue shoot", client: "Flick" } };
+    const made = await svc.understand({ id: "u1" }, admin, "we should get the spring catalogue shoot going for flick", true);
+    assert(
+        made.intent.kind === "create" && made.intent.name === "Spring catalogue shoot" && made.intent.clientName === "Flick",
+        "AI fills project creation in; nothing is created until the PM confirms",
+    );
+    const leader = await svc.understand({ id: "u1" }, { ...admin, role: "leadership" }, "we should get the spring catalogue shoot going for flick", false);
+    assert(leader.intent.kind === "no_create", "AI can't give Internal Leadership a create action");
+    aiAnswer = { ok: false, reason: "disabled", message: "AI is off" };
+    const off = await svc.understand({ id: "u1" }, admin, "anything the flick folks need from us before friday", true);
+    assert(!off.byAi && off.intent.kind === "search", "AI off: the box falls back to search (M04.01 test 3)");
+    aiAnswer = { ok: false, reason: "timeout", message: "slow" };
+    assert(
+        (await svc.understand({ id: "u1" }, admin, "anything the flick folks need from us before friday", true)).intent.kind === "search",
+        "AI too slow: search, nothing lost",
+    );
 
     console.log(failed ? `\n${failed} home checks failed` : "\nall home checks passed");
 })();

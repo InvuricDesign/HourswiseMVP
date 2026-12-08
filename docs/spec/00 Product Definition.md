@@ -954,6 +954,7 @@ This structure already exists in the code (server domain, ports, adapters, servi
 
 | Date | Change |
 | --- | --- |
+| 8 Dec 2026 | M04 answer: the Home start box uses rules first and AI on top only for sentences the rules can't place (assistive, to make things faster). AI sees only names the person can see, never creates anything, and falls back to search when off or slow. This is the one place typed text may use AI (Spec A, M04.01). |
 | 8 Dec 2026 | M03 answer: invites also have Copy invite link, a fresh 7 day link the sender passes on themselves; it shows only to the sender and Admins (Spec A, M03.01). |
 | 8 Dec 2026 | M02 answers: the workspace export link also shows on screen as a Download button, and Admins can restore a deleted workspace from the deleted screen as well as from the email (Spec A, M02.07). The Plan and usage tab is read only until M19 adds upgrades. |
 | 8 Dec 2026 | M01 answers: an expired and an already used email link show one message, "This link has expired or was already used", with Send a new link and Sign in (Spec A, M01.02). The terms and privacy links on Sign up are added later; until then the line shows without links. |
