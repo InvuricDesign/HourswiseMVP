@@ -8,7 +8,10 @@ export type ProjectStatus = "setup" | "planning" | "active" | "on_hold" | "close
 export const BUDGET_VISIBILITY = ["admins", "pms", "team"] as const;
 export type BudgetVisibility = (typeof BUDGET_VISIBILITY)[number];
 export const BUDGET_VISIBILITY_LABELS: Record<BudgetVisibility, { label: string; hint: string }> = {
-    admins: { label: "Admins and Leadership only", hint: "PMs and Team Members never see the budget, the budget read from documents, or restricted documents." },
+    admins: {
+        label: "Admins and Leadership only",
+        hint: "PMs and Team Members never see the budget, the budget read from documents, or restricted documents.",
+    },
     pms: { label: "Admins, Leadership and the project's PMs", hint: "The project's PMs see the budget too. Team Members don't." },
     team: { label: "Everyone on the project team", hint: "Every internal person on the project sees the budget. Client users never do." },
 };
@@ -55,7 +58,22 @@ export type ProjectRecord = {
 
 export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
 
-export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders" | "planChanges" | "healthNote" | "healthSettings" | "budgetVisibility" | "canSeeBudget"> & {
+export type NewProjectRecord = Omit<
+    ProjectRecord,
+    | "id"
+    | "status"
+    | "createdAt"
+    | "updatedAt"
+    | "clientName"
+    | "setupMarks"
+    | "archivedAt"
+    | "documentUploaders"
+    | "planChanges"
+    | "healthNote"
+    | "healthSettings"
+    | "budgetVisibility"
+    | "canSeeBudget"
+> & {
     createdBy: string;
 };
 
@@ -88,7 +106,10 @@ export const setupValuesSchema = z.object({
     kind: z.enum(["client", "internal"]).nullable().default(null),
     clientOrgId: uuid.nullable().default(null),
     /** A client created inline (name, website); created at Create, after "Did you mean...". */
-    newClient: z.object({ name: text(160), website: text(200), confirmedNew: z.boolean().default(false) }).nullable().default(null),
+    newClient: z
+        .object({ name: text(160), website: text(200), confirmedNew: z.boolean().default(false) })
+        .nullable()
+        .default(null),
     name: text(160),
     scopeSummary: text(20_000),
     startDate: text(10),
@@ -99,11 +120,23 @@ export const setupValuesSchema = z.object({
     budgetCurrency: text(3),
     budgetNote: text(200),
     deliverables: z.array(z.string().max(300)).max(60).default([]),
-    team: z.array(z.object({ userId: uuid, role: z.enum(["pm", "member"]) })).max(100).default([]),
-    teamInvites: z.array(z.object({ email: z.string().max(254), role: z.enum(["pm", "member"]) })).max(50).default([]),
+    team: z
+        .array(z.object({ userId: uuid, role: z.enum(["pm", "member"]) }))
+        .max(100)
+        .default([]),
+    teamInvites: z
+        .array(z.object({ email: z.string().max(254), role: z.enum(["pm", "member"]) }))
+        .max(50)
+        .default([]),
     teamLater: z.boolean().default(false),
-    clientUsers: z.array(z.object({ userId: uuid })).max(100).default([]),
-    clientInvites: z.array(z.object({ name: z.string().max(120), email: z.string().max(254), approver: z.boolean().default(false) })).max(50).default([]),
+    clientUsers: z
+        .array(z.object({ userId: uuid }))
+        .max(100)
+        .default([]),
+    clientInvites: z
+        .array(z.object({ name: z.string().max(120), email: z.string().max(254), approver: z.boolean().default(false) }))
+        .max(50)
+        .default([]),
     clientLater: z.boolean().default(false),
     /** Fields the PM typed or edited: Fill details never overwrites them (M05.01.S2). */
     touched: z.array(z.string().max(40)).max(40).default([]),
@@ -210,7 +243,10 @@ export function toCreateInput(v: SetupValues): { ok: true; input: CreateProjectI
         input: {
             kind,
             clientOrgId: kind === "client" ? v.clientOrgId : null,
-            newClient: kind === "client" && !v.clientOrgId && v.newClient ? { ...v.newClient, name: v.newClient.name.trim(), website: v.newClient.website.trim() } : null,
+            newClient:
+                kind === "client" && !v.clientOrgId && v.newClient
+                    ? { ...v.newClient, name: v.newClient.name.trim(), website: v.newClient.website.trim() }
+                    : null,
             name: v.name.trim(),
             scopeSummary: orNull(v.scopeSummary),
             startDate: orNull(v.startDate),
@@ -265,10 +301,12 @@ export const projectDetailsSchema = z
         deliverables: z.array(z.string().trim().min(1).max(300)).max(60).default([]),
     })
     .superRefine((v, ctx) => {
-        if (v.startDate && v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "The end date is before the start date." });
+        if (v.startDate && v.endDate && v.endDate < v.startDate)
+            ctx.addIssue({ code: "custom", path: ["endDate"], message: "The end date is before the start date." });
         const amount = parseAmount(v.budgetAmount);
         if (Number.isNaN(amount)) ctx.addIssue({ code: "custom", path: ["budgetAmount"], message: "Enter the budget as a number, like 48000." });
-        else if (amount !== null && !isCurrency(v.budgetCurrency)) ctx.addIssue({ code: "custom", path: ["budgetCurrency"], message: "Choose the budget currency." });
+        else if (amount !== null && !isCurrency(v.budgetCurrency))
+            ctx.addIssue({ code: "custom", path: ["budgetCurrency"], message: "Choose the budget currency." });
     });
 export type ProjectDetails = z.infer<typeof projectDetailsSchema>;
 

@@ -12,7 +12,13 @@ import { addDays, fromDay, toDay, weekdayOf } from "@/lib/plan-dates";
 export type PlanItemType = "phase" | "milestone" | "deliverable" | "task";
 export const ITEM_STATUSES = ["not_started", "in_progress", "done", "blocked", "cancelled"] as const;
 export type ItemStatus = (typeof ITEM_STATUSES)[number];
-export const STATUS_LABEL: Record<ItemStatus, string> = { not_started: "Not started", in_progress: "In progress", done: "Done", blocked: "Blocked", cancelled: "Cancelled" };
+export const STATUS_LABEL: Record<ItemStatus, string> = {
+    not_started: "Not started",
+    in_progress: "In progress",
+    done: "Done",
+    blocked: "Blocked",
+    cancelled: "Cancelled",
+};
 export const PRIORITIES = ["high", "normal", "low"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export type ChecklistEntry = { text: string; done: boolean };
@@ -158,7 +164,7 @@ export class WorkCalendar {
     /** The day `n` working days after `day` (n >= 0), starting from a working day. */
     addWorkingDays(day: number, n: number) {
         let d = this.nextWorkingDay(day);
-        for (let left = n; left > 0; ) {
+        for (let left = n; left > 0;) {
             d++;
             if (this.isWorkingDay(d)) left--;
         }
@@ -438,31 +444,72 @@ export class PlanGraph {
      * Approve plan (M07.07.S1): Must fix blocks approval; Outstanding planning items don't.
      * `requirements` are the project's open requirements, to list those no item delivers.
      */
-    approvalCheck(project: { startDate: string | null; endDate: string | null }, requirements: { id: string; code: string }[] = [], pendingDraftItems = 0): ApprovalCheck {
+    approvalCheck(
+        project: { startDate: string | null; endDate: string | null },
+        requirements: { id: string; code: string }[] = [],
+        pendingDraftItems = 0,
+    ): ApprovalCheck {
         const mustFix: ApprovalItem[] = [];
         const outstanding: ApprovalItem[] = [];
         const work = this.items.filter((i) => i.type !== "phase");
         if (work.length === 0) mustFix.push({ code: "empty", text: "Add at least one task, milestone or deliverable.", itemIds: [] });
         const backwards = work.filter((i) => i.startDate && i.endDate && i.endDate < i.startDate);
-        if (backwards.length) mustFix.push({ code: "end_before_start", text: `${plural(backwards.length, "item ends", "items end")} before ${backwards.length === 1 ? "it starts" : "they start"}: ${backwards.map((i) => i.title).join(", ")}.`, itemIds: backwards.map((i) => i.id) });
+        if (backwards.length)
+            mustFix.push({
+                code: "end_before_start",
+                text: `${plural(backwards.length, "item ends", "items end")} before ${backwards.length === 1 ? "it starts" : "they start"}: ${backwards.map((i) => i.title).join(", ")}.`,
+                itemIds: backwards.map((i) => i.id),
+            });
         const loop = this.findLoop();
         if (loop) mustFix.push({ code: "loop", text: `These items wait for each other in a loop: ${loop.join(", then ")}.`, itemIds: [] });
         const emptyPhases = this.items.filter((p) => p.type === "phase" && !this.items.some((i) => i.parentId === p.id));
-        if (emptyPhases.length) mustFix.push({ code: "empty_phase", text: `${emptyPhases.length === 1 ? "A phase has" : `${emptyPhases.length} phases have`} no items: ${emptyPhases.map((p) => p.title).join(", ")}. Add work or delete ${emptyPhases.length === 1 ? "it" : "them"}.`, itemIds: emptyPhases.map((p) => p.id) });
+        if (emptyPhases.length)
+            mustFix.push({
+                code: "empty_phase",
+                text: `${emptyPhases.length === 1 ? "A phase has" : `${emptyPhases.length} phases have`} no items: ${emptyPhases.map((p) => p.title).join(", ")}. Add work or delete ${emptyPhases.length === 1 ? "it" : "them"}.`,
+                itemIds: emptyPhases.map((p) => p.id),
+            });
 
         const tasks = work.filter((i) => i.type === "task" && i.status !== "cancelled");
         const undated = tasks.filter((i) => !i.startDate || !i.endDate);
-        if (undated.length) outstanding.push({ code: "no_dates", text: `${plural(undated.length, "task has", "tasks have")} no dates.`, itemIds: undated.map((i) => i.id) });
+        if (undated.length)
+            outstanding.push({ code: "no_dates", text: `${plural(undated.length, "task has", "tasks have")} no dates.`, itemIds: undated.map((i) => i.id) });
         const unowned = tasks.filter((i) => !i.ownerId);
-        if (unowned.length) outstanding.push({ code: "no_owner", text: `${plural(unowned.length, "task has", "tasks have")} no owner.`, itemIds: unowned.map((i) => i.id) });
+        if (unowned.length)
+            outstanding.push({ code: "no_owner", text: `${plural(unowned.length, "task has", "tasks have")} no owner.`, itemIds: unowned.map((i) => i.id) });
         const delivered = new Set(work.flatMap((i) => i.requirementIds));
         const missing = requirements.filter((r) => !delivered.has(r.id));
-        if (missing.length) outstanding.push({ code: "requirements", text: `${plural(missing.length, "requirement has", "requirements have")} no task or deliverable: ${missing.slice(0, 6).map((r) => r.code).join(", ")}${missing.length > 6 ? " and more" : ""}.`, itemIds: [] });
-        const outside = work.filter((i) => (project.startDate && i.startDate && i.startDate < project.startDate) || (project.endDate && i.endDate && i.endDate > project.endDate));
-        if (outside.length) outstanding.push({ code: "outside_dates", text: `${plural(outside.length, "item is", "items are")} outside the project dates.`, itemIds: outside.map((i) => i.id) });
+        if (missing.length)
+            outstanding.push({
+                code: "requirements",
+                text: `${plural(missing.length, "requirement has", "requirements have")} no task or deliverable: ${missing
+                    .slice(0, 6)
+                    .map((r) => r.code)
+                    .join(", ")}${missing.length > 6 ? " and more" : ""}.`,
+                itemIds: [],
+            });
+        const outside = work.filter(
+            (i) => (project.startDate && i.startDate && i.startDate < project.startDate) || (project.endDate && i.endDate && i.endDate > project.endDate),
+        );
+        if (outside.length)
+            outstanding.push({
+                code: "outside_dates",
+                text: `${plural(outside.length, "item is", "items are")} outside the project dates.`,
+                itemIds: outside.map((i) => i.id),
+            });
         const flagged = this.flagged();
-        if (flagged.length) outstanding.push({ code: "flagged", text: `${plural(flagged.length, "item starts", "items start")} before the work ${flagged.length === 1 ? "it waits" : "they wait"} on is finished.`, itemIds: flagged });
-        if (pendingDraftItems > 0) outstanding.push({ code: "unreviewed", text: `${plural(pendingDraftItems, "AI suggestion is", "AI suggestions are")} not reviewed yet.`, itemIds: [] });
+        if (flagged.length)
+            outstanding.push({
+                code: "flagged",
+                text: `${plural(flagged.length, "item starts", "items start")} before the work ${flagged.length === 1 ? "it waits" : "they wait"} on is finished.`,
+                itemIds: flagged,
+            });
+        if (pendingDraftItems > 0)
+            outstanding.push({
+                code: "unreviewed",
+                text: `${plural(pendingDraftItems, "AI suggestion is", "AI suggestions are")} not reviewed yet.`,
+                itemIds: [],
+            });
         return { mustFix, outstanding };
     }
 

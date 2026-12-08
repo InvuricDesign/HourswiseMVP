@@ -40,8 +40,10 @@ export function weekStarts(today: string, count: number): string[] {
 }
 
 /** "week of 7 Dec", for use inside a sentence. */
-export const weekOf = (monday: string) => `week of ${new Date(`${monday}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
-export const weekLabel = (monday: string) => `Week of ${new Date(`${monday}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+export const weekOf = (monday: string) =>
+    `week of ${new Date(`${monday}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+export const weekLabel = (monday: string) =>
+    `Week of ${new Date(`${monday}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
 
 /* ------------------------------------ Load ------------------------------------ */
 
@@ -102,7 +104,9 @@ export function workload(input: {
 }): WorkloadRow[] {
     const workCal = new WorkCalendar(input.workspaceDays, input.holidays);
     const byOwner = new Map<string, WorkloadTask[]>();
-    for (const t of input.tasks) if (t.status !== "done" && t.status !== "cancelled" && t.type !== "phase" && t.type !== "milestone") (byOwner.get(t.ownerId) ?? byOwner.set(t.ownerId, []).get(t.ownerId)!).push(t);
+    for (const t of input.tasks)
+        if (t.status !== "done" && t.status !== "cancelled" && t.type !== "phase" && t.type !== "milestone")
+            (byOwner.get(t.ownerId) ?? byOwner.set(t.ownerId, []).get(t.ownerId)!).push(t);
     return input.people.map((person) => {
         const cal = new WorkCalendar(person.workingDays ?? input.workspaceDays, input.holidays);
         const perDay = person.hoursPerDay ?? input.defaultHoursPerDay ?? DEFAULT_HOURS_PER_DAY;
@@ -137,7 +141,14 @@ export function workload(input: {
                     other += hours;
                     continue;
                 }
-                visible.set(t.id, { id: t.id, projectId: t.projectId, projectName: t.projectName ?? "", title: t.title ?? "", hours: round1(hours), estimated: est });
+                visible.set(t.id, {
+                    id: t.id,
+                    projectId: t.projectId,
+                    projectName: t.projectName ?? "",
+                    title: t.title ?? "",
+                    hours: round1(hours),
+                    estimated: est,
+                });
             }
             booked = round1(booked);
             return {
@@ -190,28 +201,74 @@ export function roleSummary(rows: readonly WorkloadRow[]): RoleSummary[] {
 }
 
 /** Flags (M12.04): anyone over 100% in a coming week, a role short of hours, and tasks in the next 4 weeks with no owner. */
-export function forecastFlags(rows: readonly WorkloadRow[], roles: readonly RoleSummary[], unowned: readonly { id: string; projectId: string; projectName: string; title: string; startDate: string }[], today: string): ForecastFlag[] {
+export function forecastFlags(
+    rows: readonly WorkloadRow[],
+    roles: readonly RoleSummary[],
+    unowned: readonly { id: string; projectId: string; projectName: string; title: string; startDate: string }[],
+    today: string,
+): ForecastFlag[] {
     const flags: ForecastFlag[] = [];
     for (const r of rows) {
         const first = r.cells.find((c) => c.level === "busy" && c.percent !== null);
-        if (first) flags.push({ kind: "person_over", text: `${r.person.name} is at ${first.percent}% in the ${weekOf(first.weekStart)}`, weekStart: first.weekStart });
+        if (first)
+            flags.push({ kind: "person_over", text: `${r.person.name} is at ${first.percent}% in the ${weekOf(first.weekStart)}`, weekStart: first.weekStart });
     }
     for (const role of roles) {
         if (role.roleTitle === NO_ROLE) continue;
         const w = role.weeks.find((x) => x.short > 0);
-        if (w) flags.push({ kind: "role_short", text: `${role.roleTitle}s are short by ${w.short} hours in the ${weekOf(w.weekStart)}${w.overloaded.length ? ` (${w.overloaded.join(", ")})` : ""}`, weekStart: w.weekStart });
+        if (w)
+            flags.push({
+                kind: "role_short",
+                text: `${role.roleTitle}s are short by ${w.short} hours in the ${weekOf(w.weekStart)}${w.overloaded.length ? ` (${w.overloaded.join(", ")})` : ""}`,
+                weekStart: w.weekStart,
+            });
     }
     const horizon = addDays(mondayOf(today), 28);
     for (const t of unowned)
-        if (t.startDate < horizon) flags.push({ kind: "unowned", text: `${t.title} on ${t.projectName} has no owner and starts ${new Date(`${t.startDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`, weekStart: mondayOf(t.startDate), itemId: t.id, projectId: t.projectId });
+        if (t.startDate < horizon)
+            flags.push({
+                kind: "unowned",
+                text: `${t.title} on ${t.projectName} has no owner and starts ${new Date(`${t.startDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`,
+                weekStart: mondayOf(t.startDate),
+                itemId: t.id,
+                projectId: t.projectId,
+            });
     return flags;
 }
 
 /* ------------------------------------ Suggestions (M12.05) ------------------------------------ */
 
 export type FixCandidate =
-    | { kind: "reassign"; itemId: string; title: string; projectId: string; fromId: string; fromName: string; toId: string; toName: string; roleTitle: string; weekStart: string; fromBefore: number; fromAfter: number; toBefore: number; toAfter: number }
-    | { kind: "shift"; itemId: string; title: string; projectId: string; ownerId: string; ownerName: string; days: number; weekStart: string; ownerBefore: number; ownerAfter: number; newStart: string; newEnd: string };
+    | {
+          kind: "reassign";
+          itemId: string;
+          title: string;
+          projectId: string;
+          fromId: string;
+          fromName: string;
+          toId: string;
+          toName: string;
+          roleTitle: string;
+          weekStart: string;
+          fromBefore: number;
+          fromAfter: number;
+          toBefore: number;
+          toAfter: number;
+      }
+    | {
+          kind: "shift";
+          itemId: string;
+          title: string;
+          projectId: string;
+          ownerId: string;
+          ownerName: string;
+          days: number;
+          weekStart: string;
+          ownerBefore: number;
+          ownerAfter: number;
+          newStart: string;
+          newEnd: string;
+      };
 
 /**
  * Rule candidates for fixing overloads on one project (M12.05). AI only chooses among these and explains them,
@@ -239,7 +296,8 @@ export function fixCandidates(input: {
                 const role = row.person.roleTitle?.trim();
                 if (role)
                     for (const other of input.rows) {
-                        if (other.person.userId === row.person.userId || other.person.roleTitle?.trim() !== role || !input.members.has(other.person.userId)) continue;
+                        if (other.person.userId === row.person.userId || other.person.roleTitle?.trim() !== role || !input.members.has(other.person.userId))
+                            continue;
                         const oc = other.cells[w];
                         const after = pct(oc.booked + t.hours, oc.capacity);
                         if (oc.level === "leave" || after > 100) continue;
@@ -287,7 +345,12 @@ export function fixCandidates(input: {
     // One suggestion per task and target; the biggest relief first.
     const seen = new Set<string>();
     return out
-        .sort((a, b) => (a.kind === "reassign" ? a.fromBefore - a.fromAfter : a.ownerBefore - a.ownerAfter) < (b.kind === "reassign" ? b.fromBefore - b.fromAfter : b.ownerBefore - b.ownerAfter) ? 1 : -1)
+        .sort((a, b) =>
+            (a.kind === "reassign" ? a.fromBefore - a.fromAfter : a.ownerBefore - a.ownerAfter) <
+            (b.kind === "reassign" ? b.fromBefore - b.fromAfter : b.ownerBefore - b.ownerAfter)
+                ? 1
+                : -1,
+        )
         .filter((c) => {
             const k = `${c.kind}:${c.itemId}:${c.kind === "reassign" ? c.toId : c.days}`;
             if (seen.has(k)) return false;
@@ -303,7 +366,9 @@ export const candidateText = (c: FixCandidate) =>
         : `Shift "${c.title}" ${c.days} working day${c.days === 1 ? "" : "s"} later; it is not on the critical path.`;
 
 export const candidateEffect = (c: FixCandidate) =>
-    c.kind === "reassign" ? `${c.fromName} ${c.fromBefore}% to ${c.fromAfter}%, ${c.toName} ${c.toBefore}% to ${c.toAfter}% in the ${weekOf(c.weekStart)}` : `${c.ownerName} ${c.ownerBefore}% to about ${c.ownerAfter}% in the ${weekOf(c.weekStart)}`;
+    c.kind === "reassign"
+        ? `${c.fromName} ${c.fromBefore}% to ${c.fromAfter}%, ${c.toName} ${c.toBefore}% to ${c.toAfter}% in the ${weekOf(c.weekStart)}`
+        : `${c.ownerName} ${c.ownerBefore}% to about ${c.ownerAfter}% in the ${weekOf(c.weekStart)}`;
 
 export const fixChoiceSchema = z.object({ picks: z.array(z.object({ candidate: z.number().int().min(1), reason: z.string().min(1).max(300) })).max(5) });
 
@@ -317,7 +382,14 @@ export type Slip = { id: string; title: string; type: string; ownerId: string | 
  * Planned against actual complete over time (M08.07), weighted like health (effort, else 4 hours per working day).
  * Actual on a past day comes from the progress log as it stood that day; today uses the plan as it is now.
  */
-export function varianceSeries(input: { baseline: PlanSnapshot; current: PlanSnapshot; updates: readonly ProgressUpdate[]; today: string; cal: WorkCalendar; maxPoints?: number }): VariancePoint[] {
+export function varianceSeries(input: {
+    baseline: PlanSnapshot;
+    current: PlanSnapshot;
+    updates: readonly ProgressUpdate[];
+    today: string;
+    cal: WorkCalendar;
+    maxPoints?: number;
+}): VariancePoint[] {
     const base = input.baseline.items.filter((i) => i.type !== "phase" && isScheduled(i));
     if (!base.length) return [];
     const current = new Map(input.current.items.map((i) => [i.id, i]));
@@ -366,7 +438,15 @@ export function slips(baseline: PlanSnapshot, current: PlanSnapshot, cal: WorkCa
         const b = base.get(i.id);
         const was = b?.endDate;
         if (!was || !i.endDate || i.endDate <= was) continue;
-        out.push({ id: i.id, title: i.title, type: i.type, ownerId: i.ownerId, baselineDate: was, currentDate: i.endDate, daysLate: workingDaysMoved(cal, was, i.endDate) });
+        out.push({
+            id: i.id,
+            title: i.title,
+            type: i.type,
+            ownerId: i.ownerId,
+            baselineDate: was,
+            currentDate: i.endDate,
+            daysLate: workingDaysMoved(cal, was, i.endDate),
+        });
     }
     return out.sort((a, b) => b.daysLate - a.daysLate || a.title.localeCompare(b.title));
 }

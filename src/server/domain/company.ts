@@ -218,7 +218,13 @@ export class WorkspaceConfig {
             workTime,
             checkIns.success
                 ? checkIns.data
-                : { enabled: true, sendTime: workTime.checkInTime, days: [...workTime.workingDays], reminderHours: 3, questions: DEFAULT_CHECK_IN_QUESTIONS.map((q) => ({ ...q })) },
+                : {
+                      enabled: true,
+                      sendTime: workTime.checkInTime,
+                      days: [...workTime.workingDays],
+                      reminderHours: 3,
+                      questions: DEFAULT_CHECK_IN_QUESTIONS.map((q) => ({ ...q })),
+                  },
             governance.success
                 ? governance.data
                 : {

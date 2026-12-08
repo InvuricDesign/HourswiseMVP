@@ -3,20 +3,34 @@ import { MyWorkEmpty } from "@/components/hourswise/empty-screens";
 import { MyWorkList } from "@/components/hourswise/my-work";
 import { todayIn } from "@/lib/time-zones";
 import { staleLabel } from "@/server/domain/check-in";
+import { myWorkGroups } from "@/server/domain/coordination";
 import { staleFor } from "@/server/services/check-in-service";
+import { PlanService } from "@/server/services/plan-service";
 import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "My work" };
 
-/** My work (M07.06, Spec C M08): the work you own, with today's check-in and stale flags (M08.06). */
+/**
+ * My work (Spec A M04.04, Spec C M08 and M09): the tasks and action items you own, in Today, Upcoming, Waiting on
+ * others and Later. Today follows the PMs' Priority Board order (Ankit, 8 Dec 2026). Today's check-in and stale flags show too.
+ */
 export default async function MyWorkPage() {
     const { user, company, services } = await requireWorkspace();
-    const [items, checkIn] = await Promise.all([services.plans.assignedTo(user.id, company.id), services.checkIns.mine({ user, company }).catch(() => null)]);
-    const pendingCheckIn = checkIn && checkIn.open && checkIn.status !== "submitted" ? { dayLabel: checkIn.dayLabel, missed: checkIn.status === "missed" } : null;
-    if (!items.length) return <MyWorkEmpty />;
+    const [items, actions, checkIn] = await Promise.all([
+        services.plans.assignedTo(user.id, company.id),
+        services.coordination.myActions(company, user.id).catch(() => []),
+        services.checkIns.mine({ user, company }).catch(() => null),
+    ]);
+    const pendingCheckIn =
+        checkIn && checkIn.open && checkIn.status !== "submitted" ? { dayLabel: checkIn.dayLabel, missed: checkIn.status === "missed" } : null;
+    if (!items.length && !actions.length) return <MyWorkEmpty />;
     const today = todayIn(company.timezone ?? null);
-    const projectIds = [...new Set(items.map((i) => i.projectId))];
-    const [rows, activity] = await Promise.all([services.projects.rows(company.id), services.checkIns.activity(projectIds)]);
+    const projectIds = [...new Set([...items.map((i) => i.projectId), ...actions.map((a) => a.projectId)])];
+    const [rows, activity, order] = await Promise.all([
+        services.projects.rows(company.id),
+        services.checkIns.activity(projectIds),
+        services.coordination.orderFor(company, projectIds).catch(() => new Map<string, number>()),
+    ]);
     const settings = new Map(rows.map((r) => [r.id, r.healthSettings]));
     const stale: Record<string, string> = {};
     for (const id of projectIds)
@@ -28,5 +42,18 @@ export default async function MyWorkPage() {
             today,
         ))
             stale[f.itemId] = staleLabel(f);
-    return <MyWorkList items={items} today={today} stale={stale} checkIn={pendingCheckIn} />;
+    const work = [
+        ...items.map((i) => ({ ...i, kind: "task" as const, dueDate: i.endDate })),
+        ...actions.map((a) => ({
+            kind: "action" as const,
+            id: a.id,
+            projectId: a.projectId,
+            projectName: a.projectName,
+            title: a.title,
+            dueDate: a.dueDate,
+            status: a.status,
+        })),
+    ];
+    const groups = myWorkGroups(work, order, today, PlanService.calendarFor(company.settings).calendar);
+    return <MyWorkList groups={groups} today={today} stale={stale} checkIn={pendingCheckIn} />;
 }

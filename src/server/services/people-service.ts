@@ -443,9 +443,16 @@ export class PeopleService {
     /** The PM lets a Team Member edit the plan, or takes it back (Team page). */
     async setPlanEditor(user: AuthUser, company: CompanyRecord, projectId: string, userId: string, allowed: boolean): Promise<Result<null>> {
         const r = await this.people.setPlanEditor(projectId, userId, allowed);
-        if (!r.ok && r.reason === "not_member") return fail("not_member", "Only Team Members on this project can be given that permission. PMs edit the plan already.");
+        if (!r.ok && r.reason === "not_member")
+            return fail("not_member", "Only Team Members on this project can be given that permission. PMs edit the plan already.");
         if (!r.ok) return failFrom(r);
-        await this.history.recordPatch({ companyId: company.id, projectId, changedBy: user.id }, "project_member", userId, { canEditPlan: !allowed }, { canEditPlan: allowed });
+        await this.history.recordPatch(
+            { companyId: company.id, projectId, changedBy: user.id },
+            "project_member",
+            userId,
+            { canEditPlan: !allowed },
+            { canEditPlan: allowed },
+        );
         return ok(null);
     }
 

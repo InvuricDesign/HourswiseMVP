@@ -46,7 +46,11 @@ const TABLES: { name: string; select: string; by: "company" | "project" | "id" }
     { name: "project_members", select: "project_id, user_id, role, created_at", by: "project" },
     { name: "project_contacts", select: "*", by: "project" },
     { name: "documents", select: "id, project_id, title, doc_type, visibility, from_client, created_at, deleted_at", by: "company" },
-    { name: "project_documents", select: "id, document_id, version, note, project_id, file_name, storage_path, mime_type, size_bytes, created_at", by: "company" },
+    {
+        name: "project_documents",
+        select: "id, document_id, version, note, project_id, file_name, storage_path, mime_type, size_bytes, created_at",
+        by: "company",
+    },
     { name: "document_readings", select: "id, project_id, document_id, file_name, outcome, reading, reason, created_at", by: "company" },
     { name: "summary_corrections", select: "*", by: "company" },
     { name: "project_gaps", select: "*", by: "company" },

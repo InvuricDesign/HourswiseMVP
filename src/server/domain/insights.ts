@@ -15,7 +15,18 @@ export type Fact = { id: string; text: string; source: string; link: string | nu
 export type Brief = { facts: Fact[]; hash: string };
 
 export type BriefInput = {
-    project: { id: string; name: string; kind: "client" | "internal"; clientName: string | null; status: string; startDate: string | null; endDate: string | null; budgetAmount: number | null; budgetCurrency: string | null; budgetNote: string | null };
+    project: {
+        id: string;
+        name: string;
+        kind: "client" | "internal";
+        clientName: string | null;
+        status: string;
+        startDate: string | null;
+        endDate: string | null;
+        budgetAmount: number | null;
+        budgetCurrency: string | null;
+        budgetNote: string | null;
+    };
     canSeeBudget: boolean;
     health: HealthView;
     healthNote: string | null;
@@ -43,16 +54,34 @@ export function fingerprint(text: string): string {
 export function buildBrief(input: BriefInput): Brief {
     const facts: Fact[] = [];
     const p = input.project;
-    const add = (kind: Fact["kind"], text: string, source: string, link: string | null) => facts.length < MAX_FACTS && facts.push({ id: `S${facts.length + 1}`, text, source, link, kind });
+    const add = (kind: Fact["kind"], text: string, source: string, link: string | null) =>
+        facts.length < MAX_FACTS && facts.push({ id: `S${facts.length + 1}`, text, source, link, kind });
     const base = `/projects/${p.id}`;
 
-    add("project", `${p.name} is ${p.kind === "internal" ? "an internal project" : `a client project for ${p.clientName ?? "a client"}`}, status ${p.status}. Dates: ${p.startDate ?? "start not set"} to ${p.endDate ?? "end not set"}.`, "Project details", base);
-    if (input.canSeeBudget && (p.budgetAmount !== null || p.budgetNote)) add("project", `Budget: ${p.budgetAmount !== null ? `${p.budgetCurrency ?? ""} ${p.budgetAmount}`.trim() : p.budgetNote}.`, "Project details", base);
+    add(
+        "project",
+        `${p.name} is ${p.kind === "internal" ? "an internal project" : `a client project for ${p.clientName ?? "a client"}`}, status ${p.status}. Dates: ${p.startDate ?? "start not set"} to ${p.endDate ?? "end not set"}.`,
+        "Project details",
+        base,
+    );
+    if (input.canSeeBudget && (p.budgetAmount !== null || p.budgetNote))
+        add("project", `Budget: ${p.budgetAmount !== null ? `${p.budgetCurrency ?? ""} ${p.budgetAmount}`.trim() : p.budgetNote}.`, "Project details", base);
 
     const h = input.health;
-    add("health", `Health: ${HEALTH_LABEL[h.level]}${h.reasons.length ? `. Reasons: ${h.reasons.map((r) => r.text).join("; ")}` : ""}.`, "Project health", base);
+    add(
+        "health",
+        `Health: ${HEALTH_LABEL[h.level]}${h.reasons.length ? `. Reasons: ${h.reasons.map((r) => r.text).join("; ")}` : ""}.`,
+        "Project health",
+        base,
+    );
     if (h.progress.planned !== null) add("health", `Progress: ${h.progress.planned}% planned by today, ${h.progress.actual}% done.`, "Project health", base);
-    if (h.progress.daysAhead !== null) add("health", `End date: forecast ${h.progress.forecastEnd}, baseline ${h.progress.baselineEnd} (${h.progress.daysAhead >= 0 ? `${h.progress.daysAhead} working days ahead` : `${-h.progress.daysAhead} working days behind`}).`, "Project health", base);
+    if (h.progress.daysAhead !== null)
+        add(
+            "health",
+            `End date: forecast ${h.progress.forecastEnd}, baseline ${h.progress.baselineEnd} (${h.progress.daysAhead >= 0 ? `${h.progress.daysAhead} working days ahead` : `${-h.progress.daysAhead} working days behind`}).`,
+            "Project health",
+            base,
+        );
     if (input.healthNote) add("health", `PM's note on health: ${input.healthNote}`, "Project health", base);
 
     const phases = new Map(input.plan.filter((i) => i.type === "phase").map((i) => [i.id, i.title]));
@@ -60,7 +89,12 @@ export function buildBrief(input: BriefInput): Brief {
     for (const i of work) {
         const owner = i.ownerId ? (input.owners.get(i.ownerId) ?? "someone") : i.ownerRole ? `unassigned (${i.ownerRole})` : "no owner";
         const when = i.type === "milestone" ? `on ${i.startDate ?? "no date"}` : `${i.startDate ?? "?"} to ${i.endDate ?? "?"}`;
-        add("plan", `${i.type[0].toUpperCase()}${i.type.slice(1)} "${i.title}" in ${phases.get(i.parentId ?? "") ?? "the plan"}: ${when}, ${i.status.replace("_", " ")}, ${owner}.`, `Plan: ${i.title}`, `${base}/plan?item=${i.id}`);
+        add(
+            "plan",
+            `${i.type[0].toUpperCase()}${i.type.slice(1)} "${i.title}" in ${phases.get(i.parentId ?? "") ?? "the plan"}: ${when}, ${i.status.replace("_", " ")}, ${owner}.`,
+            `Plan: ${i.title}`,
+            `${base}/plan?item=${i.id}`,
+        );
     }
     for (const o of input.outstanding) add("plan", `Open planning item: ${o.text}`, "Plan", `${base}/plan${o.itemIds[0] ? `?item=${o.itemIds[0]}` : ""}`);
 
@@ -77,10 +111,16 @@ export function buildBrief(input: BriefInput): Brief {
         for (const q of x.requirements) add("document", `Requirement: ${q.text}`, src(q.where), link);
         for (const a of x.assumptions) add("document", `Assumption: ${a.text}`, src(a.where), link);
         for (const e of x.exclusions) add("document", `Out of scope: ${e.text}`, src(e.where), link);
-        for (const pp of x.people) add("document", `Person: ${pp.name}${pp.role ? `, ${pp.role}` : ""}${pp.side === "client" ? " (client)" : ""}`, src(pp.where), link);
+        for (const pp of x.people)
+            add("document", `Person: ${pp.name}${pp.role ? `, ${pp.role}` : ""}${pp.side === "client" ? " (client)" : ""}`, src(pp.where), link);
     }
     for (const g of input.gaps.filter((x) => x.status === "open" || x.status === "suggested"))
-        add("gap", `Open ${g.type} gap${g.importance === "blocks_start" ? " that blocks the start" : ""}: ${g.text}${g.clientAnswer ? ` Client answered: ${g.clientAnswer}` : ""}`, "Requirement gaps", `${base}/documents?tab=gaps`);
+        add(
+            "gap",
+            `Open ${g.type} gap${g.importance === "blocks_start" ? " that blocks the start" : ""}: ${g.text}${g.clientAnswer ? ` Client answered: ${g.clientAnswer}` : ""}`,
+            "Requirement gaps",
+            `${base}/documents?tab=gaps`,
+        );
     for (const s of input.setup.filter((x) => !x.done)) add("setup", `Setup not finished: ${s.title}`, "Setup", base);
 
     const text = facts.map((f) => `${f.text}|${f.source}`).join("\n");
@@ -116,13 +156,39 @@ export function searchBrief(brief: Brief, question: string, limit = 5): Fact[] {
     );
     if (!words.size) return [];
     return brief.facts
-        .map((f) => ({ f, score: f.text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => words.has(w)).length }))
+        .map((f) => ({
+            f,
+            score: f.text
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((w) => words.has(w)).length,
+        }))
         .filter((x) => x.score > 0)
         .sort((a, b) => b.score - a.score)
         .slice(0, limit)
         .map((x) => x.f);
 }
-const STOP = new Set(["the", "and", "for", "what", "when", "who", "how", "did", "does", "about", "with", "this", "that", "are", "was", "our", "project", "is", "of"]);
+const STOP = new Set([
+    "the",
+    "and",
+    "for",
+    "what",
+    "when",
+    "who",
+    "how",
+    "did",
+    "does",
+    "about",
+    "with",
+    "this",
+    "that",
+    "are",
+    "was",
+    "our",
+    "project",
+    "is",
+    "of",
+]);
 
 /* -------------------------------- Summary (M05.06) -------------------------------- */
 
@@ -140,21 +206,61 @@ export type StepAction = { kind: "plan" | "plan_item" | "gaps" | "team" | "setup
 export type NextStep = { key: string; title: string; reason: string; source: string; action: StepAction };
 
 /** Candidate steps worked out by rule from the facts; AI only picks and words the best three. */
-export function stepCandidates(input: Pick<BriefInput, "health" | "outstanding" | "gaps" | "setup" | "plan"> & { approved: boolean; flagged: string[] }): NextStep[] {
+export function stepCandidates(
+    input: Pick<BriefInput, "health" | "outstanding" | "gaps" | "setup" | "plan"> & { approved: boolean; flagged: string[] },
+): NextStep[] {
     const out: NextStep[] = [];
     const blocking = input.gaps.filter((g) => (g.status === "open" || g.status === "suggested") && g.importance === "blocks_start");
     for (const r of input.health.reasons.filter((x) => x.itemId).slice(0, 2))
-        out.push({ key: `reason:${r.itemId}`, title: `Look at ${input.plan.find((i) => i.id === r.itemId)?.title ?? "this item"}`, reason: r.text, source: "Project health", action: { kind: "plan_item", itemId: r.itemId } });
-    if (input.flagged.length) out.push({ key: "shift", title: "Shift the work that now starts too early", reason: `${input.flagged.length} item${input.flagged.length > 1 ? "s start" : " starts"} before the work ${input.flagged.length > 1 ? "they wait" : "it waits"} on finishes`, source: "Plan", action: { kind: "shift" } });
-    if (blocking.length) out.push({ key: "gaps", title: "Resolve the gaps that block the start", reason: `${blocking.length} gap${blocking.length > 1 ? "s block" : " blocks"} the start: ${blocking[0].text}`, source: "Requirement gaps", action: { kind: "gaps" } });
+        out.push({
+            key: `reason:${r.itemId}`,
+            title: `Look at ${input.plan.find((i) => i.id === r.itemId)?.title ?? "this item"}`,
+            reason: r.text,
+            source: "Project health",
+            action: { kind: "plan_item", itemId: r.itemId },
+        });
+    if (input.flagged.length)
+        out.push({
+            key: "shift",
+            title: "Shift the work that now starts too early",
+            reason: `${input.flagged.length} item${input.flagged.length > 1 ? "s start" : " starts"} before the work ${input.flagged.length > 1 ? "they wait" : "it waits"} on finishes`,
+            source: "Plan",
+            action: { kind: "shift" },
+        });
+    if (blocking.length)
+        out.push({
+            key: "gaps",
+            title: "Resolve the gaps that block the start",
+            reason: `${blocking.length} gap${blocking.length > 1 ? "s block" : " blocks"} the start: ${blocking[0].text}`,
+            source: "Requirement gaps",
+            action: { kind: "gaps" },
+        });
     for (const o of input.outstanding) {
-        if (o.code === "no_owner") out.push({ key: "owners", title: "Assign owners to the open tasks", reason: o.text, source: "Plan", action: { kind: "plan_item", itemId: o.itemIds[0] ?? null } });
-        if (o.code === "requirements") out.push({ key: "requirements", title: "Plan work for every requirement", reason: o.text, source: "Plan", action: { kind: "plan" } });
-        if (o.code === "unreviewed") out.push({ key: "review", title: "Finish reviewing the AI draft", reason: o.text, source: "Plan", action: { kind: "plan" } });
+        if (o.code === "no_owner")
+            out.push({
+                key: "owners",
+                title: "Assign owners to the open tasks",
+                reason: o.text,
+                source: "Plan",
+                action: { kind: "plan_item", itemId: o.itemIds[0] ?? null },
+            });
+        if (o.code === "requirements")
+            out.push({ key: "requirements", title: "Plan work for every requirement", reason: o.text, source: "Plan", action: { kind: "plan" } });
+        if (o.code === "unreviewed")
+            out.push({ key: "review", title: "Finish reviewing the AI draft", reason: o.text, source: "Plan", action: { kind: "plan" } });
     }
-    if (!input.approved && input.plan.some((i) => i.type !== "phase")) out.push({ key: "approve", title: "Approve the plan", reason: "Progress and health are measured once the plan is approved", source: "Plan", action: { kind: "approve" } });
-    if (!input.plan.some((i) => i.type !== "phase")) out.push({ key: "plan", title: "Build the plan", reason: "The project has no plan yet", source: "Plan", action: { kind: "plan" } });
-    for (const s of input.setup.filter((x) => !x.done).slice(0, 2)) out.push({ key: `setup:${s.key}`, title: s.title, reason: s.description, source: "Setup", action: { kind: "setup", href: s.action?.href } });
+    if (!input.approved && input.plan.some((i) => i.type !== "phase"))
+        out.push({
+            key: "approve",
+            title: "Approve the plan",
+            reason: "Progress and health are measured once the plan is approved",
+            source: "Plan",
+            action: { kind: "approve" },
+        });
+    if (!input.plan.some((i) => i.type !== "phase"))
+        out.push({ key: "plan", title: "Build the plan", reason: "The project has no plan yet", source: "Plan", action: { kind: "plan" } });
+    for (const s of input.setup.filter((x) => !x.done).slice(0, 2))
+        out.push({ key: `setup:${s.key}`, title: s.title, reason: s.description, source: "Setup", action: { kind: "setup", href: s.action?.href } });
     const seen = new Set<string>();
     return out.filter((s) => !seen.has(s.key) && seen.add(s.key));
 }
@@ -166,7 +272,12 @@ export const NEXT_STEPS_SYSTEM = [
     'Return {"steps":[{"candidate":"C1","reason":""}]}.',
 ].join(" ");
 
-export const nextStepsSchema = z.object({ steps: z.array(z.object({ candidate: z.string(), reason: z.string().trim().min(1).max(300) })).max(3).catch([]) });
+export const nextStepsSchema = z.object({
+    steps: z
+        .array(z.object({ candidate: z.string(), reason: z.string().trim().min(1).max(300) }))
+        .max(3)
+        .catch([]),
+});
 
 export function stepLink(projectId: string, action: StepAction): string {
     const base = `/projects/${projectId}`;

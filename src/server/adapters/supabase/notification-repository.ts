@@ -137,7 +137,16 @@ export class SupabaseSystemNotificationRepository implements NotificationReposit
         const allowed = await this.inWorkspace(companyId, [...new Set(items.map((i) => i.userId))]);
         const rows = items
             .filter((i) => allowed.has(i.userId))
-            .map((i) => ({ company_id: companyId, user_id: i.userId, type: i.type, title: i.title, body: i.body ?? null, link: i.link ?? null, project_id: i.projectId ?? null, in_app: i.inApp ?? true }));
+            .map((i) => ({
+                company_id: companyId,
+                user_id: i.userId,
+                type: i.type,
+                title: i.title,
+                body: i.body ?? null,
+                link: i.link ?? null,
+                project_id: i.projectId ?? null,
+                in_app: i.inApp ?? true,
+            }));
         if (!rows.length) return [];
         const { data, error } = await this.db.from("notifications").insert(rows).select("*");
         if (error || !data) return [];
@@ -148,7 +157,11 @@ export class SupabaseSystemNotificationRepository implements NotificationReposit
         const allowed = [...(await this.inWorkspace(companyId, userIds))];
         if (!allowed.length) return [];
         const { data } = await this.db.from("profiles").select("id, email, full_name").in("id", allowed);
-        return ((data ?? []) as { id: string; email: string; full_name: string | null }[]).map((r) => ({ userId: r.id, email: r.email, fullName: r.full_name }));
+        return ((data ?? []) as { id: string; email: string; full_name: string | null }[]).map((r) => ({
+            userId: r.id,
+            email: r.email,
+            fullName: r.full_name,
+        }));
     }
 
     async inbox(): Promise<NotificationRecord[]> {

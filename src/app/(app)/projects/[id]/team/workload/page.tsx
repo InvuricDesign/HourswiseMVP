@@ -27,7 +27,12 @@ export default async function ProjectWorkloadPage({ params, searchParams }: { pa
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Workload</h1>
                     <p className="text-md text-tertiary">Each person's booked hours per week across all their projects, so work goes to people with room.</p>
                 </div>
-                <WorkloadScreen view={{ ...view, canReassign: view.canReassign && !archived }} weekCount={count} projectId={id} baseHref={`/projects/${id}/team/workload`} />
+                <WorkloadScreen
+                    view={{ ...view, canReassign: view.canReassign && !archived }}
+                    weekCount={count}
+                    projectId={id}
+                    baseHref={`/projects/${id}/team/workload`}
+                />
             </div>
         </>
     );

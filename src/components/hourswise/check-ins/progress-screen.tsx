@@ -1,17 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Activity, BellRinging01, ChevronDown, ClipboardCheck, Settings01, Stars02 } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
 import { remindPendingAction } from "@/app/(app)/check-in-actions";
+import { replyQuestionAction } from "@/app/(app)/coordination-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
-import { FEED_TYPES, FEED_TYPE_LABELS, type FeedType } from "@/server/domain/check-in";
-import type { FeedView, ResponseRow, ResponsesView } from "@/server/services/check-in-service";
-import type { VarianceView } from "@/server/services/capacity-service";
 import { VarianceScreen } from "@/components/hourswise/workload/variance-view";
+import { FEED_TYPES, FEED_TYPE_LABELS, type FeedType } from "@/server/domain/check-in";
+import type { VarianceView } from "@/server/services/capacity-service";
+import type { FeedView, ResponseRow, ResponsesView } from "@/server/services/check-in-service";
 import { cx } from "@/utils/cx";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -24,7 +25,23 @@ export type ProgressScreenData =
     | { tab: "variance"; variance: VarianceView };
 
 /** Progress (Spec C M08): the Daily Progress Feed and, for PMs, today's check-in responses. */
-export const ProgressScreen = ({ projectId, projectName, isPm, seesVariance = isPm, archived = false, data, preview = false }: { projectId: string; projectName: string; isPm: boolean; seesVariance?: boolean; archived?: boolean; data: ProgressScreenData; preview?: boolean }) => {
+export const ProgressScreen = ({
+    projectId,
+    projectName,
+    isPm,
+    seesVariance = isPm,
+    archived = false,
+    data,
+    preview = false,
+}: {
+    projectId: string;
+    projectName: string;
+    isPm: boolean;
+    seesVariance?: boolean;
+    archived?: boolean;
+    data: ProgressScreenData;
+    preview?: boolean;
+}) => {
     const tabs = [
         { id: "feed", label: "Feed", href: `/projects/${projectId}/progress?tab=feed` },
         ...(isPm ? [{ id: "check-ins", label: "Check-ins", href: `/projects/${projectId}/progress?tab=check-ins` }] : []),
@@ -58,7 +75,10 @@ export const ProgressScreen = ({ projectId, projectName, isPm, seesVariance = is
                                 key={t.id}
                                 href={preview ? "#" : t.href}
                                 aria-current={t.id === data.tab ? "page" : undefined}
-                                className={cx("rounded-md px-3 py-1.5 text-sm font-semibold transition", t.id === data.tab ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary")}
+                                className={cx(
+                                    "rounded-md px-3 py-1.5 text-sm font-semibold transition",
+                                    t.id === data.tab ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary",
+                                )}
                             >
                                 {t.label}
                             </a>
@@ -79,12 +99,28 @@ export const ProgressScreen = ({ projectId, projectName, isPm, seesVariance = is
 
 /* ------------------------------------ Feed (M08.05) ------------------------------------ */
 
-const Feed = ({ projectId, feed, filter, preview }: { projectId: string; feed: FeedView; filter: { personId: string | null; type: FeedType | null }; preview: boolean }) => {
+const Feed = ({
+    projectId,
+    feed,
+    filter,
+    preview,
+}: {
+    projectId: string;
+    feed: FeedView;
+    filter: { personId: string | null; type: FeedType | null };
+    preview: boolean;
+}) => {
     const router = useRouter();
     const go = (patch: Record<string, string | null>) => {
         if (preview) return;
-        const q = new URLSearchParams({ tab: "feed", from: feed.from, to: feed.to, ...(filter.personId ? { person: filter.personId } : {}), ...(filter.type ? { type: filter.type } : {}) });
-        for (const [k, v] of Object.entries(patch)) (v ? q.set(k, v) : q.delete(k));
+        const q = new URLSearchParams({
+            tab: "feed",
+            from: feed.from,
+            to: feed.to,
+            ...(filter.personId ? { person: filter.personId } : {}),
+            ...(filter.type ? { type: filter.type } : {}),
+        });
+        for (const [k, v] of Object.entries(patch)) v ? q.set(k, v) : q.delete(k);
         router.push(`/projects/${projectId}/progress?${q.toString()}`);
     };
     const groups = new Map<string, FeedView["entries"]>();
@@ -113,18 +149,32 @@ const Feed = ({ projectId, feed, filter, preview }: { projectId: string; feed: F
                 </select>
                 <label className="flex items-center gap-1.5 text-sm text-tertiary">
                     From
-                    <input type="date" aria-label="From" className={select} value={feed.from} max={feed.to} onChange={(e) => e.target.value && go({ from: e.target.value })} />
+                    <input
+                        type="date"
+                        aria-label="From"
+                        className={select}
+                        value={feed.from}
+                        max={feed.to}
+                        onChange={(e) => e.target.value && go({ from: e.target.value })}
+                    />
                 </label>
                 <label className="flex items-center gap-1.5 text-sm text-tertiary">
                     To
-                    <input type="date" aria-label="To" className={select} value={feed.to} min={feed.from} onChange={(e) => e.target.value && go({ to: e.target.value })} />
+                    <input
+                        type="date"
+                        aria-label="To"
+                        className={select}
+                        value={feed.to}
+                        min={feed.from}
+                        onChange={(e) => e.target.value && go({ to: e.target.value })}
+                    />
                 </label>
             </div>
 
             {feed.summaries.map((s) => (
                 <section key={s.day} className="hw-rise rounded-xl border border-secondary p-5" aria-label={`End of day summary for ${s.dayLabel}`}>
                     <div className="mb-2 flex items-center gap-2">
-                        <span className="hw-gradient inline-flex size-6 items-center justify-center rounded-md text-white">
+                        <span className="inline-flex size-6 items-center justify-center rounded-md hw-gradient text-white">
                             <Stars02 className="size-3.5" />
                         </span>
                         <h2 className="font-display text-md font-semibold text-primary">End of day, {s.dayLabel}</h2>
@@ -187,7 +237,11 @@ const Feed = ({ projectId, feed, filter, preview }: { projectId: string; feed: F
 
 /* ------------------------------------ Check-ins (M08.04) ------------------------------------ */
 
-const STATUS_TONE = { submitted: "bg-success-primary text-success-primary ring-success-200", pending: "bg-secondary text-secondary ring-secondary", missed: "bg-error-primary text-error-primary ring-error-200" } as const;
+const STATUS_TONE = {
+    submitted: "bg-success-primary text-success-primary ring-success-200",
+    pending: "bg-secondary text-secondary ring-secondary",
+    missed: "bg-error-primary text-error-primary ring-error-200",
+} as const;
 const STATUS_WORD = { submitted: "Submitted", pending: "Pending", missed: "Missed" } as const;
 
 const CheckIns = ({ projectId, r, archived, preview }: { projectId: string; r: ResponsesView; archived: boolean; preview: boolean }) => {
@@ -207,7 +261,13 @@ const CheckIns = ({ projectId, r, archived, preview }: { projectId: string; r: R
             <div className="flex hw-rise flex-wrap items-center gap-3" style={{ animationDelay: "120ms" }}>
                 <label className="flex items-center gap-1.5 text-sm text-tertiary">
                     Day
-                    <input type="date" aria-label="Day" className={select} value={r.day} onChange={(e) => !preview && e.target.value && router.push(`/projects/${projectId}/progress?tab=check-ins&day=${e.target.value}`)} />
+                    <input
+                        type="date"
+                        aria-label="Day"
+                        className={select}
+                        value={r.day}
+                        onChange={(e) => !preview && e.target.value && router.push(`/projects/${projectId}/progress?tab=check-ins&day=${e.target.value}`)}
+                    />
                 </label>
                 <span className="text-sm text-tertiary">
                     {r.counts.submitted} submitted, {r.counts.pending} pending, {r.counts.missed} missed
@@ -239,7 +299,7 @@ const CheckIns = ({ projectId, r, archived, preview }: { projectId: string; r: R
                             </h2>
                             <ul className="divide-y divide-secondary">
                                 {rows.map((row) => (
-                                    <ResponseItem key={row.checkInId} row={row} />
+                                    <ResponseItem key={row.checkInId} row={row} canReply={!archived} preview={preview} />
                                 ))}
                             </ul>
                         </section>
@@ -249,19 +309,45 @@ const CheckIns = ({ projectId, r, archived, preview }: { projectId: string; r: R
     );
 };
 
-const ResponseItem = ({ row }: { row: ResponseRow }) => {
+const ResponseItem = ({ row, canReply, preview }: { row: ResponseRow; canReply: boolean; preview: boolean }) => {
+    const router = useRouter();
     const [open, setOpen] = useState(false);
+    const [reply, setReply] = useState("");
+    const [msg, setMsg] = useState<string | null>(null);
+    const [sending, start] = useTransition();
+    const send = () =>
+        start(async () => {
+            if (preview) return setMsg("This is a preview. Nothing is sent.");
+            const r = await replyQuestionAction(row.checkInId, row.projectId, reply).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
+            setMsg(r.ok ? (r.message ?? "Reply sent.") : r.message);
+            if (r.ok) router.refresh();
+        });
     const has = row.answers.length > 0 || !!row.askPm || row.blockers > 0;
     return (
         <li className="px-5 py-3">
-            <button type="button" disabled={!has} aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 text-left disabled:cursor-default">
+            <button
+                type="button"
+                disabled={!has}
+                aria-expanded={open}
+                onClick={() => setOpen((o) => !o)}
+                className="flex w-full items-center gap-3 text-left disabled:cursor-default"
+            >
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{row.name}</span>
                 {row.noChange && <span className="text-xs text-tertiary">No change today</span>}
-                {row.blockers > 0 && <span className="text-xs font-medium text-error-primary">{row.blockers} blocker{row.blockers > 1 ? "s" : ""}</span>}
-                {row.askPm && <span className="text-xs font-medium text-brand-secondary">Question for you</span>}
+                {row.blockers > 0 && (
+                    <span className="text-xs font-medium text-error-primary">
+                        {row.blockers} blocker{row.blockers > 1 ? "s" : ""}
+                    </span>
+                )}
+                {row.askPm && <span className="text-xs font-medium text-brand-secondary">{row.pmReply ? "Answered" : "Question for you"}</span>}
                 {row.status === "submitted" && row.submittedAt && <span className="text-xs text-quaternary tabular-nums">{time(row.submittedAt)}</span>}
                 {row.status === "pending" && row.reminders > 0 && <span className="text-xs text-quaternary">Reminded {row.reminders}x</span>}
-                <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", STATUS_TONE[row.status])}>{row.late ? "Late" : STATUS_WORD[row.status]}</span>
+                <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", STATUS_TONE[row.status])}>
+                    {row.late ? "Late" : STATUS_WORD[row.status]}
+                </span>
                 {has && <ChevronDown className={cx("size-4 text-quaternary transition", open && "rotate-180")} />}
             </button>
             {open && (
@@ -276,6 +362,30 @@ const ResponseItem = ({ row }: { row: ResponseRow }) => {
                         <div>
                             <dt className="text-xs font-medium text-tertiary">Question for the PM</dt>
                             <dd className="whitespace-pre-wrap text-secondary">{row.askPm}</dd>
+                            {row.pmReply ? (
+                                <dd className="mt-1 text-sm text-tertiary">
+                                    <span className="font-medium text-secondary">Your reply: </span>
+                                    {row.pmReply}
+                                </dd>
+                            ) : (
+                                canReply && (
+                                    <dd className="mt-2 flex flex-col gap-2">
+                                        <textarea
+                                            aria-label={`Reply to ${row.name}`}
+                                            className="min-h-16 w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                                            maxLength={2000}
+                                            value={reply}
+                                            onChange={(e) => setReply(e.target.value)}
+                                        />
+                                        <span className="flex items-center gap-3">
+                                            <Button size="sm" isLoading={sending} onClick={send}>
+                                                Reply
+                                            </Button>
+                                            {msg && <span className="text-xs text-tertiary">{msg}</span>}
+                                        </span>
+                                    </dd>
+                                )
+                            )}
                         </div>
                     )}
                     {row.blockers > 0 && <p className="text-xs text-tertiary">Blockers from this check-in are in the Risks tab.</p>}

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
+import { mentionsMoney } from "@/server/domain/document-reading";
 import {
     type Comparison,
     type DocType,
@@ -13,7 +14,6 @@ import {
     comparisonSchema,
     isDocType,
 } from "@/server/domain/documents";
-import { mentionsMoney } from "@/server/domain/document-reading";
 import type { DocAnswer, DocumentRepository, NewGap, NewRequirement, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 
@@ -200,7 +200,13 @@ export class SupabaseDocumentRepository implements DocumentRepository {
     async addVersion(documentId: string, projectId: string, companyId: string, uploadedBy: string, file: StoredFile, note: string | null) {
         // Two uploads at once could pick the same number: the unique index refuses one, which is retried once.
         for (let attempt = 0; attempt < 2; attempt++) {
-            const { data: last } = await this.db.from("project_documents").select("version").eq("document_id", documentId).order("version", { ascending: false }).limit(1).maybeSingle();
+            const { data: last } = await this.db
+                .from("project_documents")
+                .select("version")
+                .eq("document_id", documentId)
+                .order("version", { ascending: false })
+                .limit(1)
+                .maybeSingle();
             const version = ((last?.version as number | undefined) ?? 0) + 1;
             const { data, error } = await this.db
                 .from("project_documents")
@@ -279,7 +285,12 @@ export class SupabaseDocumentRepository implements DocumentRepository {
             corrected_by: c.correctedBy,
             corrected_at: new Date().toISOString(),
         });
-        return error ? fail(error.code === "42501" ? "not_allowed" : "save_failed", error.code === "42501" ? "Only PMs can correct the summary." : "We couldn't save that. Try again.") : ok(null);
+        return error
+            ? fail(
+                  error.code === "42501" ? "not_allowed" : "save_failed",
+                  error.code === "42501" ? "Only PMs can correct the summary." : "We couldn't save that. Try again.",
+              )
+            : ok(null);
     }
     async removeCorrection(projectId: string, part: SummaryPart) {
         const { error } = await this.db.from("summary_corrections").delete().eq("project_id", projectId).eq("part", part);
@@ -291,7 +302,9 @@ export class SupabaseDocumentRepository implements DocumentRepository {
     async gaps(projectId: string): Promise<Gap[]> {
         const { data } = await this.db
             .from("project_gaps")
-            .select("id, gap_type, text, sources, importance, status, origin, question, asked_at, asked_how, client_answer, answer, resolved_field, requirement_id, dismiss_reason, created_at")
+            .select(
+                "id, gap_type, text, sources, importance, status, origin, question, asked_at, asked_how, client_answer, answer, resolved_field, requirement_id, dismiss_reason, created_at",
+            )
             .eq("project_id", projectId)
             .order("created_at");
         return ((data ?? []) as GapRow[]).map(toGap);
@@ -440,9 +453,18 @@ export class SupabaseDocumentRepository implements DocumentRepository {
         const money = result.differences.filter((d) => d.area === "budget");
         const { error } = await this.db
             .from("document_comparisons")
-            .upsert({ from_version: fromVersion, to_version: toVersion, project_id: projectId, company_id: companyId, created_by: createdBy, result: { differences: result.differences.filter((d) => d.area !== "budget") } });
+            .upsert({
+                from_version: fromVersion,
+                to_version: toVersion,
+                project_id: projectId,
+                company_id: companyId,
+                created_by: createdBy,
+                result: { differences: result.differences.filter((d) => d.area !== "budget") },
+            });
         if (!error && money.length)
-            await this.db.from("comparison_budgets").insert({ from_version: fromVersion, to_version: toVersion, project_id: projectId, company_id: companyId, differences: money });
+            await this.db
+                .from("comparison_budgets")
+                .insert({ from_version: fromVersion, to_version: toVersion, project_id: projectId, company_id: companyId, differences: money });
         return error ? fail("save_failed", "We couldn't keep the comparison.") : ok(null);
     }
 }

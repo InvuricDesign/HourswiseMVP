@@ -1,5 +1,5 @@
-import "server-only";
 import mammoth from "mammoth";
+import "server-only";
 import { fileTypeOf, unreadableReason } from "@/lib/files";
 import type { AIDocument, DocumentStorage, StoredFile } from "@/server/ports";
 
@@ -35,12 +35,20 @@ export class DocumentReader {
         if (why) return { ok: false, reason: why };
         const downloaded = await this.storage.download(file.path);
         if (!downloaded.ok) return { ok: false, reason: "We couldn't open this file. Try again." };
-        const bytes = Buffer.from(downloaded.data.bytes);
+        return this.fromBytes(file.fileName, Buffer.from(downloaded.data.bytes));
+    }
+
+    /** A file someone just uploaded (meeting notes, M09.02), read the same way as a stored one. */
+    async fromBytes(fileName: string, bytes: Buffer): Promise<Loaded> {
+        const why = unreadableReason(fileName);
+        if (why) return { ok: false, reason: why };
+        const file = { fileName };
         const type = fileTypeOf(file.fileName)!;
 
         if (type.kind === "pdf") {
             // A password protected PDF is stored, but can't be read (M06.01 edge case).
-            if (bytes.includes("/Encrypt")) return { ok: false, reason: "This PDF is password protected, so it can't be read. Upload a copy without a password." };
+            if (bytes.includes("/Encrypt"))
+                return { ok: false, reason: "This PDF is password protected, so it can't be read. Upload a copy without a password." };
             if (bytes.length > MAX_PDF_BYTES) return { ok: false, reason: "This PDF is too large to read in one go. Split it into parts under 30 MB." };
             return { ok: true, doc: { name: file.fileName, kind: "pdf", base64: bytes.toString("base64") } };
         }

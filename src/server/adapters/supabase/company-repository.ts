@@ -178,7 +178,10 @@ export class SupabaseCompanyRepository implements CompanyRepository {
         const { data: auth } = await this.db.auth.getUser();
         const { data, error } = await this.db
             .from("company_holidays")
-            .upsert(rows.map((r) => ({ company_id: companyId, day: r.day, name: r.name.trim(), created_by: auth.user?.id ?? null })), { onConflict: "company_id,day", ignoreDuplicates: true })
+            .upsert(
+                rows.map((r) => ({ company_id: companyId, day: r.day, name: r.name.trim(), created_by: auth.user?.id ?? null })),
+                { onConflict: "company_id,day", ignoreDuplicates: true },
+            )
             .select("id");
         if (error) return fail("save_failed", "We couldn't save the holidays. Try again.");
         return ok(data?.length ?? 0);
@@ -196,7 +199,11 @@ export class SupabaseCompanyRepository implements CompanyRepository {
     }
 
     async members(companyId: string): Promise<WorkspaceMember[]> {
-        const { data, error } = await this.db.from("company_members").select("user_id, role, profiles(full_name, email)").eq("company_id", companyId).eq("status", "active");
+        const { data, error } = await this.db
+            .from("company_members")
+            .select("user_id, role, profiles(full_name, email)")
+            .eq("company_id", companyId)
+            .eq("status", "active");
         if (error || !data) return [];
         return data.map((r) => {
             const p = r.profiles as unknown as { full_name: string | null; email: string } | null;
@@ -207,11 +214,19 @@ export class SupabaseCompanyRepository implements CompanyRepository {
     async aiFeatures(companyId: string) {
         const { data, error } = await this.db.rpc("workspace_ai_features", { target_company: companyId });
         if (error || !data) return [];
-        return (data as { feature: string; credits: number | string; runs: number }[]).map((r) => ({ feature: r.feature, credits: Number(r.credits) || 0, runs: r.runs }));
+        return (data as { feature: string; credits: number | string; runs: number }[]).map((r) => ({
+            feature: r.feature,
+            credits: Number(r.credits) || 0,
+            runs: r.runs,
+        }));
     }
 
     async activeProjectPms(companyId: string) {
-        const { data, error } = await this.db.from("projects").select("id, name, status, project_members(user_id, role)").eq("company_id", companyId).neq("status", "closed");
+        const { data, error } = await this.db
+            .from("projects")
+            .select("id, name, status, project_members(user_id, role)")
+            .eq("company_id", companyId)
+            .neq("status", "closed");
         if (error || !data) return [];
         return data.map((p) => ({
             projectId: p.id as string,
@@ -225,7 +240,8 @@ export class SupabaseCompanyRepository implements CompanyRepository {
         if (error || !data) return fail("delete_failed", "We couldn't delete the workspace. Nothing changed. Try again.");
         const r = data as { ok: boolean; reason?: string };
         if (r.ok) return ok(null);
-        if (r.reason === "name_mismatch") return fail("name_mismatch", "Type the workspace name exactly as shown.", { confirm: "Type the workspace name exactly as shown." });
+        if (r.reason === "name_mismatch")
+            return fail("name_mismatch", "Type the workspace name exactly as shown.", { confirm: "Type the workspace name exactly as shown." });
         return fail("not_admin", "Only Workspace Admins can delete the workspace.");
     }
 

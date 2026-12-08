@@ -168,13 +168,28 @@ export class SupabaseProjectRepository implements ProjectRepository {
     }
 
     /** Saves the budget when this person may; otherwise nothing is written and the database would refuse anyway. */
-    async saveBudget(projectId: string, companyId: string, b: { amount: number | null; currency: string | null; note: string | null }, by: string): Promise<Result<null>> {
+    async saveBudget(
+        projectId: string,
+        companyId: string,
+        b: { amount: number | null; currency: string | null; note: string | null },
+        by: string,
+    ): Promise<Result<null>> {
         const { data: can } = await this.db.rpc("can_see_budget", { p_project: projectId });
         if (can !== true) return ok(null);
         const empty = b.amount === null && !b.note;
         const { error } = empty
             ? await this.db.from("project_budgets").delete().eq("project_id", projectId)
-            : await this.db.from("project_budgets").upsert({ project_id: projectId, company_id: companyId, amount: b.amount, currency: b.amount === null ? null : b.currency, note: b.note, updated_by: by, updated_at: new Date().toISOString() });
+            : await this.db
+                  .from("project_budgets")
+                  .upsert({
+                      project_id: projectId,
+                      company_id: companyId,
+                      amount: b.amount,
+                      currency: b.amount === null ? null : b.currency,
+                      note: b.note,
+                      updated_by: by,
+                      updated_at: new Date().toISOString(),
+                  });
         return error ? fail("update_failed", "We couldn't save the budget. Please try again.") : ok(null);
     }
 
@@ -313,13 +328,24 @@ export class SupabaseProjectRepository implements ProjectRepository {
     async listDocuments(projectId: string): Promise<DocumentRecord[]> {
         const rows = await this.currentVersions(projectId);
         return rows
-            .map((d) => ({ id: d.document_id as string, fileName: d.file_name as string, mimeType: d.mime_type as string | null, sizeBytes: d.size_bytes as number | null, createdAt: d.created_at as string }))
+            .map((d) => ({
+                id: d.document_id as string,
+                fileName: d.file_name as string,
+                mimeType: d.mime_type as string | null,
+                sizeBytes: d.size_bytes as number | null,
+                createdAt: d.created_at as string,
+            }))
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
 
     async listDocumentFiles(projectId: string): Promise<StoredFile[]> {
         const rows = await this.currentVersions(projectId);
-        return rows.map((d) => ({ path: d.storage_path as string, fileName: d.file_name as string, mimeType: (d.mime_type as string) ?? "", sizeBytes: (d.size_bytes as number) ?? 0 }));
+        return rows.map((d) => ({
+            path: d.storage_path as string,
+            fileName: d.file_name as string,
+            mimeType: (d.mime_type as string) ?? "",
+            sizeBytes: (d.size_bytes as number) ?? 0,
+        }));
     }
 
     /** Files from project creation become documents, version 1 each, typed from their names (M06.01). */
@@ -334,7 +360,14 @@ export class SupabaseProjectRepository implements ProjectRepository {
         for (const d of documents) {
             const { data: doc, error } = await this.db
                 .from("documents")
-                .insert({ project_id: projectId, company_id: companyId, title: d.fileName.slice(0, 255), doc_type: suggestDocType(d.fileName), visibility, created_by: uploadedBy })
+                .insert({
+                    project_id: projectId,
+                    company_id: companyId,
+                    title: d.fileName.slice(0, 255),
+                    doc_type: suggestDocType(d.fileName),
+                    visibility,
+                    created_by: uploadedBy,
+                })
                 .select("id")
                 .single();
             if (error || !doc) return fail("documents_failed", "We couldn't attach the documents. Please try again.");
@@ -378,7 +411,10 @@ export class SupabaseProjectRepository implements ProjectRepository {
         return data ? toDraft(data as DraftRow) : null;
     }
 
-    async createDraft(companyId: string, input: { step: string; route: "manual" | "documents"; title: string | null; values: unknown }): Promise<Result<{ id: string }>> {
+    async createDraft(
+        companyId: string,
+        input: { step: string; route: "manual" | "documents"; title: string | null; values: unknown },
+    ): Promise<Result<{ id: string }>> {
         const { data, error } = await this.db
             .from("project_setup_drafts")
             .insert({ company_id: companyId, step: input.step, route: input.route, title: input.title, values: input.values })
@@ -388,7 +424,10 @@ export class SupabaseProjectRepository implements ProjectRepository {
         return error || !data ? fail("draft_failed", "We couldn't start the project. Please try again.") : ok({ id: data.id as string });
     }
 
-    async saveDraft(draftId: string, patch: { step?: string; title?: string | null; values?: unknown; fill?: unknown; route?: "manual" | "documents" }): Promise<Result<null>> {
+    async saveDraft(
+        draftId: string,
+        patch: { step?: string; title?: string | null; values?: unknown; fill?: unknown; route?: "manual" | "documents" },
+    ): Promise<Result<null>> {
         const row: Record<string, unknown> = {};
         if (patch.step !== undefined) row.step = patch.step;
         if (patch.title !== undefined) row.title = patch.title;

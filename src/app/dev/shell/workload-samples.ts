@@ -1,6 +1,6 @@
 import { normaliseItem } from "@/server/domain/plan";
-import { type WorkloadTask, forecastFlags, roleSummary, varianceSeries, slips, weekStarts, workload } from "@/server/domain/workload";
 import { WorkCalendar } from "@/server/domain/plan";
+import { type WorkloadTask, forecastFlags, roleSummary, slips, varianceSeries, weekStarts, workload } from "@/server/domain/workload";
 import type { VarianceView, WorkloadView } from "@/server/services/capacity-service";
 import { P } from "./project-samples";
 
@@ -11,7 +11,17 @@ const add = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n 
 export function workloadSample(weekCount: 4 | 8, empty = false): WorkloadView {
     const weeks = weekStarts(today, weekCount);
     const w = (n: number) => weeks[Math.min(n, weeks.length - 1)];
-    const t = (id: string, title: string, owner: string, from: string, days: number, effort: number | null, project = P.flick, name = "Flick Connect", visible = true): WorkloadTask => ({
+    const t = (
+        id: string,
+        title: string,
+        owner: string,
+        from: string,
+        days: number,
+        effort: number | null,
+        project = P.flick,
+        name = "Flick Connect",
+        visible = true,
+    ): WorkloadTask => ({
         id: visible ? id : null,
         projectId: visible ? project : null,
         projectName: visible ? name : null,
@@ -49,10 +59,22 @@ export function workloadSample(weekCount: 4 | 8, empty = false): WorkloadView {
         weeks,
         rows,
         roles,
-        flags: forecastFlags(rows, roles, empty ? [] : [{ id: "u", projectId: P.flick, projectName: "Flick Connect", title: "Payment error states", startDate: add(w(1), 2) }], today),
+        flags: forecastFlags(
+            rows,
+            roles,
+            empty ? [] : [{ id: "u", projectId: P.flick, projectName: "Flick Connect", title: "Payment error states", startDate: add(w(1), 2) }],
+            today,
+        ),
         canReassign: true,
         aiAvailable: true,
-        assignees: rows.map((r) => ({ userId: r.person.userId, name: r.person.name, roleTitle: r.person.roleTitle, percent: r.cells[0].percent, level: r.cells[0].level, onLeave: r.cells[0].leaveDays > 0 })),
+        assignees: rows.map((r) => ({
+            userId: r.person.userId,
+            name: r.person.name,
+            roleTitle: r.person.roleTitle,
+            percent: r.cells[0].percent,
+            level: r.cells[0].level,
+            onLeave: r.cells[0].leaveDays > 0,
+        })),
     };
 }
 
@@ -60,11 +82,20 @@ export function varianceSample(empty = false): VarianceView {
     if (empty) return { versions: [], version: null, series: [], slips: [], forecastEnd: null, baselineEnd: null, daysLate: null };
     const cal = new WorkCalendar();
     const start = add(today, -42);
-    const items = Array.from({ length: 8 }, (_, n) => normaliseItem({ id: `t${n}`, type: "task", title: `Task ${n + 1}`, startDate: add(start, n * 7), endDate: add(start, n * 7 + 6) }));
-    const base = { items: [...items, normaliseItem({ id: "m1", type: "milestone", title: "Design sign off", startDate: add(start, 20), endDate: add(start, 20) })], dependencies: [] };
+    const items = Array.from({ length: 8 }, (_, n) =>
+        normaliseItem({ id: `t${n}`, type: "task", title: `Task ${n + 1}`, startDate: add(start, n * 7), endDate: add(start, n * 7 + 6) }),
+    );
+    const base = {
+        items: [...items, normaliseItem({ id: "m1", type: "milestone", title: "Design sign off", startDate: add(start, 20), endDate: add(start, 20) })],
+        dependencies: [],
+    };
     const current = {
         items: [
-            ...items.map((i, n) => ({ ...i, status: n < 4 ? ("done" as const) : n === 4 ? ("in_progress" as const) : ("not_started" as const), percentComplete: n === 4 ? 30 : null })),
+            ...items.map((i, n) => ({
+                ...i,
+                status: n < 4 ? ("done" as const) : n === 4 ? ("in_progress" as const) : ("not_started" as const),
+                percentComplete: n === 4 ? 30 : null,
+            })),
             normaliseItem({ id: "m1", type: "milestone", title: "Design sign off", startDate: add(start, 27), endDate: add(start, 27), ownerId: "u3" }),
         ],
         dependencies: [],

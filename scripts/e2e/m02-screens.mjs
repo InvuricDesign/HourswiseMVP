@@ -1,23 +1,30 @@
 // Browser checks and screenshots for Spec A M02 (Settings) from the design gallery.
 // Run with the dev server on port 3100: node scripts/e2e/m02-screens.mjs (needs playwright installed).
 // Nothing is saved: the gallery has no signed in person, so checks stop before Save.
-import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+
 const base = "http://localhost:3100";
 mkdirSync("test-results/m02-screens", { recursive: true });
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 960 } });
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
-const shot = async (name) => { await p.waitForTimeout(500); await p.screenshot({ path: `test-results/m02-screens/${name}.png`, fullPage: true }); };
+const shot = async (name) => {
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: `test-results/m02-screens/${name}.png`, fullPage: true });
+};
 const results = [];
 const check = (ok, msg) => results.push(`${ok ? "ok  " : "FAIL"} ${msg}`);
-const open = async (tab) => { await p.goto(`${base}/dev/shell?section=settings&tab=${tab}`); await p.waitForLoadState("networkidle"); };
+const open = async (tab) => {
+    await p.goto(`${base}/dev/shell?section=settings&tab=${tab}`);
+    await p.waitForLoadState("networkidle");
+};
 
 const tabs = ["company", "working-time", "check-ins", "governance", "ai", "projects", "plan", "danger"];
 for (const [i, t] of tabs.entries()) {
-  await open(t);
-  await shot(`${String(i + 1).padStart(2, "0")}-${t}`);
+    await open(t);
+    await shot(`${String(i + 1).padStart(2, "0")}-${t}`);
 }
 
 // Unsaved changes guard
@@ -55,7 +62,10 @@ await shot("11-ai-off-confirm");
 await open("projects");
 await p.getByRole("radio", { name: "Admins and chosen people only" }).click();
 const chosenBox = p.getByRole("group", { name: "Chosen people" });
-check(await chosenBox.getByText("Priya Shah").isVisible() && (await chosenBox.getByText("Ankit Dev Dumra").count()) === 0, "projects: only Team Members can be chosen");
+check(
+    (await chosenBox.getByText("Priya Shah").isVisible()) && (await chosenBox.getByText("Ankit Dev Dumra").count()) === 0,
+    "projects: only Team Members can be chosen",
+);
 await shot("12-projects-chosen");
 
 // Danger zone: delete needs the exact name
@@ -69,18 +79,27 @@ await shot("13-delete-confirm");
 
 // Deleted workspace screens
 for (const s of ["deleted-admin", "deleted-member", "deleted-late"]) {
-  await p.goto(`${base}/dev/onboarding?screen=${s}`); await p.waitForLoadState("networkidle");
-  await shot(`14-${s}`);
+    await p.goto(`${base}/dev/onboarding?screen=${s}`);
+    await p.waitForLoadState("networkidle");
+    await shot(`14-${s}`);
 }
-await p.goto(`${base}/dev/onboarding?screen=deleted-admin`); await p.waitForLoadState("networkidle");
+await p.goto(`${base}/dev/onboarding?screen=deleted-admin`);
+await p.waitForLoadState("networkidle");
 check(await p.getByRole("button", { name: "Restore Invuric Technologies" }).isVisible(), "deleted: Admin sees Restore");
-await p.goto(`${base}/dev/onboarding?screen=deleted-member`); await p.waitForLoadState("networkidle");
-check((await p.getByRole("button", { name: /Restore/ }).count()) === 0 && (await p.getByText("ask one of them").isVisible()), "deleted: members are told to ask an Admin");
+await p.goto(`${base}/dev/onboarding?screen=deleted-member`);
+await p.waitForLoadState("networkidle");
+check(
+    (await p.getByRole("button", { name: /Restore/ }).count()) === 0 && (await p.getByText("ask one of them").isVisible()),
+    "deleted: members are told to ask an Admin",
+);
 
 // Collapsed sidebar and narrow screen
-await p.goto(`${base}/dev/shell?section=settings&collapsed=1`); await p.waitForLoadState("networkidle"); await shot("15-collapsed");
+await p.goto(`${base}/dev/shell?section=settings&collapsed=1`);
+await p.waitForLoadState("networkidle");
+await shot("15-collapsed");
 await p.setViewportSize({ width: 390, height: 844 });
-await open("working-time"); await shot("16-mobile-working-time");
+await open("working-time");
+await shot("16-mobile-working-time");
 
 check(errors.length === 0, "no page errors: " + errors.join(" / "));
 console.log(results.join("\n"));

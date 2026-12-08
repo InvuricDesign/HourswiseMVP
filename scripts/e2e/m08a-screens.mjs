@@ -44,10 +44,23 @@ await go("risks-empty");
 check(await page.getByText("Nothing threatening delivery yet").isVisible(), "an empty register explains itself");
 await page.getByRole("button", { name: "Raise the first item" }).click();
 await page.getByRole("button", { name: "Save" }).click();
-check(await page.getByText("This is a preview. Nothing is saved.").isVisible() || (await page.getByText("Give it a short title.").isVisible()), "New item validates before saving");
+check(
+    await page
+        .getByText(/This is a preview\. Nothing is saved\.|Give it a short title\./)
+        .first()
+        .waitFor({ timeout: 4000 })
+        .then(
+            () => true,
+            () => false,
+        ),
+    "New item validates before saving",
+);
 
 await go("availability");
-check(await page.getByRole("heading", { name: "Working pattern" }).isVisible() && (await page.getByText("Family wedding").isVisible()), "availability shows the working pattern and leave");
+check(
+    (await page.getByRole("heading", { name: "Working pattern" }).isVisible()) && (await page.getByText("Family wedding").isVisible()),
+    "availability shows the working pattern and leave",
+);
 
 check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 await browser.close();

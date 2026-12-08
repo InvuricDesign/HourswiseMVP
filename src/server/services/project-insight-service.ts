@@ -1,3 +1,4 @@
+import type { CompanyRecord } from "@/server/domain/company";
 import {
     ASSISTANT_SYSTEM,
     type Brief,
@@ -14,7 +15,6 @@ import {
     stepCandidates,
     stepLink,
 } from "@/server/domain/insights";
-import type { CompanyRecord } from "@/server/domain/company";
 import type { WorkspaceRole } from "@/server/domain/people";
 import type { AssistantMessage, InsightRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
@@ -30,7 +30,13 @@ export type InsightLoader = (projectId: string, viewer: Viewer) => Promise<Insig
 
 export type SummaryView = { content: string | null; createdAt: string | null; outOfDate: boolean; ai: { available: boolean; message: string | null } };
 export type StepView = NextStep & { href: string };
-export type NextStepsView = { steps: StepView[]; byAi: boolean; outOfDate: boolean; createdAt: string | null; ai: { available: boolean; message: string | null } };
+export type NextStepsView = {
+    steps: StepView[];
+    byAi: boolean;
+    outOfDate: boolean;
+    createdAt: string | null;
+    ai: { available: boolean; message: string | null };
+};
 export type AssistantAnswer = { question: AssistantMessage; answer: AssistantMessage };
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
@@ -62,7 +68,11 @@ export class ProjectInsightService {
     /* -------------------------------- Summary -------------------------------- */
 
     async summary(projectId: string, viewer: Viewer): Promise<SummaryView | null> {
-        const [b, saved, ai] = await Promise.all([this.brief(projectId, viewer), this.store.summary(projectId, viewer.userId), this.aiState(viewer.company.id)]);
+        const [b, saved, ai] = await Promise.all([
+            this.brief(projectId, viewer),
+            this.store.summary(projectId, viewer.userId),
+            this.aiState(viewer.company.id),
+        ]);
         if (!b) return null;
         return { content: saved?.content ?? null, createdAt: saved?.createdAt ?? null, outOfDate: !!saved && saved.inputHash !== b.brief.hash, ai };
     }
@@ -116,7 +126,9 @@ export class ProjectInsightService {
                     `Today is ${b.input.today}.`,
                     "Facts:",
                     briefAsText(b.brief),
-                    history.length ? `\nEarlier in this conversation:\n${history.map((m) => `${m.role === "user" ? "Person" : "You"}: ${m.content}`).join("\n")}` : "",
+                    history.length
+                        ? `\nEarlier in this conversation:\n${history.map((m) => `${m.role === "user" ? "Person" : "You"}: ${m.content}`).join("\n")}`
+                        : "",
                     `\nQuestion: ${q}`,
                     'Answer as JSON: {"answer":"","found":true,"sources":["S1"]}',
                 ].join("\n"),
@@ -151,7 +163,13 @@ export class ProjectInsightService {
             .filter(visible)
             .slice(0, 3)
             .map((s) => ({ ...s, href: stepLink(projectId, s.action) }));
-        return { steps, byAi: !!saved?.steps.length, outOfDate: !!saved?.steps.length && saved.inputHash !== b.brief.hash, createdAt: saved?.createdAt ?? null, ai };
+        return {
+            steps,
+            byAi: !!saved?.steps.length,
+            outOfDate: !!saved?.steps.length && saved.inputHash !== b.brief.hash,
+            createdAt: saved?.createdAt ?? null,
+            ai,
+        };
     }
 
     /** AI picks the three that matter most and says why, from the rule based candidates only. */
@@ -212,7 +230,12 @@ function situation(s: NextStep) {
 function cleanLines(text: string) {
     return text
         .split("\n")
-        .map((l) => l.replace(/^\s*[-*•]\s*/, "").replace(/\s[–—-]\s/g, ", ").trim())
+        .map((l) =>
+            l
+                .replace(/^\s*[-*•]\s*/, "")
+                .replace(/\s[–—-]\s/g, ", ")
+                .trim(),
+        )
         .filter(Boolean)
         .slice(0, 8)
         .join("\n");

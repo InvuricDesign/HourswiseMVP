@@ -8,7 +8,8 @@ import { AIUnavailableNotice, InlineSpinner } from "@/components/hourswise/state
 import type { NextStepsView, SummaryView } from "@/server/services/project-insight-service";
 import { cx } from "@/utils/cx";
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+const when = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again.", aiOff: false };
 
 const AiButton = ({ onClick, pending, children, disabled }: { onClick: () => void; pending: boolean; children: React.ReactNode; disabled?: boolean }) => (
@@ -16,7 +17,7 @@ const AiButton = ({ onClick, pending, children, disabled }: { onClick: () => voi
         type="button"
         onClick={onClick}
         disabled={pending || disabled}
-        className="hw-gradient inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 rounded-lg hw-gradient px-3 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
     >
         {pending ? <InlineSpinner /> : <Stars02 className="size-4" />}
         {children}
@@ -51,11 +52,17 @@ export const SummaryCard = ({ projectId, initial, preview = false }: { projectId
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                     <h2 className="font-display text-md font-semibold text-primary">AI summary</h2>
-                    {view.content && view.outOfDate && <span className="rounded-full bg-warning-primary px-2 py-0.5 text-xs font-medium text-warning-primary">Out of date</span>}
+                    {view.content && view.outOfDate && (
+                        <span className="rounded-full bg-warning-primary px-2 py-0.5 text-xs font-medium text-warning-primary">Out of date</span>
+                    )}
                 </div>
                 {view.content && (
                     <div className="flex items-center gap-1">
-                        <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-tertiary transition hover:bg-primary_hover hover:text-secondary">
+                        <button
+                            type="button"
+                            onClick={copy}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-tertiary transition hover:bg-primary_hover hover:text-secondary"
+                        >
                             <Copy01 className="size-4" /> {copied ? "Copied" : "Copy"}
                         </button>
                         {view.ai.available && (
@@ -85,7 +92,9 @@ export const SummaryCard = ({ projectId, initial, preview = false }: { projectId
                             </p>
                         ))}
                     </div>
-                    <p className="mt-3 text-xs text-quaternary">Written by AI from this project's records on {when(view.createdAt)}. Check before you share it.</p>
+                    <p className="mt-3 text-xs text-quaternary">
+                        Written by AI from this project's records on {when(view.createdAt)}. Check before you share it.
+                    </p>
                 </>
             ) : view.ai.available ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -97,15 +106,32 @@ export const SummaryCard = ({ projectId, initial, preview = false }: { projectId
             ) : null}
             {!view.ai.available && (
                 <div className={cx(view.content && "mt-3")}>
-                    <AIUnavailableNotice message={view.ai.message ?? "AI is unavailable right now."} manualAction={<a href={`/projects/${projectId}/plan`} className="text-sm font-semibold text-brand-secondary">Open the plan</a>} />
+                    <AIUnavailableNotice
+                        message={view.ai.message ?? "AI is unavailable right now."}
+                        manualAction={
+                            <a href={`/projects/${projectId}/plan`} className="text-sm font-semibold text-brand-secondary">
+                                Open the plan
+                            </a>
+                        }
+                    />
                 </div>
             )}
         </section>
     );
 };
 
-/** Next steps (M05.08): up to 3, each with a reason and source; Do it, Add as action item (coming), Dismiss. */
-export const NextStepsCard = ({ projectId, initial, canAct, preview = false }: { projectId: string; initial: NextStepsView; canAct: boolean; preview?: boolean }) => {
+/** Next steps (M05.08): up to 3, each with a reason and source; Do it, Add as action item (M09.02), Dismiss. */
+export const NextStepsCard = ({
+    projectId,
+    initial,
+    canAct,
+    preview = false,
+}: {
+    projectId: string;
+    initial: NextStepsView;
+    canAct: boolean;
+    preview?: boolean;
+}) => {
     const [view, setView] = useState(initial);
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
@@ -131,7 +157,9 @@ export const NextStepsCard = ({ projectId, initial, canAct, preview = false }: {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                     <h2 className="font-display text-md font-semibold text-primary">Next steps</h2>
-                    {view.byAi && view.outOfDate && <span className="rounded-full bg-warning-primary px-2 py-0.5 text-xs font-medium text-warning-primary">Out of date</span>}
+                    {view.byAi && view.outOfDate && (
+                        <span className="rounded-full bg-warning-primary px-2 py-0.5 text-xs font-medium text-warning-primary">Out of date</span>
+                    )}
                 </div>
                 {canAct && view.ai.available && (
                     <AiButton onClick={refresh} pending={pending}>
@@ -156,14 +184,27 @@ export const NextStepsCard = ({ projectId, initial, canAct, preview = false }: {
                                 <p className="mt-0.5 text-xs text-quaternary">Source: {s.source}</p>
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
-                                <a href={s.href} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-brand-secondary transition hover:bg-primary_hover">
+                                <a
+                                    href={s.href}
+                                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-brand-secondary transition hover:bg-primary_hover"
+                                >
                                     Do it <ArrowRight className="size-4" />
                                 </a>
-                                <span title="Action items arrive with check ins" aria-disabled className="cursor-not-allowed rounded-lg px-2 py-1 text-sm font-medium text-quaternary">
-                                    Add as action item (soon)
-                                </span>
                                 {canAct && (
-                                    <button type="button" aria-label={`Dismiss ${s.title}`} onClick={() => dismiss(s.key)} className="rounded-lg p-1.5 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary">
+                                    <a
+                                        href={preview ? "#" : `/projects/${projectId}/team/actions?new=1&source=next_step&title=${encodeURIComponent(s.title)}`}
+                                        className="rounded-lg px-2 py-1 text-sm font-semibold text-tertiary transition hover:bg-primary_hover hover:text-secondary"
+                                    >
+                                        Add as action item
+                                    </a>
+                                )}
+                                {canAct && (
+                                    <button
+                                        type="button"
+                                        aria-label={`Dismiss ${s.title}`}
+                                        onClick={() => dismiss(s.key)}
+                                        className="rounded-lg p-1.5 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
+                                    >
                                         <XClose className="size-4" />
                                     </button>
                                 )}

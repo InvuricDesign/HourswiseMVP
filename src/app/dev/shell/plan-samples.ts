@@ -1,4 +1,5 @@
 import type { PlanScreenData } from "@/components/hourswise/plan/plan-screen";
+import { myWorkGroups } from "@/server/domain/coordination";
 import { PlanGraph, type PlanItem, WorkCalendar, comparePlans, inPlan, normaliseItem } from "@/server/domain/plan";
 import type { AssignedItem } from "@/server/ports";
 import { P } from "./project-samples";
@@ -18,8 +19,15 @@ const requirements = [
     { id: id(903), code: "R03", statement: "Works offline in the field" },
 ];
 
-const it = (n: number, type: PlanItem["type"], title: string, parent: number | null, start: string | null, end: string | null, extra: Partial<PlanItem> = {}): PlanItem =>
-    normaliseItem({ id: id(n), parentId: parent ? id(parent) : null, type, title, startDate: start, endDate: end, sortOrder: n, ...extra });
+const it = (
+    n: number,
+    type: PlanItem["type"],
+    title: string,
+    parent: number | null,
+    start: string | null,
+    end: string | null,
+    extra: Partial<PlanItem> = {},
+): PlanItem => normaliseItem({ id: id(n), parentId: parent ? id(parent) : null, type, title, startDate: start, endDate: end, sortOrder: n, ...extra });
 
 const baseItems = (): PlanItem[] => [
     it(1, "phase", "Discovery", null, null, null),
@@ -27,7 +35,14 @@ const baseItems = (): PlanItem[] => [
     it(3, "task", "Field interviews", 1, "2027-01-06", "2027-01-12", { ownerId: U.priya, status: "in_progress", effortHours: 24 }),
     it(4, "milestone", "Scope signed", 1, "2027-01-14", "2027-01-14", { basis: "document", sourceRequirement: "SOW section 3" }),
     it(10, "phase", "Design", null, null, null),
-    it(11, "task", "Wireframes", 10, "2027-01-15", "2027-01-22", { ownerId: U.priya, requirementIds: [id(901)], checklist: [{ text: "Job list", done: true }, { text: "Job detail", done: false }] }),
+    it(11, "task", "Wireframes", 10, "2027-01-15", "2027-01-22", {
+        ownerId: U.priya,
+        requirementIds: [id(901)],
+        checklist: [
+            { text: "Job list", done: true },
+            { text: "Job detail", done: false },
+        ],
+    }),
     it(12, "deliverable", "Clickable prototype", 10, "2027-01-25", "2027-02-02", { ownerId: U.priya, requirementIds: [id(901), id(902)] }),
     it(13, "milestone", "Designs approved", 10, "2027-02-04", "2027-02-04"),
     it(20, "phase", "Build", null, null, null),
@@ -122,13 +137,27 @@ export function planNew(): PlanScreenData {
 export function planDraft(): PlanScreenData {
     const drafted: PlanItem[] = [
         it(40, "phase", "Training", null, null, null, { review: "pending", basis: "suggested", createdByAi: true }),
-        it(41, "task", "Train dispatchers", 40, "2027-03-22", "2027-03-24", { review: "pending", basis: "suggested", createdByAi: true, ownerRole: "Trainer", assumptionRefs: [0] }),
-        it(42, "deliverable", "Training videos", 40, "2027-03-15", "2027-03-19", { review: "pending", basis: "document", sourceRequirement: "R02", createdByAi: true }),
+        it(41, "task", "Train dispatchers", 40, "2027-03-22", "2027-03-24", {
+            review: "pending",
+            basis: "suggested",
+            createdByAi: true,
+            ownerRole: "Trainer",
+            assumptionRefs: [0],
+        }),
+        it(42, "deliverable", "Training videos", 40, "2027-03-15", "2027-03-19", {
+            review: "pending",
+            basis: "document",
+            sourceRequirement: "R02",
+            createdByAi: true,
+        }),
         it(43, "milestone", "Handover", 40, "2027-03-26", "2027-03-26", { review: "pending", basis: "suggested", createdByAi: true }),
     ];
     return screenData([...baseItems(), ...drafted], {
         draft: {
-            assumptions: ["Dispatchers can attend a half day session in the week before go live.", "Training videos are recorded by the agency, not the client."],
+            assumptions: [
+                "Dispatchers can attend a half day session in the week before go live.",
+                "Training videos are recorded by the agency, not the client.",
+            ],
             createdAt: "2027-01-05T10:00:00Z",
             mode: "add",
             detail: "tasks",
@@ -166,19 +195,62 @@ export function baselinesSample() {
                 approvedAt: "2027-02-10T09:00:00Z",
                 approvedByName: "Ankit Dev Dumra",
                 kind: "apply_now" as const,
-                record: { reason: "Flick asked to go live after their quarter end.", agreedByName: "Paul Andersson", agreedHow: "email", agreedOn: "2027-02-09", changes: ["Milestone Go live: +5 working days", "Plan end: +5 working days"] },
+                record: {
+                    reason: "Flick asked to go live after their quarter end.",
+                    agreedByName: "Paul Andersson",
+                    agreedHow: "email",
+                    agreedOn: "2027-02-09",
+                    changes: ["Milestone Go live: +5 working days", "Plan end: +5 working days"],
+                },
                 clientResponse: null,
             },
-            { version: 1, approvedAt: "2027-01-03T10:00:00Z", approvedByName: "Ankit Dev Dumra", kind: "approval" as const, record: { reason: null, agreedByName: null, agreedHow: null, agreedOn: null, changes: [] }, clientResponse: null },
+            {
+                version: 1,
+                approvedAt: "2027-01-03T10:00:00Z",
+                approvedByName: "Ankit Dev Dumra",
+                kind: "approval" as const,
+                record: { reason: null, agreedByName: null, agreedHow: null, agreedOn: null, changes: [] },
+                clientResponse: null,
+            },
         ],
         initialCompare: { ...comparePlans(v1, v2), from: 1, to: 2 },
     };
 }
 
 export const myWorkSample: AssignedItem[] = [
-    { id: id(11), projectId: P.flick, projectName: "Flick Connect", type: "task", title: "Wireframes", startDate: "2027-01-15", endDate: "2027-01-22", status: "in_progress", priority: "normal" },
-    { id: id(12), projectId: P.flick, projectName: "Flick Connect", type: "deliverable", title: "Clickable prototype", startDate: "2027-01-25", endDate: "2027-02-02", status: "not_started", priority: "high" },
-    { id: id(3), projectId: P.lew, projectName: "Lew website", type: "task", title: "Content audit", startDate: "2026-12-01", endDate: "2026-12-04", status: "in_progress", priority: "normal" },
+    {
+        id: id(11),
+        projectId: P.flick,
+        projectName: "Flick Connect",
+        type: "task",
+        title: "Wireframes",
+        startDate: "2027-01-15",
+        endDate: "2027-01-22",
+        status: "in_progress",
+        priority: "normal",
+    },
+    {
+        id: id(12),
+        projectId: P.flick,
+        projectName: "Flick Connect",
+        type: "deliverable",
+        title: "Clickable prototype",
+        startDate: "2027-01-25",
+        endDate: "2027-02-02",
+        status: "not_started",
+        priority: "high",
+    },
+    {
+        id: id(3),
+        projectId: P.lew,
+        projectName: "Lew website",
+        type: "task",
+        title: "Content audit",
+        startDate: "2026-12-01",
+        endDate: "2026-12-04",
+        status: "in_progress",
+        priority: "normal",
+    },
 ];
 
 /** 300 items in 10 phases, chained, for the M07.03 performance rule. */
@@ -192,11 +264,36 @@ export function planLarge(): PlanScreenData {
         items.push(it(phaseId, "phase", `Phase ${ph + 1}`, null, null, null));
         for (let k = 0; k < 29; k++) {
             const start = day + (k % 3);
-            items.push(it(n++, k % 10 === 9 ? "milestone" : "task", `Work item ${ph + 1}.${k + 1}`, phaseId, iso(start), iso(k % 10 === 9 ? start : start + 2), { ownerId: [U.ankit, U.priya, U.rahul][k % 3] }));
+            items.push(
+                it(n++, k % 10 === 9 ? "milestone" : "task", `Work item ${ph + 1}.${k + 1}`, phaseId, iso(start), iso(k % 10 === 9 ? start : start + 2), {
+                    ownerId: [U.ankit, U.priya, U.rahul][k % 3],
+                }),
+            );
             if (k % 3 === 2) day += 3;
         }
     }
     const data = screenData(items);
     const chain = items.filter((i) => i.type !== "phase").slice(0, 120);
     return { ...data, dependencies: chain.slice(1).map((s, k) => ({ id: `l${k}`, predecessorId: chain[k].id, successorId: s.id, lagDays: 0 })) };
+}
+
+/** My work's groups for the gallery: the tasks above plus one overdue action item, in the PM's order. */
+export function myWorkGroupsSample() {
+    const work = [
+        ...myWorkSample.map((i) => ({ ...i, kind: "task" as const, dueDate: i.endDate })),
+        {
+            kind: "action" as const,
+            id: id(70),
+            projectId: P.flick,
+            projectName: "Flick Connect",
+            title: "Send Charito the revised sitemap",
+            dueDate: "2026-12-07",
+            status: "open",
+        },
+    ];
+    const order = new Map([
+        [`task:${id(11)}`, 0],
+        [`action:${id(70)}`, 1],
+    ]);
+    return myWorkGroups(work, order, "2026-12-08", new WorkCalendar());
 }

@@ -1,31 +1,53 @@
 "use client";
 
-import { ArrowRight, CheckSquare, ClipboardCheck, Flag05, Package } from "@untitledui/icons";
+import { useState, useTransition } from "react";
+import { CheckSquare, ClipboardCheck, Flag05, Package, Target04 } from "@untitledui/icons";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { updateActionAction } from "@/app/(app)/coordination-actions";
 import { Button } from "@/components/base/buttons/button";
-import { useState } from "react";
+import { PageFrame } from "@/components/hourswise/app-shell";
 import { FormAlert } from "@/components/hourswise/forms";
 import { ProgressControl } from "@/components/hourswise/plan/progress-control";
-import Link from "next/link";
-import { PageFrame } from "@/components/hourswise/app-shell";
 import type { AssignedItem } from "@/server/ports";
 import { cx } from "@/utils/cx";
 
 const ICON = { task: CheckSquare, milestone: Flag05, deliverable: Package, phase: CheckSquare } as const;
-const STATUS: Record<AssignedItem["status"], string> = { not_started: "Not started", in_progress: "In progress", done: "Done", blocked: "Blocked", cancelled: "Cancelled" };
+const STATUS: Record<AssignedItem["status"], string> = {
+    not_started: "Not started",
+    in_progress: "In progress",
+    done: "Done",
+    blocked: "Blocked",
+    cancelled: "Cancelled",
+};
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 
+export type MyActionRow = { id: string; projectId: string; projectName: string; title: string; dueDate: string | null };
+type Row = ({ kind: "task" } & AssignedItem) | ({ kind: "action" } & MyActionRow);
+export type MyWorkGroupsData = { today: Row[]; upcoming: Row[]; waiting: Row[]; later: Row[] };
+
+const GROUPS: { key: keyof MyWorkGroupsData; title: string; empty: string }[] = [
+    { key: "today", title: "Today", empty: "Nothing due today. Pick something from Upcoming." },
+    { key: "upcoming", title: "Upcoming", empty: "Nothing due in the next 7 working days." },
+    { key: "waiting", title: "Waiting on others", empty: "Nothing you're blocked on." },
+    { key: "later", title: "Later", empty: "" },
+];
+
+/** Builds the groups from a flat list (used by the gallery and tests); the page passes groups worked out on the server. */
+export const toRows = (items: AssignedItem[]): Row[] => items.map((i) => ({ kind: "task" as const, ...i }));
+
 /**
- * My work: the plan items you own, across projects, soonest due first (M07.06).
- * Check-ins, actions and approvals join this list with Spec C.
+ * My work (Spec A M04.04): Today, Upcoming, Waiting on others and Later, across projects. Tasks update in place; action
+ * items are marked done in place. Today follows the PM's Priority Board order (Ankit, 8 Dec 2026).
  */
 export const MyWorkList = ({
-    items,
+    groups,
     today,
     stale = {},
     checkIn = null,
     preview = false,
 }: {
-    items: AssignedItem[];
+    groups: MyWorkGroupsData;
     today: string;
     /** Stale-Task Flag (M08.06): item id to "No update for 4 working days". */
     stale?: Record<string, string>;
@@ -33,16 +55,16 @@ export const MyWorkList = ({
     checkIn?: { dayLabel: string; missed: boolean } | null;
     preview?: boolean;
 }) => {
-    const projects = [...new Map(items.map((i) => [i.projectId, i.projectName])).entries()];
     const [notice, setNotice] = useState<string | null>(null);
     return (
-        <PageFrame title="My work" description="The work you own, across every project. Update progress right here.">
+        <PageFrame title="My work" description="The work you own, across every project. Today follows your PMs' priorities.">
             <div className="flex flex-col gap-6">
                 {checkIn && (
                     <div className="flex hw-rise flex-wrap items-center gap-3 rounded-xl border border-secondary bg-secondary px-4 py-3">
                         <ClipboardCheck className="size-5 text-fg-brand-primary" />
                         <p className="min-w-0 flex-1 text-sm text-secondary">
-                            <span className="font-semibold text-primary">Your check-in for {checkIn.dayLabel}</span> {checkIn.missed ? "was missed. You can still answer it." : "is waiting. It takes under 2 minutes."}
+                            <span className="font-semibold text-primary">Your check-in for {checkIn.dayLabel}</span>{" "}
+                            {checkIn.missed ? "was missed. You can still answer it." : "is waiting. It takes under 2 minutes."}
                         </p>
                         <Button size="sm" href={preview ? "#" : "/check-in"}>
                             Answer check-in
@@ -50,45 +72,116 @@ export const MyWorkList = ({
                     </div>
                 )}
                 {notice && <FormAlert tone="success">{notice}</FormAlert>}
-                {projects.map(([projectId, name], n) => (
-                    <section key={projectId} className="hw-rise rounded-xl border border-secondary" style={{ animationDelay: `${n * 60}ms` }} aria-labelledby={`p-${projectId}`}>
-                        <div className="flex items-center justify-between border-b border-secondary px-5 py-3">
-                            <h2 id={`p-${projectId}`} className="font-display text-md font-semibold text-primary">
-                                {name}
-                            </h2>
-                            <Link href={`/projects/${projectId}/plan`} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-secondary hover:underline">
-                                Plan <ArrowRight className="size-4" />
-                            </Link>
-                        </div>
-                        <ul className="divide-y divide-secondary">
-                            {items
-                                .filter((i) => i.projectId === projectId)
-                                .map((i) => {
-                                    const Icon = ICON[i.type];
-                                    const late = i.endDate !== null && i.endDate < today;
-                                    return (
-                                        <li key={i.id} className="flex flex-wrap items-center gap-3 px-5 py-3 transition hover:bg-primary_hover" data-my-work-item>
-                                            <Link href={`/projects/${projectId}/plan?item=${i.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                                                <Icon className="size-4 shrink-0 text-fg-quaternary" />
-                                                <span className="min-w-0 flex-1 truncate text-sm text-primary">{i.title}</span>
-                                                {stale[i.id] && <span className="shrink-0 rounded-full bg-warning-primary px-2 py-0.5 text-xs font-medium text-warning-primary">{stale[i.id]}</span>}
-                                                {i.priority === "high" && <span className="rounded-full bg-error-primary px-2 py-0.5 text-xs font-medium text-error-primary">High</span>}
-                                                <span className={cx("w-28 shrink-0 text-right text-sm", late ? "font-medium text-error-primary" : "text-tertiary")}>
-                                                    {i.endDate ? `${late ? "Was due" : "Due"} ${fmt(i.endDate)}` : "No date"}
-                                                </span>
-                                            </Link>
-                                            {i.type === "phase" ? (
-                                                <span className="text-xs text-tertiary">{STATUS[i.status]}</span>
-                                            ) : (
-                                                <ProgressControl item={{ id: i.id, title: i.title, status: i.status, percentComplete: i.percentComplete ?? null }} source="my_work" canUpdate compact preview={preview} onDone={setNotice} />
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                        </ul>
+                {GROUPS.filter((g) => g.key !== "later" || groups.later.length > 0).map((g, n) => (
+                    <section
+                        key={g.key}
+                        className="hw-rise rounded-xl border border-secondary"
+                        style={{ animationDelay: `${n * 60}ms` }}
+                        aria-labelledby={`g-${g.key}`}
+                    >
+                        <h2
+                            id={`g-${g.key}`}
+                            className="flex items-center gap-2 border-b border-secondary px-5 py-3 font-display text-md font-semibold text-primary"
+                        >
+                            {g.title} <span className="text-sm font-normal text-tertiary">{groups[g.key].length}</span>
+                        </h2>
+                        {groups[g.key].length === 0 ? (
+                            <p className="px-5 py-4 text-sm text-tertiary">{g.empty}</p>
+                        ) : (
+                            <ul className="divide-y divide-secondary">
+                                {groups[g.key].map((r) =>
+                                    r.kind === "task" ? (
+                                        <TaskRow key={`t${r.id}`} i={r} today={today} stale={stale[r.id]} preview={preview} onDone={setNotice} />
+                                    ) : (
+                                        <ActionRow key={`a${r.id}`} a={r} today={today} preview={preview} onDone={setNotice} />
+                                    ),
+                                )}
+                            </ul>
+                        )}
                     </section>
                 ))}
             </div>
         </PageFrame>
+    );
+};
+
+const TaskRow = ({
+    i,
+    today,
+    stale,
+    preview,
+    onDone,
+}: {
+    i: AssignedItem;
+    today: string;
+    stale?: string;
+    preview: boolean;
+    onDone: (m: string | null) => void;
+}) => {
+    const Icon = ICON[i.type];
+    const late = i.endDate !== null && i.endDate < today;
+    return (
+        <li className="flex flex-wrap items-center gap-3 px-5 py-3 transition hover:bg-primary_hover" data-my-work-item>
+            <Link href={`/projects/${i.projectId}/plan?item=${i.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                <Icon className="size-4 shrink-0 text-fg-quaternary" />
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-primary">{i.title}</span>
+                    <span className="block truncate text-xs text-tertiary">{i.projectName}</span>
+                </span>
+                {stale && <span className="shrink-0 rounded-full bg-warning-primary px-2 py-0.5 text-xs font-medium text-warning-primary">{stale}</span>}
+                {i.priority === "high" && <span className="rounded-full bg-error-primary px-2 py-0.5 text-xs font-medium text-error-primary">High</span>}
+                <span className={cx("w-28 shrink-0 text-right text-sm", late ? "font-medium text-error-primary" : "text-tertiary")}>
+                    {i.endDate ? `${late ? "Overdue, was due" : "Due"} ${fmt(i.endDate)}` : "No date"}
+                </span>
+            </Link>
+            {i.type === "phase" ? (
+                <span className="text-xs text-tertiary">{STATUS[i.status]}</span>
+            ) : (
+                <ProgressControl
+                    item={{ id: i.id, title: i.title, status: i.status, percentComplete: i.percentComplete ?? null }}
+                    source="my_work"
+                    canUpdate
+                    compact
+                    preview={preview}
+                    onDone={onDone}
+                />
+            )}
+        </li>
+    );
+};
+
+const ActionRow = ({ a, today, preview, onDone }: { a: MyActionRow; today: string; preview: boolean; onDone: (m: string | null) => void }) => {
+    const router = useRouter();
+    const [pending, start] = useTransition();
+    const [error, setError] = useState<string | null>(null);
+    const late = a.dueDate !== null && a.dueDate < today;
+    const done = () =>
+        start(async () => {
+            if (preview) return onDone("This is a preview. Nothing is saved.");
+            const r = await updateActionAction(a.id, { status: "done" }).catch(() => ({
+                ok: false as const,
+                message: "We couldn't reach Hourswise. Try again.",
+            }));
+            if (!r.ok) return setError(r.message);
+            onDone("Action marked done.");
+            router.refresh();
+        });
+    return (
+        <li className="flex flex-wrap items-center gap-3 px-5 py-3 transition hover:bg-primary_hover" data-my-work-item>
+            <Link href={`/projects/${a.projectId}/team/actions`} className="flex min-w-0 flex-1 items-center gap-3">
+                <Target04 className="size-4 shrink-0 text-fg-quaternary" />
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-primary">{a.title}</span>
+                    <span className="block truncate text-xs text-tertiary">Action on {a.projectName}</span>
+                </span>
+                <span className={cx("w-28 shrink-0 text-right text-sm", late ? "font-medium text-error-primary" : "text-tertiary")}>
+                    {a.dueDate ? `${late ? "Overdue, was due" : "Due"} ${fmt(a.dueDate)}` : "No date"}
+                </span>
+            </Link>
+            <Button size="sm" color="secondary" isLoading={pending} onClick={done} aria-label={`Mark ${a.title} done`}>
+                Mark done
+            </Button>
+            {error && <p className="w-full text-xs text-error-primary">{error}</p>}
+        </li>
     );
 };

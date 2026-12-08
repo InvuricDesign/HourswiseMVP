@@ -3,7 +3,19 @@ import "server-only";
 import type { WorkloadTask } from "@/server/domain/workload";
 import type { WorkloadRepository } from "@/server/ports";
 
-type Row = { item_id: string | null; project_id: string | null; project_name: string | null; title: string | null; owner_id: string; type: string; status: string; start_date: string; end_date: string; effort_hours: number | string | null; visible: boolean };
+type Row = {
+    item_id: string | null;
+    project_id: string | null;
+    project_name: string | null;
+    title: string | null;
+    owner_id: string;
+    type: string;
+    status: string;
+    start_date: string;
+    end_date: string;
+    effort_hours: number | string | null;
+    visible: boolean;
+};
 
 export class SupabaseWorkloadRepository implements WorkloadRepository {
     constructor(private readonly db: SupabaseClient) {}

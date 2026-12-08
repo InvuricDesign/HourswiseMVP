@@ -21,7 +21,7 @@ export const ProjectHeader = ({
     archived?: boolean;
     projectId: string;
     projectName: string;
-    active: "overview" | "plan" | "progress" | "documents" | "risks" | "team" | "settings";
+    active: "overview" | "plan" | "progress" | "documents" | "risks" | "team" | "communication" | "settings";
     actions?: ReactNode;
     /** Ask about this project (M05.07); off in the design gallery. */
     assistant?: boolean;
@@ -33,6 +33,7 @@ export const ProjectHeader = ({
         { id: "documents", label: "Documents", href: `/projects/${projectId}/documents` },
         { id: "risks", label: "Risks", href: `/projects/${projectId}/risks` },
         { id: "team", label: "Team", href: `/projects/${projectId}/team` },
+        { id: "communication", label: "Communication", href: `/projects/${projectId}/communication` },
     ] as const;
 
     return (

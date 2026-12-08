@@ -15,7 +15,8 @@ const assert = (c: boolean, m: string) => {
 };
 
 const cal = new WorkCalendar();
-const task = (id: string, s: string, e: string, extra = {}) => normaliseItem({ id, type: "task", title: id, parentId: "p", startDate: s, endDate: e, ...extra });
+const task = (id: string, s: string, e: string, extra = {}) =>
+    normaliseItem({ id, type: "task", title: id, parentId: "p", startDate: s, endDate: e, ...extra });
 const risk = (over: Partial<RiskItem>): RiskItem => ({
     id: "r1",
     projectId: "p1",
@@ -44,10 +45,22 @@ const risk = (over: Partial<RiskItem>): RiskItem => ({
 /* ----------------------------- M08.01 how progress adds up ----------------------------- */
 {
     const items = [normaliseItem({ id: "p", type: "phase", title: "p" }), task("A", "2027-01-04", "2027-01-08"), task("B", "2027-01-04", "2027-01-08")];
-    const now = items.map((i) => (i.id === "A" ? { ...i, status: "done" as const } : i.id === "B" ? { ...i, status: "in_progress" as const, percentComplete: 40 } : i));
-    const h = projectHealth({ project: { startDate: "2027-01-04", endDate: "2027-01-08" }, plan: { items: now, dependencies: [] }, baseline: { items, dependencies: [] }, today: "2027-01-11" });
+    const now = items.map((i) =>
+        i.id === "A" ? { ...i, status: "done" as const } : i.id === "B" ? { ...i, status: "in_progress" as const, percentComplete: 40 } : i,
+    );
+    const h = projectHealth({
+        project: { startDate: "2027-01-04", endDate: "2027-01-08" },
+        plan: { items: now, dependencies: [] },
+        baseline: { items, dependencies: [] },
+        today: "2027-01-11",
+    });
     assert(h.progress.actual === 70, `two equal tasks, one Done and one In progress at 40%: actual complete is 70% (${h.progress.actual})`);
-    const noPct = projectHealth({ project: { startDate: null, endDate: null }, plan: { items: items.map((i) => (i.id === "A" ? { ...i, status: "in_progress" as const } : i)), dependencies: [] }, baseline: { items, dependencies: [] }, today: "2027-01-11" });
+    const noPct = projectHealth({
+        project: { startDate: null, endDate: null },
+        plan: { items: items.map((i) => (i.id === "A" ? { ...i, status: "in_progress" as const } : i)), dependencies: [] },
+        baseline: { items, dependencies: [] },
+        today: "2027-01-11",
+    });
     assert(noPct.progress.actual === 25, `In progress without a percent counts 50% (${noPct.progress.actual})`);
     const effort = projectHealth({
         project: { startDate: null, endDate: null },
@@ -60,11 +73,20 @@ const risk = (over: Partial<RiskItem>): RiskItem => ({
 
 /* ----------------------------- M10.02 ratings and red blockers ----------------------------- */
 {
-    assert(riskRating("high", "high") === "critical" && riskRating("high", "medium") === "high" && riskRating("medium", "medium") === "medium" && riskRating("low", "low") === "low", "risk grid: High and High is Critical; High with Medium is High");
+    assert(
+        riskRating("high", "high") === "critical" &&
+            riskRating("high", "medium") === "high" &&
+            riskRating("medium", "medium") === "medium" &&
+            riskRating("low", "low") === "low",
+        "risk grid: High and High is Critical; High with Medium is High",
+    );
     assert(ratingOf({ type: "issue", severity: "critical", likelihood: null, impact: null }) === "critical", "issues and blockers are rated by severity");
     const crit = new Set(["Design"]);
     assert(isRed(risk({}), { critical: crit, cal, today: "2027-01-04", redAfterDays: 2 }), "given a Medium blocker on a critical path task, then it is red");
-    assert(!isRed(risk({ linkedItemIds: ["Other"] }), { critical: crit, cal, today: "2027-01-05", redAfterDays: 2 }), "a Medium blocker off the critical path, open 1 day: not red");
+    assert(
+        !isRed(risk({ linkedItemIds: ["Other"] }), { critical: crit, cal, today: "2027-01-05", redAfterDays: 2 }),
+        "a Medium blocker off the critical path, open 1 day: not red",
+    );
     assert(isRed(risk({ linkedItemIds: ["Other"] }), { critical: crit, cal, today: "2027-01-08", redAfterDays: 2 }), "open more than 2 working days: red");
     assert(isRed(risk({ linkedItemIds: [], severity: "high" }), { critical: crit, cal, today: "2027-01-04", redAfterDays: 2 }), "High severity: red");
     assert(canBecomeClientAction(risk({})), "a blocker waiting on the client offers Create client action");
@@ -72,7 +94,12 @@ const risk = (over: Partial<RiskItem>): RiskItem => ({
 
 /* ----------------------------- M10.04 delay and affected work ----------------------------- */
 {
-    const items = [task("Design", "2027-01-04", "2027-01-08"), task("Build", "2027-01-11", "2027-01-15"), task("QA", "2027-01-18", "2027-01-19"), task("Side", "2027-01-04", "2027-01-05")];
+    const items = [
+        task("Design", "2027-01-04", "2027-01-08"),
+        task("Build", "2027-01-11", "2027-01-15"),
+        task("QA", "2027-01-18", "2027-01-19"),
+        task("Side", "2027-01-04", "2027-01-05"),
+    ];
     const deps = [
         { id: "d1", predecessorId: "Design", successorId: "Build" },
         { id: "d2", predecessorId: "Build", successorId: "QA" },
@@ -91,7 +118,11 @@ const risk = (over: Partial<RiskItem>): RiskItem => ({
 /* ----------------------------- M12.01 leave ----------------------------- */
 {
     const e = { id: "l1", userId: "priya", fromDate: "2027-01-12", toDate: "2027-01-14", halfDay: false, kind: "leave" as const, note: null, createdBy: null };
-    const due = dueDuringLeave(e, [task("Wireframes", "2027-01-11", "2027-01-13", { ownerId: "priya" }), task("Copy", "2027-01-12", "2027-01-14", { ownerId: "priya" }), task("Other", "2027-01-12", "2027-01-13", { ownerId: "rohan" })]);
+    const due = dueDuringLeave(e, [
+        task("Wireframes", "2027-01-11", "2027-01-13", { ownerId: "priya" }),
+        task("Copy", "2027-01-12", "2027-01-14", { ownerId: "priya" }),
+        task("Other", "2027-01-12", "2027-01-13", { ownerId: "rohan" }),
+    ]);
     assert(due.map((d) => d.title).join() === "Wireframes,Copy", "tasks owned by the person and due during their leave are found");
     assert(leaveDaysIn([e], "priya", "2027-01-11", "2027-01-15", cal) === 3, "leave days counted in working days");
 }
@@ -127,18 +158,62 @@ const risk = (over: Partial<RiskItem>): RiskItem => ({
     const risks = new RiskService(riskRepo as never, plans as never, notifications, history, projects);
 
     // M10.01: a task marked Blocked raises a blocker linked to it, waiting on the client; the PM is told.
-    const progressRepo = { update: async () => ({ ok: true as const, projectId: "p1", companyId: "c1", ownerId: "u1", previousStatus: "in_progress", previousBy: "u1", title: "Design" }), updates: async () => [] };
+    const progressRepo = {
+        update: async () => ({
+            ok: true as const,
+            projectId: "p1",
+            companyId: "c1",
+            ownerId: "u1",
+            previousStatus: "in_progress",
+            previousBy: "u1",
+            title: "Design",
+        }),
+        updates: async () => [],
+    };
     const progress = new ProgressService(progressRepo, risks, notifications);
-    const blocked = await progress.update(ctx, "Design", { status: "blocked", source: "my_work", blocked: { reason: "waiting for Flick's brand assets", waitingOn: "client" } });
+    const blocked = await progress.update(ctx, "Design", {
+        status: "blocked",
+        source: "my_work",
+        blocked: { reason: "waiting for Flick's brand assets", waitingOn: "client" },
+    });
     const b = blocked.ok && blocked.data.blockerId ? store.get(blocked.data.blockerId) : null;
-    assert(!!b && b.linkedItemIds[0] === "Design" && b.waitingOn === "client" && canBecomeClientAction(b) && notes.some((n) => n.type === "blocker_raised" && n.recipients.includes("pm1")), "a task marked Blocked waiting on the client creates a linked blocker; the PM sees Create client action and is told");
+    assert(
+        !!b &&
+            b.linkedItemIds[0] === "Design" &&
+            b.waitingOn === "client" &&
+            canBecomeClientAction(b) &&
+            notes.some((n) => n.type === "blocker_raised" && n.recipients.includes("pm1")),
+        "a task marked Blocked waiting on the client creates a linked blocker; the PM sees Create client action and is told",
+    );
     const noReason = await progress.update(ctx, "Design", { status: "blocked", source: "my_work" });
     assert(!noReason.ok, "Blocked asks for a reason first");
-    const refused = await new ProgressService({ ...progressRepo, update: async () => ({ ok: false as const, reason: "not_owner" }) }, risks, notifications).update(ctx, "X", { status: "done", source: "task" });
+    const refused = await new ProgressService(
+        { ...progressRepo, update: async () => ({ ok: false as const, reason: "not_owner" }) },
+        risks,
+        notifications,
+    ).update(ctx, "X", { status: "done", source: "task" });
     assert(!refused.ok && refused.error.message.includes("owner"), "only the owner or the PM can update a task's progress");
-    const other = new ProgressService({ ...progressRepo, update: async () => ({ ok: true as const, projectId: "p1", companyId: "c1", ownerId: "rohan", previousStatus: "done", previousBy: "rohan", title: "Build" }) }, risks, notifications);
+    const other = new ProgressService(
+        {
+            ...progressRepo,
+            update: async () => ({
+                ok: true as const,
+                projectId: "p1",
+                companyId: "c1",
+                ownerId: "rohan",
+                previousStatus: "done",
+                previousBy: "rohan",
+                title: "Build",
+            }),
+        },
+        risks,
+        notifications,
+    );
     await other.update(ctx, "Build", { status: "in_progress", source: "pm" });
-    assert(notes.some((n) => n.type === "task_progress_changed" && n.recipients[0] === "rohan"), "when the PM changes someone's task, the owner is told");
+    assert(
+        notes.some((n) => n.type === "task_progress_changed" && n.recipients[0] === "rohan"),
+        "when the PM changes someone's task, the owner is told",
+    );
 
     // M10.03: Resolve asks for the outcome first; only the PM accepts or closes.
     const noOutcome = await risks.setStatus(ctx, blocked.ok ? blocked.data.blockerId! : "", "resolved", "");
@@ -162,14 +237,48 @@ const risk = (over: Partial<RiskItem>): RiskItem => ({
             canManagePerson: async () => true,
             projectsOf: async () => [{ id: "p1", name: "Flick", pmIds: ["pm1"] }],
         },
-        { loadMany: async () => new Map([["p1", { items: [task("Wireframes", "2027-01-11", "2027-01-13", { ownerId: "priya" }), task("Copy", "2027-01-12", "2027-01-14", { ownerId: "priya" })], dependencies: [] }]]) },
+        {
+            loadMany: async () =>
+                new Map([
+                    [
+                        "p1",
+                        {
+                            items: [
+                                task("Wireframes", "2027-01-11", "2027-01-13", { ownerId: "priya" }),
+                                task("Copy", "2027-01-12", "2027-01-14", { ownerId: "priya" }),
+                            ],
+                            dependencies: [],
+                        },
+                    ],
+                ]),
+        },
         notifications,
     );
-    const added = await availability.addLeave(ctx, { userId: "priya", fromDate: "2027-01-12", toDate: "2027-01-14", halfDay: false, kind: "leave", note: null });
+    const added = await availability.addLeave(ctx, {
+        userId: "priya",
+        fromDate: "2027-01-12",
+        toDate: "2027-01-14",
+        halfDay: false,
+        kind: "leave",
+        note: null,
+    });
     const pmNote = notes.find((n) => n.type === "leave_over_due_work");
-    assert(added.ok && added.data.dueTasks === 2 && !!pmNote && pmNote.recipients[0] === "pm1" && pmNote.body === "Wireframes, Copy", "leave for 3 days with 2 tasks due: the PM is told, naming both tasks");
-    assert(notes.some((n) => n.type === "leave_added" && n.recipients[0] === "priya"), "leave added for someone else tells them");
-    const backwards = await availability.addLeave(ctx, { userId: "priya", fromDate: "2027-01-14", toDate: "2027-01-12", halfDay: false, kind: "leave", note: null });
+    assert(
+        added.ok && added.data.dueTasks === 2 && !!pmNote && pmNote.recipients[0] === "pm1" && pmNote.body === "Wireframes, Copy",
+        "leave for 3 days with 2 tasks due: the PM is told, naming both tasks",
+    );
+    assert(
+        notes.some((n) => n.type === "leave_added" && n.recipients[0] === "priya"),
+        "leave added for someone else tells them",
+    );
+    const backwards = await availability.addLeave(ctx, {
+        userId: "priya",
+        fromDate: "2027-01-14",
+        toDate: "2027-01-12",
+        halfDay: false,
+        kind: "leave",
+        note: null,
+    });
     assert(!backwards.ok, "the last day can't be before the first");
 
     console.log(failed ? `\n${failed} execution checks failed` : "\nall execution checks passed");

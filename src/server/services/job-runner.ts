@@ -29,8 +29,20 @@ export class JobRunner {
         // System notification emails first, so they can go out in this same run.
         const systemEmails = await this.emailSystemNotifications();
         // Check-ins queue their emails first, so they go out in this same run.
-        const checkIns = this.checkIns ? await this.checkIns.runAll().catch((e) => [{ job: "check_ins", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` }]) : [];
-        return [systemEmails, ...checkIns, await this.sendDueEmails(), await this.purgeUnverified(), await this.purgeDeletedWorkspaces(), await this.purgeOldDrafts(), await this.purgeDeletedDocuments(), await this.purgeDeletedProjects(), await this.purgeOldAssistantMessages()];
+        const checkIns = this.checkIns
+            ? await this.checkIns.runAll().catch((e) => [{ job: "check_ins", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` }])
+            : [];
+        return [
+            systemEmails,
+            ...checkIns,
+            await this.sendDueEmails(),
+            await this.purgeUnverified(),
+            await this.purgeDeletedWorkspaces(),
+            await this.purgeOldDrafts(),
+            await this.purgeDeletedDocuments(),
+            await this.purgeDeletedProjects(),
+            await this.purgeOldAssistantMessages(),
+        ];
     }
 
     async sendDueEmails(): Promise<JobReport> {

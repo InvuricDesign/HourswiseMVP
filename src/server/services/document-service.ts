@@ -1,4 +1,5 @@
-import { WorkspaceConfig, type CompanyRecord } from "@/server/domain/company";
+import { checkFile } from "@/lib/files";
+import { type CompanyRecord, WorkspaceConfig } from "@/server/domain/company";
 import { type StoredReading, mentionsMoney, suggestDocType } from "@/server/domain/document-reading";
 import {
     COMPARE_SYSTEM,
@@ -25,7 +26,6 @@ import {
 } from "@/server/domain/documents";
 import { accessMessage } from "@/server/domain/people";
 import type { AuthUser } from "@/server/domain/user";
-import { checkFile } from "@/lib/files";
 import type { DocAnswer, DocumentRepository, DocumentStorage, PlanRepository, ProjectReading, ProjectRepository, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
@@ -122,7 +122,8 @@ export class DocumentService {
         const limit = await this.limits.check(company.id, "file_size_mb", 0);
         const problem = checkFile(file.name, file.size, limit.limit ?? undefined);
         if (problem) return fail("invalid_file", problem);
-        if (!(await this.docs.canUpload(projectId))) return fail("not_allowed", "Only PMs can upload documents to this project. Ask the PM to change this in Project settings.");
+        if (!(await this.docs.canUpload(projectId)))
+            return fail("not_allowed", "Only PMs can upload documents to this project. Ask the PM to change this in Project settings.");
 
         const existing = await this.docs.list(projectId);
         const target = choice.asVersionOf ? existing.find((d) => d.id === choice.asVersionOf) : null;
@@ -136,7 +137,10 @@ export class DocumentService {
         if (target) {
             const v = await this.docs.addVersion(target.id, projectId, company.id, user.id, stored.data, choice.note ?? null);
             if (!v.ok) return v;
-            await this.history.recordEvent({ companyId: company.id, projectId, changedBy: user.id }, "document", target.id, "version", { version: v.data.version, file: file.name });
+            await this.history.recordEvent({ companyId: company.id, projectId, changedBy: user.id }, "document", target.id, "version", {
+                version: v.data.version,
+                file: file.name,
+            });
             return ok({ kind: "version", documentId: target.id, version: v.data.version, title: target.title });
         }
         const visibility = WorkspaceConfig.fromStored(company.settings).projects.documentVisibility;
@@ -161,13 +165,25 @@ export class DocumentService {
         const file: StoredFile = { path: v.storagePath, fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.sizeBytes };
         const added = await this.docs.addVersion(v.documentId, v.projectId, v.companyId, user.id, file, `Restored from version ${v.version}`);
         if (added.ok)
-            await this.history.recordEvent({ companyId: v.companyId, projectId: v.projectId, changedBy: user.id }, "document", v.documentId, "restored_version", v.version);
+            await this.history.recordEvent(
+                { companyId: v.companyId, projectId: v.projectId, changedBy: user.id },
+                "document",
+                v.documentId,
+                "restored_version",
+                v.version,
+            );
         return added.ok ? ok({ version: added.data.version }) : added;
     }
 
     private async answered(user: AuthUser, a: DocAnswer, documentId: string, field: string, value: unknown): Promise<Result<null>> {
         if (!a.ok) return fail(a.reason, accessMessage(a.reason));
-        await this.history.recordPatch({ companyId: a.companyId, projectId: a.projectId, changedBy: user.id }, "document", documentId, { [field]: a.before ?? null }, { [field]: value });
+        await this.history.recordPatch(
+            { companyId: a.companyId, projectId: a.projectId, changedBy: user.id },
+            "document",
+            documentId,
+            { [field]: a.before ?? null },
+            { [field]: value },
+        );
         return ok(null);
     }
 
@@ -210,7 +226,12 @@ export class DocumentService {
      * Reads the chosen documents' current versions. A version already read is never read again; a
      * restored version reuses its earlier reading. New gaps and requirements come in as Suggested.
      */
-    async read(user: AuthUser, company: CompanyRecord, projectId: string, documentIds: string[]): Promise<Result<{ read: number; reused: number; failed: string[] }>> {
+    async read(
+        user: AuthUser,
+        company: CompanyRecord,
+        projectId: string,
+        documentIds: string[],
+    ): Promise<Result<{ read: number; reused: number; failed: string[] }>> {
         const docs = (await this.docs.list(projectId)).filter((d) => documentIds.includes(d.id));
         if (docs.length === 0) return fail("invalid", "Choose at least one document to read.");
         const existing = await this.readings.repository.readingsForProject(projectId);
@@ -223,11 +244,16 @@ export class DocumentService {
         const results = await Promise.all(
             toRead.map(async (d) => {
                 const v = currentVersion(d);
-                const r = await this.readings.read(user, company.id, { path: v.storagePath, fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.sizeBytes }, {
-                    draftId: null,
-                    projectId,
-                    documentId: v.id,
-                });
+                const r = await this.readings.read(
+                    user,
+                    company.id,
+                    { path: v.storagePath, fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.sizeBytes },
+                    {
+                        draftId: null,
+                        projectId,
+                        documentId: v.id,
+                    },
+                );
                 return { doc: d, r };
             }),
         );
@@ -235,7 +261,12 @@ export class DocumentService {
         const done = results.flatMap(({ r }) => (r.ok ? [r.data] : []));
         if (done.length === 0 && failed.length) return fail("ai_failed", failed[0]);
 
-        await this.importFrom(user, company.id, projectId, done.filter((x) => !x.reused));
+        await this.importFrom(
+            user,
+            company.id,
+            projectId,
+            done.filter((x) => !x.reused),
+        );
         return ok({ read: done.filter((x) => !x.reused).length, reused: done.filter((x) => x.reused).length + (docs.length - toRead.length), failed });
     }
 
@@ -247,17 +278,31 @@ export class DocumentService {
         for (const r of readings) {
             if (r.outcome !== "read" || !r.reading) continue;
             const g = newGapsFrom(r.reading, r.fileName, known);
-            await this.docs.addGaps(projectId, companyId, user.id, g.map((x) => ({ ...x, status: "suggested", origin: "ai", readingId: r.id })));
+            await this.docs.addGaps(
+                projectId,
+                companyId,
+                user.id,
+                g.map((x) => ({ ...x, status: "suggested", origin: "ai", readingId: r.id })),
+            );
             known.push(...g.map((x) => ({ ...x }) as unknown as Gap));
             const q = newRequirementsFrom(r.reading, r.fileName, knownReqs);
-            await this.docs.addRequirements(projectId, companyId, user.id, q.map((x) => ({ ...x, suggested: true, origin: "ai", readingId: r.id })));
+            await this.docs.addRequirements(
+                projectId,
+                companyId,
+                user.id,
+                q.map((x) => ({ ...x, suggested: true, origin: "ai", readingId: r.id })),
+            );
             knownReqs.push(...q.map((x) => ({ ...x }) as unknown as Requirement));
         }
     }
 
     /** Readings of the current version of each live document, in document order (SOW first). */
     private async currentReadings(projectId: string) {
-        const [visible, restricted, readings] = await Promise.all([this.docs.list(projectId), this.docs.restrictedSources(projectId), this.readings.repository.readingsForProject(projectId)]);
+        const [visible, restricted, readings] = await Promise.all([
+            this.docs.list(projectId),
+            this.docs.restrictedSources(projectId),
+            this.readings.repository.readingsForProject(projectId),
+        ]);
         // A restricted document this person can't open still gives its substance (Ankit, 8 Dec 2026): scope, requirements
         // and dates count everywhere; its file stays closed and its money was never in the reading.
         const docs: ProjectDocument[] = [
@@ -272,7 +317,20 @@ export class DocumentService {
                 createdBy: null,
                 createdAt: r.createdAt,
                 deletedAt: null,
-                versions: [{ id: r.versionId, version: 1, fileName: r.title, mimeType: "", sizeBytes: 0, storagePath: `restricted:${r.versionId}`, note: null, uploadedBy: null, uploadedByName: null, createdAt: r.createdAt }],
+                versions: [
+                    {
+                        id: r.versionId,
+                        version: 1,
+                        fileName: r.title,
+                        mimeType: "",
+                        sizeBytes: 0,
+                        storagePath: `restricted:${r.versionId}`,
+                        note: null,
+                        uploadedBy: null,
+                        uploadedByName: null,
+                        createdAt: r.createdAt,
+                    },
+                ],
             })),
         ];
         const order = ["sow", "contract", "proposal", "prd", "other", "design", "meeting_notes"];
@@ -285,13 +343,27 @@ export class DocumentService {
     }
 
     async summary(projectId: string): Promise<ProjectSummary> {
-        const [{ docs, readings, current }, corrections, project] = await Promise.all([this.currentReadings(projectId), this.docs.corrections(projectId), this.projects.findById(projectId)]);
-        const usable = current.filter((c) => c.reading?.outcome === "read" && c.reading.reading).map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
+        const [{ docs, readings, current }, corrections, project] = await Promise.all([
+            this.currentReadings(projectId),
+            this.docs.corrections(projectId),
+            this.projects.findById(projectId),
+        ]);
+        const usable = current
+            .filter((c) => c.reading?.outcome === "read" && c.reading.reading)
+            .map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
         // Budget and payment terms show only to people who see the budget (budget visibility).
         const parts = summaryParts(aiParts(usable), corrections).filter((p) => p.part !== "budget" || project?.canSeeBudget);
         return {
             parts,
-            readDocuments: current.filter((c) => c.reading).map((c) => ({ documentId: c.doc.id, title: c.doc.title, fileName: currentVersion(c.doc)?.fileName ?? c.doc.title, state: readStateOf(c.doc, readings).state, closed: isClosed(c.doc) })),
+            readDocuments: current
+                .filter((c) => c.reading)
+                .map((c) => ({
+                    documentId: c.doc.id,
+                    title: c.doc.title,
+                    fileName: currentVersion(c.doc)?.fileName ?? c.doc.title,
+                    state: readStateOf(c.doc, readings).state,
+                    closed: isClosed(c.doc),
+                })),
             outdated: docs.filter((d) => readStateOf(d, readings).state === "outdated").map((d) => ({ documentId: d.id, title: d.title })),
             notProject: current.filter((c) => c.reading?.outcome === "not_project").map((c) => c.doc.title),
             unreadable: current.filter((c) => c.reading?.outcome === "unreadable").map((c) => ({ title: c.doc.title, reason: c.reading!.reason })),
@@ -307,7 +379,9 @@ export class DocumentService {
     async summaryFor(projectId: string, documentIds: readonly string[] | null) {
         const [{ current }, corrections] = await Promise.all([this.currentReadings(projectId), this.docs.corrections(projectId)]);
         const chosen = documentIds ? current.filter((c) => documentIds.includes(c.doc.id)) : current;
-        const usable = chosen.filter((c) => c.reading?.outcome === "read" && c.reading.reading).map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
+        const usable = chosen
+            .filter((c) => c.reading?.outcome === "read" && c.reading.reading)
+            .map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
         return {
             parts: summaryParts(aiParts(usable), corrections),
             readings: usable,
@@ -319,7 +393,9 @@ export class DocumentService {
     /** Documents offered for Read with AI, SOW, PRD and proposal preselected. */
     async readChoices(projectId: string) {
         const { docs, readings } = await this.currentReadings(projectId);
-        return docs.filter((d) => !isClosed(d)).map((d) => ({ id: d.id, title: d.title, docType: d.docType, state: readStateOf(d, readings).state, preselected: READ_BY_DEFAULT.has(d.docType) }));
+        return docs
+            .filter((d) => !isClosed(d))
+            .map((d) => ({ id: d.id, title: d.title, docType: d.docType, state: readStateOf(d, readings).state, preselected: READ_BY_DEFAULT.has(d.docType) }));
     }
 
     /** The PM corrects a part; it is marked checked by the PM and kept on later reads unless contradicted. */
@@ -327,10 +403,22 @@ export class DocumentService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const { current } = await this.currentReadings(projectId);
-        const usable = current.filter((c) => c.reading?.outcome === "read" && c.reading.reading).map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
+        const usable = current
+            .filter((c) => c.reading?.outcome === "read" && c.reading.reading)
+            .map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
         const ai = aiParts(usable)[part];
-        const saved = value === null ? await this.docs.removeCorrection(projectId, part) : await this.docs.saveCorrection(projectId, project.companyId, { part, value, aiValue: ai, correctedBy: user.id });
-        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project_summary", projectId, { [part]: ai }, { [part]: value });
+        const saved =
+            value === null
+                ? await this.docs.removeCorrection(projectId, part)
+                : await this.docs.saveCorrection(projectId, project.companyId, { part, value, aiValue: ai, correctedBy: user.id });
+        if (saved.ok)
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project_summary",
+                projectId,
+                { [part]: ai },
+                { [part]: value },
+            );
         return saved;
     }
 
@@ -351,7 +439,9 @@ export class DocumentService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         if (!input.text.trim()) return fail("invalid", "Describe the gap.");
-        const r = await this.docs.addGaps(projectId, project.companyId, user.id, [{ ...input, text: input.text.trim(), sources: [], status: "open", origin: "manual" }]);
+        const r = await this.docs.addGaps(projectId, project.companyId, user.id, [
+            { ...input, text: input.text.trim(), sources: [], status: "open", origin: "manual" },
+        ]);
         return r.ok ? ok(null) : r;
     }
 
@@ -376,14 +466,22 @@ export class DocumentService {
         user: AuthUser,
         projectId: string,
         gapId: string,
-        input: { answer: string; target: "none" | "start_date" | "end_date" | "requirement" | "new_requirement"; value?: string | null; requirementId?: string | null },
+        input: {
+            answer: string;
+            target: "none" | "start_date" | "end_date" | "requirement" | "new_requirement";
+            value?: string | null;
+            requirementId?: string | null;
+        },
     ): Promise<Result<null>> {
         const answer = input.answer.trim();
         if (!answer) return fail("invalid", "Type the answer.");
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         if (!project.canSeeBudget && mentionsMoney(answer))
-            return fail("budget_only", "This answer mentions money, which only people who see the budget can record. Leave the amount out, or ask an Admin to record it.");
+            return fail(
+                "budget_only",
+                "This answer mentions money, which only people who see the budget can record. Leave the amount out, or ask an Admin to record it.",
+            );
         let resolvedField: Gap["resolvedField"] = null;
         let requirementId: string | null = null;
 
@@ -396,10 +494,16 @@ export class DocumentService {
             const patch = input.target === "start_date" ? { startDate: day } : { endDate: day };
             const updated = await this.projects.update(projectId, patch);
             if (!updated.ok) return updated;
-            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, project as unknown as Record<string, unknown>, {
-                ...patch,
-                resolvedFromGap: gapId,
-            });
+            await this.history.recordPatch(
+                { companyId: project.companyId, projectId, changedBy: user.id },
+                "project",
+                projectId,
+                project as unknown as Record<string, unknown>,
+                {
+                    ...patch,
+                    resolvedFromGap: gapId,
+                },
+            );
             resolvedField = input.target;
         } else if (input.target === "requirement" && input.requirementId) {
             const statement = (input.value ?? "").trim();
@@ -411,7 +515,9 @@ export class DocumentService {
         } else if (input.target === "new_requirement") {
             const statement = (input.value ?? "").trim();
             if (!statement) return fail("invalid", "Write the requirement.");
-            const r = await this.docs.addRequirements(projectId, project.companyId, user.id, [{ statement, source: "Resolved from gap", priority: "should", suggested: false, origin: "manual", resolvedFromGap: gapId }]);
+            const r = await this.docs.addRequirements(projectId, project.companyId, user.id, [
+                { statement, source: "Resolved from gap", priority: "should", suggested: false, origin: "manual", resolvedFromGap: gapId },
+            ]);
             if (!r.ok) return r;
             resolvedField = "requirement";
             requirementId = r.data[0];
@@ -422,10 +528,18 @@ export class DocumentService {
     /* ------------------------------ Client questions (M06.06) ------------------------------ */
 
     /** One clear question per selected gap, grouped by topic. AI drafts; the PM edits. Without AI, rule based questions. */
-    async draftQuestions(user: AuthUser, company: CompanyRecord, projectId: string, gapIds: string[]): Promise<Result<{ groups: { topic: string; questions: { gapId: string; question: string }[] }[]; byAi: boolean }>> {
+    async draftQuestions(
+        user: AuthUser,
+        company: CompanyRecord,
+        projectId: string,
+        gapIds: string[],
+    ): Promise<Result<{ groups: { topic: string; questions: { gapId: string; question: string }[] }[]; byAi: boolean }>> {
         const gaps = (await this.docs.gaps(projectId)).filter((g) => gapIds.includes(g.id) && (g.status === "open" || g.status === "suggested"));
         if (gaps.length === 0) return fail("invalid", "Select at least one open gap.");
-        const manual = () => ({ groups: [{ topic: "Questions", questions: gaps.map((g) => ({ gapId: g.id, question: g.question ?? fallbackQuestion(g) })) }], byAi: false });
+        const manual = () => ({
+            groups: [{ topic: "Questions", questions: gaps.map((g) => ({ gapId: g.id, question: g.question ?? fallbackQuestion(g) })) }],
+            byAi: false,
+        });
 
         const status = await this.ai.status(company.id);
         if (!status.available) return ok(manual());
@@ -445,7 +559,8 @@ export class DocumentService {
         const groups = answer.data.groups
             .map((grp) => ({ topic: grp.topic, questions: grp.questions.filter((q) => wanted.has(q.gapId) && wanted.delete(q.gapId)) }))
             .filter((grp) => grp.questions.length);
-        if (wanted.size) groups.push({ topic: "Other", questions: gaps.filter((g) => wanted.has(g.id)).map((g) => ({ gapId: g.id, question: fallbackQuestion(g) })) });
+        if (wanted.size)
+            groups.push({ topic: "Other", questions: gaps.filter((g) => wanted.has(g.id)).map((g) => ({ gapId: g.id, question: fallbackQuestion(g) })) });
         return ok({ groups, byAi: true });
     }
 
@@ -472,7 +587,9 @@ export class DocumentService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         if (!input.statement.trim()) return fail("invalid", "Write the requirement.");
-        const r = await this.docs.addRequirements(projectId, project.companyId, user.id, [{ statement: input.statement.trim(), source: null, priority: input.priority, suggested: false, origin: "manual" }]);
+        const r = await this.docs.addRequirements(projectId, project.companyId, user.id, [
+            { statement: input.statement.trim(), source: null, priority: input.priority, suggested: false, origin: "manual" },
+        ]);
         return r.ok ? ok(null) : r;
     }
 
@@ -508,19 +625,36 @@ export class DocumentService {
     /* ------------------------------ What changed (M06.02) ------------------------------ */
 
     /** On request; a comparison is kept, so asking twice never pays twice. Fallback: both versions side by side. */
-    async compare(user: AuthUser, company: CompanyRecord, fromVersionId: string, toVersionId: string): Promise<Result<{ comparison: Comparison; cached: boolean }>> {
+    async compare(
+        user: AuthUser,
+        company: CompanyRecord,
+        fromVersionId: string,
+        toVersionId: string,
+    ): Promise<Result<{ comparison: Comparison; cached: boolean }>> {
         const [a, b] = await Promise.all([this.docs.findVersion(fromVersionId), this.docs.findVersion(toVersionId)]);
         if (!a || !b || a.documentId !== b.documentId) return fail("invalid", "Choose two versions of the same document.");
         const cached = await this.docs.comparison(a.id, b.id);
         if (cached) return ok({ comparison: cached, cached: true });
         const status = await this.ai.status(company.id);
         if (!status.available) return fail(status.reason, status.message);
-        const asFile = (v: typeof a): StoredFile => ({ path: v.storagePath, fileName: `Version ${v.version}: ${v.fileName}`, mimeType: v.mimeType, sizeBytes: v.sizeBytes });
+        const asFile = (v: typeof a): StoredFile => ({
+            path: v.storagePath,
+            fileName: `Version ${v.version}: ${v.fileName}`,
+            mimeType: v.mimeType,
+            sizeBytes: v.sizeBytes,
+        });
         const docs = await this.reader.read([asFile(a), asFile(b)]);
         if (docs.length < 2) return fail("unreadable", "One of these versions can't be read. Open both to compare them yourself.");
         const answer = await this.ai.askJSON(
             { companyId: company.id, userId: user.id, feature: DOC_FEATURE.compare, inputRef: `${a.id}:${b.id}` },
-            { system: COMPARE_SYSTEM, prompt: `Compare version ${a.version} (the first document) with version ${b.version} (the second).`, documents: docs, schema: comparisonSchema, maxTokens: 3000, timeoutMs: 90_000 },
+            {
+                system: COMPARE_SYSTEM,
+                prompt: `Compare version ${a.version} (the first document) with version ${b.version} (the second).`,
+                documents: docs,
+                schema: comparisonSchema,
+                maxTokens: 3000,
+                timeoutMs: 90_000,
+            },
         );
         if (!answer.ok) return fail(answer.reason, answer.message);
         await this.docs.saveComparison(a.id, b.id, a.projectId, a.companyId, user.id, answer.data);

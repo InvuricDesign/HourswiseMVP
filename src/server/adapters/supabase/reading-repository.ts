@@ -20,7 +20,14 @@ type MoneyRow = { reading_id: string; budgets: unknown; gaps: unknown };
 
 /** Puts back what the reading said about money, when the database returned it (only to budget holders). */
 const toReading = (d: Row, money?: MoneyRow): ProjectReading => {
-    const raw = money && d.reading && typeof d.reading === "object" ? { ...(d.reading as Record<string, unknown>), budgets: money.budgets, gaps: [...(((d.reading as Record<string, unknown>).gaps as unknown[]) ?? []), ...((money.gaps as unknown[]) ?? [])] } : d.reading;
+    const raw =
+        money && d.reading && typeof d.reading === "object"
+            ? {
+                  ...(d.reading as Record<string, unknown>),
+                  budgets: money.budgets,
+                  gaps: [...(((d.reading as Record<string, unknown>).gaps as unknown[]) ?? []), ...((money.gaps as unknown[]) ?? [])],
+              }
+            : d.reading;
     const parsed = d.outcome === "read" ? readingSchema.safeParse(raw) : null;
     return {
         id: d.id,
@@ -41,7 +48,13 @@ export class SupabaseReadingRepository implements ReadingRepository {
     /** Readings come back with money only for budget holders: one extra read for all of them. */
     private async withMoney(rows: Row[]): Promise<ProjectReading[]> {
         if (!rows.length) return [];
-        const { data } = await this.db.from("reading_budgets").select("reading_id, budgets, gaps").in("reading_id", rows.map((r) => r.id));
+        const { data } = await this.db
+            .from("reading_budgets")
+            .select("reading_id, budgets, gaps")
+            .in(
+                "reading_id",
+                rows.map((r) => r.id),
+            );
         const money = new Map(((data ?? []) as MoneyRow[]).map((m) => [m.reading_id, m]));
         return rows.map((r) => toReading(r, money.get(r.id)));
     }
@@ -66,7 +79,9 @@ export class SupabaseReadingRepository implements ReadingRepository {
             .single();
         if (error || !data) return fail("reading_failed", "We couldn't keep what was read.");
         if (split && (split.budgets.length || split.gaps.length)) {
-            const money = await this.db.from("reading_budgets").insert({ reading_id: data.id, company_id: r.companyId, budgets: split.budgets, gaps: split.gaps });
+            const money = await this.db
+                .from("reading_budgets")
+                .insert({ reading_id: data.id, company_id: r.companyId, budgets: split.budgets, gaps: split.gaps });
             if (money.error) return fail("reading_failed", "We couldn't keep what was read.");
         }
         return ok({ id: data.id as string });

@@ -1,10 +1,18 @@
 import type { z } from "zod";
+import type { Availability, LeaveEntry } from "@/server/domain/availability";
+import type {
+    CheckInAnswer,
+    CheckInPerson,
+    CheckInProjectInput,
+    CheckInQuestion,
+    CheckInStatus,
+    CheckInTaskInput,
+    DaySummaryLine,
+    FeedEntry,
+    PlannedCheckIn,
+} from "@/server/domain/check-in";
 import type { CompanyRecord, CreateCompanyRecord, DuplicateMatch, Holiday, HolidayRow, Membership } from "@/server/domain/company";
-import type { ChecklistFacts, HomeProject, Snooze } from "@/server/domain/home";
-import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
-import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, EmailState, Team, WorkspaceRole } from "@/server/domain/people";
-import type { Baseline, BaselineKind, BaselineRecord, PlanItem, PlanSnapshot } from "@/server/domain/plan";
-import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
+import type { ActionItem, LogEntry, Placement } from "@/server/domain/coordination";
 import type { Reading, StoredReading } from "@/server/domain/document-reading";
 import type {
     Comparison,
@@ -17,12 +25,15 @@ import type {
     SummaryCorrection,
     SummaryPart,
 } from "@/server/domain/documents";
-import type { AuthUser } from "@/server/domain/user";
+import type { ChecklistFacts, HomeProject, Snooze } from "@/server/domain/home";
 import type { NextStep } from "@/server/domain/insights";
+import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
+import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, EmailState, Team, WorkspaceRole } from "@/server/domain/people";
+import type { Baseline, BaselineKind, BaselineRecord, PlanItem, PlanSnapshot } from "@/server/domain/plan";
+import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
 import type { RiskItem, RiskStatus } from "@/server/domain/risk";
-import type { Availability, LeaveEntry } from "@/server/domain/availability";
+import type { AuthUser } from "@/server/domain/user";
 import type { WorkloadTask } from "@/server/domain/workload";
-import type { CheckInAnswer, CheckInPerson, CheckInProjectInput, CheckInQuestion, CheckInStatus, CheckInTaskInput, DaySummaryLine, FeedEntry, PlannedCheckIn } from "@/server/domain/check-in";
 import type { Result } from "@/server/result";
 
 /**
@@ -195,7 +206,12 @@ export interface ProjectRepository {
     listRows(companyId: string): Promise<ProjectListRow[]>;
     findById(projectId: string): Promise<ProjectRecord | null>;
     /** Budget visibility (8 Dec 2026): the budget lives apart from the project and only its holders read or write it. */
-    saveBudget(projectId: string, companyId: string, budget: { amount: number | null; currency: string | null; note: string | null }, by: string): Promise<Result<null>>;
+    saveBudget(
+        projectId: string,
+        companyId: string,
+        budget: { amount: number | null; currency: string | null; note: string | null },
+        by: string,
+    ): Promise<Result<null>>;
     adoptReadingBudget(projectId: string): Promise<void>;
     canSeeDraftBudget(companyId: string): Promise<boolean>;
     setBudgetVisibility(projectId: string, rule: ProjectRecord["budgetVisibility"]): Promise<Result<null>>;
@@ -218,12 +234,24 @@ export interface ProjectRepository {
     listDocuments(projectId: string): Promise<DocumentRecord[]>;
     /** Stored files of a project, for reading their contents. */
     listDocumentFiles(projectId: string): Promise<StoredFile[]>;
-    attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[], visibility?: "internal" | "client"): Promise<Result<{ path: string; id: string }[]>>;
+    attachDocuments(
+        projectId: string,
+        companyId: string,
+        uploadedBy: string,
+        documents: StoredFile[],
+        visibility?: "internal" | "client",
+    ): Promise<Result<{ path: string; id: string }[]>>;
 
     listDrafts(companyId: string): Promise<SetupDraftRecord[]>;
     findDraft(draftId: string): Promise<SetupDraftRecord | null>;
-    createDraft(companyId: string, input: { step: string; route: "manual" | "documents"; title: string | null; values: unknown }): Promise<Result<{ id: string }>>;
-    saveDraft(draftId: string, patch: { step?: string; title?: string | null; values?: unknown; fill?: unknown; route?: "manual" | "documents" }): Promise<Result<null>>;
+    createDraft(
+        companyId: string,
+        input: { step: string; route: "manual" | "documents"; title: string | null; values: unknown },
+    ): Promise<Result<{ id: string }>>;
+    saveDraft(
+        draftId: string,
+        patch: { step?: string; title?: string | null; values?: unknown; fill?: unknown; route?: "manual" | "documents" },
+    ): Promise<Result<null>>;
     deleteDraft(draftId: string): Promise<Result<null>>;
 
     setupPeople(companyId: string): Promise<SetupPeople | null>;
@@ -232,7 +260,10 @@ export interface ProjectRepository {
 /** Documents and Requirements (Spec B, M06). Changes that need a permission check go through database functions. */
 export type DocAnswer = { ok: true; projectId: string; companyId: string; before?: unknown } | { ok: false; reason: string };
 export type NewGap = Pick<Gap, "type" | "text" | "sources" | "importance" | "status" | "origin"> & { readingId?: string | null };
-export type NewRequirement = Pick<Requirement, "statement" | "source" | "priority" | "suggested" | "origin"> & { readingId?: string | null; resolvedFromGap?: string | null };
+export type NewRequirement = Pick<Requirement, "statement" | "source" | "priority" | "suggested" | "origin"> & {
+    readingId?: string | null;
+    resolvedFromGap?: string | null;
+};
 
 export interface DocumentRepository {
     list(projectId: string, includeDeleted?: boolean): Promise<ProjectDocument[]>;
@@ -245,7 +276,14 @@ export interface DocumentRepository {
         file: StoredFile,
         note: string | null,
     ): Promise<Result<{ documentId: string; versionId: string }>>;
-    addVersion(documentId: string, projectId: string, companyId: string, uploadedBy: string, file: StoredFile, note: string | null): Promise<Result<{ versionId: string; version: number }>>;
+    addVersion(
+        documentId: string,
+        projectId: string,
+        companyId: string,
+        uploadedBy: string,
+        file: StoredFile,
+        note: string | null,
+    ): Promise<Result<{ versionId: string; version: number }>>;
     setDetails(documentId: string, title: string | null, docType: DocType | null): Promise<DocAnswer>;
     setVisibility(documentId: string, visibility: "internal" | "client" | "restricted"): Promise<DocAnswer>;
     remove(documentId: string): Promise<DocAnswer>;
@@ -256,16 +294,31 @@ export interface DocumentRepository {
     setUploaders(projectId: string, uploaders: "pms_and_members" | "pms_only" | null): Promise<Result<null>>;
 
     corrections(projectId: string): Promise<SummaryCorrection[]>;
-    saveCorrection(projectId: string, companyId: string, c: { part: SummaryPart; value: PartValue; aiValue: PartValue | null; correctedBy: string }): Promise<Result<null>>;
+    saveCorrection(
+        projectId: string,
+        companyId: string,
+        c: { part: SummaryPart; value: PartValue; aiValue: PartValue | null; correctedBy: string },
+    ): Promise<Result<null>>;
     removeCorrection(projectId: string, part: SummaryPart): Promise<Result<null>>;
 
     gaps(projectId: string): Promise<Gap[]>;
     addGaps(projectId: string, companyId: string, createdBy: string, gaps: NewGap[]): Promise<Result<string[]>>;
-    updateGap(gapId: string, patch: Partial<Pick<Gap, "status" | "question" | "askedAt" | "askedHow" | "answer" | "resolvedField" | "requirementId" | "dismissReason" | "importance" | "text" | "type">> & { resolvedBy?: string | null }): Promise<Result<null>>;
+    updateGap(
+        gapId: string,
+        patch: Partial<
+            Pick<
+                Gap,
+                "status" | "question" | "askedAt" | "askedHow" | "answer" | "resolvedField" | "requirementId" | "dismissReason" | "importance" | "text" | "type"
+            >
+        > & { resolvedBy?: string | null },
+    ): Promise<Result<null>>;
 
     requirements(projectId: string): Promise<Requirement[]>;
     addRequirements(projectId: string, companyId: string, createdBy: string, reqs: NewRequirement[]): Promise<Result<string[]>>;
-    updateRequirement(id: string, patch: Partial<Pick<Requirement, "statement" | "priority" | "status" | "suggested" | "resolvedFromGap">>): Promise<Result<null>>;
+    updateRequirement(
+        id: string,
+        patch: Partial<Pick<Requirement, "statement" | "priority" | "status" | "suggested" | "resolvedFromGap">>,
+    ): Promise<Result<null>>;
     removeRequirement(id: string): Promise<Result<null>>;
     link(requirementId: string, planItemId: string, projectId: string, companyId: string): Promise<Result<null>>;
     unlink(requirementId: string, planItemId: string): Promise<Result<null>>;
@@ -305,14 +358,29 @@ export type PlanDraft = {
 };
 
 export type BaselineSummary = Omit<Baseline, "snapshot">;
-export type AssignedItem = { id: string; projectId: string; projectName: string; type: PlanItem["type"]; title: string; startDate: string | null; endDate: string | null; status: PlanItem["status"]; priority: PlanItem["priority"]; percentComplete?: number | null };
+export type AssignedItem = {
+    id: string;
+    projectId: string;
+    projectName: string;
+    type: PlanItem["type"];
+    title: string;
+    startDate: string | null;
+    endDate: string | null;
+    status: PlanItem["status"];
+    priority: PlanItem["priority"];
+    percentComplete?: number | null;
+};
 export type OwnerChoice = { userId: string; name: string; email: string; role: "pm" | "member" };
 export type PlanRequirement = { id: string; code: string; statement: string };
 
 export interface PlanRepository {
     /** Every item (draft items included, with review "pending") and dependency, with requirement links. */
     load(projectId: string): Promise<PlanSnapshot>;
-    addItems(projectId: string, companyId: string, items: (Partial<NewPlanItem> & Pick<NewPlanItem, "type" | "title"> & { key?: string })[]): Promise<Result<Map<string, string>>>;
+    addItems(
+        projectId: string,
+        companyId: string,
+        items: (Partial<NewPlanItem> & Pick<NewPlanItem, "type" | "title"> & { key?: string })[],
+    ): Promise<Result<Map<string, string>>>;
     updateItem(itemId: string, patch: Partial<NewPlanItem>): Promise<Result<null>>;
     updateDates(changes: { id: string; startDate: string; endDate: string }[]): Promise<Result<null>>;
     /** Reorder or move between phases: new parent and position for each item. */
@@ -332,7 +400,12 @@ export interface PlanRepository {
     /** Saved by the database function that checks the caller is the project's PM (M07.07). */
     saveBaseline(projectId: string, kind: BaselineKind, snapshot: PlanSnapshot, record?: Partial<BaselineRecord>): Promise<Result<{ version: number }>>;
     findDraft(projectId: string): Promise<PlanDraft | null>;
-    saveDraft(projectId: string, companyId: string, createdBy: string, draft: Omit<PlanDraft, "createdAt" | "assumptionStates" | "decisions">): Promise<Result<null>>;
+    saveDraft(
+        projectId: string,
+        companyId: string,
+        createdBy: string,
+        draft: Omit<PlanDraft, "createdAt" | "assumptionStates" | "decisions">,
+    ): Promise<Result<null>>;
     updateDraft(projectId: string, patch: Partial<Pick<PlanDraft, "assumptionStates" | "decisions">>): Promise<Result<null>>;
     deleteDraft(projectId: string): Promise<Result<null>>;
     ownerChoices(projectId: string): Promise<OwnerChoice[]>;
@@ -624,14 +697,26 @@ export interface JobsRepository {
 
 export type SavedSummary = { content: string; inputHash: string; createdAt: string };
 export type SavedSteps = { steps: NextStep[]; dismissed: Record<string, string>; inputHash: string | null; createdAt: string };
-export type AssistantMessage = { id: string; role: "user" | "assistant"; content: string; sources: { id: string; source: string; link: string | null }[]; fallback: boolean; createdAt: string };
+export type AssistantMessage = {
+    id: string;
+    role: "user" | "assistant";
+    content: string;
+    sources: { id: string; source: string; link: string | null }[];
+    fallback: boolean;
+    createdAt: string;
+};
 
 /** Each person's own AI summary, next steps and assistant conversation for a project (rows are private to them). */
 export interface InsightRepository {
     summary(projectId: string, userId: string): Promise<SavedSummary | null>;
     saveSummary(companyId: string, projectId: string, userId: string, content: string, inputHash: string): Promise<Result<null>>;
     steps(projectId: string, userId: string): Promise<SavedSteps | null>;
-    saveSteps(companyId: string, projectId: string, userId: string, patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>): Promise<Result<null>>;
+    saveSteps(
+        companyId: string,
+        projectId: string,
+        userId: string,
+        patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>,
+    ): Promise<Result<null>>;
     messages(projectId: string, userId: string, since: string): Promise<AssistantMessage[]>;
     addMessage(companyId: string, projectId: string, userId: string, m: Omit<AssistantMessage, "id" | "createdAt">): Promise<Result<AssistantMessage>>;
     clearMessages(projectId: string, userId: string): Promise<Result<null>>;
@@ -642,16 +727,56 @@ export interface InsightRepository {
 export type ProgressAnswer =
     | { ok: true; projectId: string; companyId: string; ownerId: string | null; previousStatus: string; previousBy: string | null; title: string }
     | { ok: false; reason: string };
-export type TaskUpdate = { id: string; projectId: string; itemId: string; itemTitle: string; by: string | null; byName: string | null; source: string; status: string; percent: number | null; previousStatus: string | null; note: string | null; at: string };
+export type TaskUpdate = {
+    id: string;
+    projectId: string;
+    itemId: string;
+    itemTitle: string;
+    by: string | null;
+    byName: string | null;
+    source: string;
+    status: string;
+    percent: number | null;
+    previousStatus: string | null;
+    note: string | null;
+    at: string;
+};
 
 /** Task progress (M08.01): only the owner, the PM and Admins change it; every change is logged with its source. */
 export interface ProgressRepository {
-    update(itemId: string, status: string, percent: number | null, source: "task" | "my_work" | "check_in" | "pm", note: string | null): Promise<ProgressAnswer>;
+    update(
+        itemId: string,
+        status: string,
+        percent: number | null,
+        source: "task" | "my_work" | "check_in" | "pm",
+        note: string | null,
+    ): Promise<ProgressAnswer>;
     updates(projectId: string, opts?: { since?: string; itemId?: string; limit?: number }): Promise<TaskUpdate[]>;
 }
 
-export type NewRisk = Omit<RiskItem, "id" | "status" | "openedAt" | "closedAt" | "createdAt" | "createdBy" | "outcome"> & { status?: RiskStatus; outcome?: string | null; convertedFrom?: string | null };
-export type RiskPatch = Partial<Pick<RiskItem, "title" | "description" | "status" | "ownerId" | "likelihood" | "impact" | "severity" | "waitingOn" | "waitingOnUserId" | "waitingOnText" | "outcome" | "targetDate" | "linkedItemIds">>;
+export type NewRisk = Omit<RiskItem, "id" | "status" | "openedAt" | "closedAt" | "createdAt" | "createdBy" | "outcome"> & {
+    status?: RiskStatus;
+    outcome?: string | null;
+    convertedFrom?: string | null;
+};
+export type RiskPatch = Partial<
+    Pick<
+        RiskItem,
+        | "title"
+        | "description"
+        | "status"
+        | "ownerId"
+        | "likelihood"
+        | "impact"
+        | "severity"
+        | "waitingOn"
+        | "waitingOnUserId"
+        | "waitingOnText"
+        | "outcome"
+        | "targetDate"
+        | "linkedItemIds"
+    >
+>;
 
 /** The register (M10). Who may do what is decided by the database (PMs accept, close and delete). */
 export interface RiskRepository {
@@ -708,10 +833,22 @@ export type CheckInPart = {
     answers: Record<string, string>;
     askPm: string | null;
     askPmAt: string | null;
+    /** The PM's reply to the question (M09.05). */
+    pmReply?: string | null;
     blockerIds: string[];
 };
 
-export type CheckInTask = { id: string; projectId: string; title: string; type: string; status: string; percentComplete: number | null; endDate: string | null; ownerId: string | null; ownerName: string | null };
+export type CheckInTask = {
+    id: string;
+    projectId: string;
+    title: string;
+    type: string;
+    status: string;
+    percentComplete: number | null;
+    endDate: string | null;
+    ownerId: string | null;
+    ownerName: string | null;
+};
 
 export type CheckInSubmitOutcome = {
     userId: string;
@@ -737,11 +874,18 @@ export interface CheckInRepository {
     /** Recent check-ins for these projects, for "missed twice in a row". */
     recent(projectIds: string[], sinceDay: string): Promise<{ userId: string; projectId: string; day: string; status: CheckInStatus }[]>;
     /** Questions for the PM from check-ins of the last week. */
-    questions(projectIds: string[], since: string): Promise<{ checkInId: string; projectId: string; userId: string; askPm: string; askPmAt: string }[]>;
+    questions(
+        projectIds: string[],
+        since: string,
+    ): Promise<{ checkInId: string; projectId: string; userId: string; askPm: string; askPmAt: string; pmReply: string | null; repliedAt: string | null }[]>;
     noteReminder(checkInId: string): Promise<Result<{ userId: string; companyId: string; reminders: number }>>;
     settings(projectId: string): Promise<unknown>;
     saveSettings(projectId: string, settings: unknown): Promise<Result<{ before: unknown }>>;
-    staleAction(itemId: string, action: "nudge" | "on_track", note: string | null): Promise<Result<{ projectId: string; companyId: string; ownerId: string | null; title: string }>>;
+    staleAction(
+        itemId: string,
+        action: "nudge" | "on_track",
+        note: string | null,
+    ): Promise<Result<{ projectId: string; companyId: string; ownerId: string | null; title: string }>>;
     /** Last progress or Still on track per open item, for the Stale-Task Flag. */
     activity(projectIds: string[]): Promise<Map<string, ItemActivity>>;
     /** Everything that moved on a project between two instants (M08.05). */
@@ -782,5 +926,37 @@ export interface CheckInSystemRepository extends Pick<CheckInRepository, "tasks"
 export interface WorkloadRepository {
     items(companyId: string, userIds: string[], from: string, to: string): Promise<WorkloadTask[]>;
     /** Open tasks with no owner starting before `to`, on projects the viewer can see (all, or the ones given). */
-    unowned(companyId: string, to: string, projectIds?: string[]): Promise<{ id: string; projectId: string; projectName: string; title: string; startDate: string }[]>;
+    unowned(
+        companyId: string,
+        to: string,
+        projectIds?: string[],
+    ): Promise<{ id: string; projectId: string; projectName: string; title: string; startDate: string }[]>;
+}
+
+/* ----------------------------- Team coordination (Spec C, M09) ----------------------------- */
+
+export type NewLogEntry = Omit<LogEntry, "id" | "createdBy" | "createdAt" | "updatedAt" | "links"> & { links?: LogEntry["links"] };
+export type NewActionItem = Omit<ActionItem, "id" | "status" | "completedAt" | "createdBy" | "createdAt"> & { status?: ActionItem["status"] };
+
+export interface CoordinationRepository {
+    entries(projectId: string): Promise<LogEntry[]>;
+    entry(id: string): Promise<LogEntry | null>;
+    addEntry(companyId: string, createdBy: string, e: NewLogEntry): Promise<Result<{ id: string }>>;
+    updateEntry(id: string, patch: Partial<NewLogEntry>): Promise<Result<null>>;
+    removeEntry(id: string): Promise<Result<null>>;
+    actions(projectId: string): Promise<ActionItem[]>;
+    /** Open action items a person owns across the workspace (My work). */
+    actionsOwnedBy(companyId: string, userId: string): Promise<(ActionItem & { projectName: string })[]>;
+    action(id: string): Promise<ActionItem | null>;
+    addActions(companyId: string, createdBy: string, items: NewActionItem[]): Promise<Result<{ ids: string[] }>>;
+    updateAction(id: string, patch: Partial<NewActionItem>): Promise<Result<null>>;
+    removeAction(id: string): Promise<Result<null>>;
+    placements(projectIds: string[]): Promise<Map<string, Placement[]>>;
+    place(projectId: string, companyId: string, placedBy: string, placements: Placement[]): Promise<Result<null>>;
+    unplace(projectId: string, itemKind: "task" | "action", itemId: string): Promise<Result<null>>;
+    dismissed(projectId: string): Promise<Set<string>>;
+    dismiss(projectId: string, companyId: string, key: string, by: string): Promise<Result<null>>;
+    reply(checkInId: string, projectId: string, text: string): Promise<Result<{ userId: string; question: string }>>;
+    /** When each done item was marked done. */
+    doneAt(itemIds: string[]): Promise<Map<string, string>>;
 }

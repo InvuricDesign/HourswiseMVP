@@ -118,7 +118,9 @@ const src = (file: string, where: string | null | undefined) => (where ? `${file
 export function aiParts(readings: readonly { fileName: string; reading: Reading }[]): Record<SummaryPart, PartValue | null> {
     const list = (pick: (r: Reading, file: string) => Sourced[]): PartValue | null => {
         const seen = new Set<string>();
-        const items = readings.flatMap((x) => pick(x.reading, x.fileName)).filter((i) => i.text.trim() && !seen.has(i.text.toLowerCase()) && seen.add(i.text.toLowerCase()));
+        const items = readings
+            .flatMap((x) => pick(x.reading, x.fileName))
+            .filter((i) => i.text.trim() && !seen.has(i.text.toLowerCase()) && seen.add(i.text.toLowerCase()));
         return items.length ? { kind: "list", items } : null;
     };
     const scope = readings.find((x) => x.reading.scopeSummary);
@@ -132,7 +134,9 @@ export function aiParts(readings: readonly { fileName: string; reading: Reading 
             ...(r.durationText ? [{ text: r.durationText.value, source: src(f, r.durationText.where) }] : []),
         ]),
         budget: list((r, f) => r.budgets.map((b) => ({ text: b.asWritten, source: src(f, b.where) }))),
-        people: list((r, f) => r.people.map((p) => ({ text: [p.name, p.role, p.side === "client" ? "client" : null].filter(Boolean).join(", "), source: src(f, p.where) }))),
+        people: list((r, f) =>
+            r.people.map((p) => ({ text: [p.name, p.role, p.side === "client" ? "client" : null].filter(Boolean).join(", "), source: src(f, p.where) })),
+        ),
         assumptions: list((r, f) => r.assumptions.map((a) => ({ text: a.text, source: src(f, a.where) }))),
         exclusions: list((r, f) => r.exclusions.map((a) => ({ text: a.text, source: src(f, a.where) }))),
     };
@@ -177,10 +181,19 @@ export type Gap = {
     createdAt: string;
 };
 
-export const GAP_TYPE_LABELS: Record<Gap["type"], string> = { missing: "Missing", unclear: "Unclear", conflicting: "Conflicting", assumption: "Assumption to confirm" };
+export const GAP_TYPE_LABELS: Record<Gap["type"], string> = {
+    missing: "Missing",
+    unclear: "Unclear",
+    conflicting: "Conflicting",
+    assumption: "Assumption to confirm",
+};
 export const IMPORTANCE_LABELS: Record<Gap["importance"], string> = { blocks_start: "Blocks start", important: "Important", minor: "Minor" };
 
-const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (t: string) =>
+    t
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
 
 /** New gaps from a reading, skipping ones the project already has (same words), Suggested until kept. */
 export function newGapsFrom(reading: Reading, fileName: string, existing: readonly { text: string }[]) {
@@ -197,7 +210,8 @@ export function sortGaps<T extends Pick<Gap, "importance" | "status" | "createdA
     return [...gaps].sort((a, b) => s[a.status] - s[b.status] || i[a.importance] - i[b.importance] || a.createdAt.localeCompare(b.createdAt));
 }
 
-export const blockingGaps = (gaps: readonly Pick<Gap, "importance" | "status">[]) => gaps.filter((g) => g.importance === "blocks_start" && (g.status === "open" || g.status === "suggested")).length;
+export const blockingGaps = (gaps: readonly Pick<Gap, "importance" | "status">[]) =>
+    gaps.filter((g) => g.importance === "blocks_start" && (g.status === "open" || g.status === "suggested")).length;
 
 /* ----------------------------- Client questions (M06.06) ----------------------------- */
 
@@ -272,7 +286,12 @@ export function coverage(reqs: readonly Pick<Requirement, "id" | "suggested" | "
         total: kept.length,
         covered: kept.length - without.length,
         without,
-        line: kept.length === 0 ? null : without.length === 0 ? `All ${kept.length} requirements have tasks.` : `${kept.length - without.length} of ${kept.length} requirements have tasks. ${without.length} ${without.length === 1 ? "has" : "have"} none.`,
+        line:
+            kept.length === 0
+                ? null
+                : without.length === 0
+                  ? `All ${kept.length} requirements have tasks.`
+                  : `${kept.length - without.length} of ${kept.length} requirements have tasks. ${without.length} ${without.length === 1 ? "has" : "have"} none.`,
     };
 }
 
@@ -285,10 +304,34 @@ export const comparisonSchema = z.object({
             z.object({
                 area: z.enum(COMPARE_AREAS).catch("scope"),
                 summary: z.string().trim().min(1).max(400),
-                before: z.string().trim().max(400).nullable().optional().transform((v) => v || null),
-                after: z.string().trim().max(400).nullable().optional().transform((v) => v || null),
-                whereBefore: z.string().trim().max(120).nullable().optional().transform((v) => v || null),
-                whereAfter: z.string().trim().max(120).nullable().optional().transform((v) => v || null),
+                before: z
+                    .string()
+                    .trim()
+                    .max(400)
+                    .nullable()
+                    .optional()
+                    .transform((v) => v || null),
+                after: z
+                    .string()
+                    .trim()
+                    .max(400)
+                    .nullable()
+                    .optional()
+                    .transform((v) => v || null),
+                whereBefore: z
+                    .string()
+                    .trim()
+                    .max(120)
+                    .nullable()
+                    .optional()
+                    .transform((v) => v || null),
+                whereAfter: z
+                    .string()
+                    .trim()
+                    .max(120)
+                    .nullable()
+                    .optional()
+                    .transform((v) => v || null),
             }),
         )
         .max(40),

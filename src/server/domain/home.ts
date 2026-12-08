@@ -54,6 +54,8 @@ export const ATTENTION_TYPES = [
     "client_action_overdue",
     "checkins_missed",
     "checkin_question",
+    "action_overdue",
+    "coordination_gap",
     "stale_tasks",
     "unassigned",
     "overload",
@@ -66,7 +68,7 @@ export const ATTENTION_TYPES = [
 export type AttentionType = (typeof ATTENTION_TYPES)[number];
 
 /** Only suggestions can be dismissed; everything can be snoozed until tomorrow (M04.03). */
-export const DISMISSIBLE: ReadonlySet<AttentionType> = new Set(["escalation", "stale_tasks", "checkin_question"]);
+export const DISMISSIBLE: ReadonlySet<AttentionType> = new Set(["escalation", "stale_tasks", "checkin_question", "coordination_gap"]);
 
 export type AttentionItem = {
     /** Stable per situation, so a snooze sticks to it. */

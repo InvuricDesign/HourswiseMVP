@@ -13,23 +13,43 @@ const check = (ok, msg) => {
     if (!ok) failed++;
 };
 const go = (s) => page.goto(base + s, { waitUntil: "networkidle" });
-const seen = (l) => l.first().waitFor({ timeout: 4000 }).then(() => true, () => false);
+const seen = (l) =>
+    l
+        .first()
+        .waitFor({ timeout: 4000 })
+        .then(
+            () => true,
+            () => false,
+        );
 
 // M12.03 Workload.
 await go("team-workload");
 check(await page.getByRole("link", { name: "Workload" }).isVisible(), "the project's Team has a Workload tab");
 check((await page.locator("tbody tr").count()) === 4 && (await page.locator("thead th").count()) === 5, "rows are people, columns are 4 weeks");
 check(await seen(page.getByRole("button", { name: /Priya Nair, Week of .*: Busy/ })), "an overloaded week shows Busy");
-await page.getByRole("button", { name: /Priya Nair, Week of .*: Busy/ }).first().click();
-check(await seen(page.getByRole("region", { name: /Priya Nair, Week of/ }).getByText("Checkout page design")), "clicking a cell lists the tasks behind it, by project");
-await page.getByRole("region", { name: /Priya Nair, Week of/ }).getByRole("button", { name: "Reassign" }).first().click();
+await page
+    .getByRole("button", { name: /Priya Nair, Week of .*: Busy/ })
+    .first()
+    .click();
+check(
+    await seen(page.getByRole("region", { name: /Priya Nair, Week of/ }).getByText("Checkout page design")),
+    "clicking a cell lists the tasks behind it, by project",
+);
+await page
+    .getByRole("region", { name: /Priya Nair, Week of/ })
+    .getByRole("button", { name: "Reassign" })
+    .first()
+    .click();
 check(await seen(page.getByRole("radio", { name: /Ananya Iyer/ })), "Reassign lists project members with their load this week");
 await page.getByRole("radio", { name: /Ananya Iyer/ }).click();
 await page.getByRole("button", { name: "Reassign", exact: true }).last().click();
 check(await seen(page.getByText("This is a preview. Nothing is saved.")), "Reassign is one click");
 await page.keyboard.press("Escape");
 await go("people-workload");
-await page.getByRole("button", { name: /Priya Nair, Week of/ }).nth(1).click();
+await page
+    .getByRole("button", { name: /Priya Nair, Week of/ })
+    .nth(1)
+    .click();
 check(await seen(page.getByText(/on other projects\./)), "work on projects you can't see shows as hours only");
 
 // M12.04 Forecast and M12.05 suggestions.
@@ -54,13 +74,19 @@ await boxes.nth(0).check();
 await boxes.nth(1).check();
 check(await seen(page.getByText("2 selected")), "several tasks can be selected in the list");
 await page.getByRole("button", { name: "Reassign" }).first().click();
-check(await seen(page.getByRole("heading", { name: "Reassign 2 items" })) && (await seen(page.getByText("Some leave this week"))), "and reassigned together, with load and leave shown");
+check(
+    (await seen(page.getByRole("heading", { name: "Reassign 2 items" }))) && (await seen(page.getByText("Some leave this week"))),
+    "and reassigned together, with load and leave shown",
+);
 
 // M08.07 Variance.
 await go("variance");
 check(await page.getByRole("link", { name: "Variance" }).isVisible(), "Progress has a Variance tab");
 check(await seen(page.getByRole("img", { name: /Planned \d+%, actual \d+% complete today/ })), "a chart of planned and actual complete");
-check(await seen(page.getByText("Design sign off")) && (await seen(page.getByText("5 working days", { exact: true }))), "slips list the item and how late it is");
+check(
+    (await seen(page.getByText("Design sign off"))) && (await seen(page.getByText("5 working days", { exact: true }))),
+    "slips list the item and how late it is",
+);
 check(await seen(page.getByText("5 working days late")), "the forecast end is compared with the baseline end");
 await go("variance-empty");
 check(await seen(page.getByText("No baseline to compare with yet")), "without a baseline, variance explains itself");

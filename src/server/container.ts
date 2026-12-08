@@ -7,49 +7,51 @@ import { ImmediateEmailQueue } from "@/server/adapters/memory/immediate-email-qu
 import { SupabaseAIRunRepository } from "@/server/adapters/supabase/ai-run-repository";
 import { SupabaseAuthGateway } from "@/server/adapters/supabase/auth-gateway";
 import { SupabaseChangeHistoryRepository } from "@/server/adapters/supabase/change-history-repository";
+import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
 import { getServiceSupabase, getSupabase } from "@/server/adapters/supabase/client";
 import { SupabaseCompanyRepository } from "@/server/adapters/supabase/company-repository";
+import { SupabaseCoordinationRepository } from "@/server/adapters/supabase/coordination-repository";
+import { SupabaseDocumentRepository } from "@/server/adapters/supabase/document-repository";
 import { SupabaseDocumentStorage } from "@/server/adapters/supabase/document-storage";
+import { SupabaseAvailabilityRepository, SupabaseProgressRepository, SupabaseRiskRepository } from "@/server/adapters/supabase/execution-repositories";
 import { SupabaseHomeRepository } from "@/server/adapters/supabase/home-repository";
+import { SupabaseInsightRepository } from "@/server/adapters/supabase/insight-repository";
 import { SupabaseInvitationRepository, SupabaseJoinRequestRepository } from "@/server/adapters/supabase/invitation-repository";
 import { SupabaseEmailQueue, SupabaseJobsRepository } from "@/server/adapters/supabase/jobs-repository";
 import { SupabaseLimitsRepository } from "@/server/adapters/supabase/limits-repository";
 import { SupabaseNotificationRepository } from "@/server/adapters/supabase/notification-repository";
+import { SupabaseSystemNotificationRepository } from "@/server/adapters/supabase/notification-repository";
 import { SupabaseClientRepository, SupabasePeopleRepository } from "@/server/adapters/supabase/people-repository";
 import { SupabasePlanRepository } from "@/server/adapters/supabase/plan-repository";
-import { SupabaseDocumentRepository } from "@/server/adapters/supabase/document-repository";
-import { SupabaseReadingRepository } from "@/server/adapters/supabase/reading-repository";
 import { SupabaseProjectRepository } from "@/server/adapters/supabase/project-repository";
 import { SupabaseRateLimiter } from "@/server/adapters/supabase/rate-limiter";
+import { SupabaseReadingRepository } from "@/server/adapters/supabase/reading-repository";
+import { SupabaseWorkloadRepository } from "@/server/adapters/supabase/workload-repository";
 import { SupabaseLogoStorage, SupabaseWorkspaceExportStore } from "@/server/adapters/supabase/workspace-files";
 import { HttpWebsiteReader } from "@/server/adapters/web/website-reader";
 import { serverEnv } from "@/server/env";
 import type { EmailQueue, EmailSender } from "@/server/ports";
 import { AIService } from "@/server/services/ai-service";
 import { AuthService } from "@/server/services/auth-service";
+import { VarianceService, WorkloadService } from "@/server/services/capacity-service";
 import { ChangeHistoryService } from "@/server/services/change-history-service";
+import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
 import { ClientService } from "@/server/services/client-service";
+import { CoordinationService } from "@/server/services/coordination-service";
 import { DocumentReader } from "@/server/services/document-reader";
+import { DocumentService } from "@/server/services/document-service";
+import { AvailabilityService, ProgressService, RiskService } from "@/server/services/execution-services";
+import { HealthService } from "@/server/services/health-service";
 import { HomeService } from "@/server/services/home-service";
+import { insightLoader } from "@/server/services/insight-loader";
 import { InvitationService } from "@/server/services/invitation-service";
 import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
-import { VarianceService, WorkloadService } from "@/server/services/capacity-service";
-import { SupabaseWorkloadRepository } from "@/server/adapters/supabase/workload-repository";
-import { CheckInJobs, CheckInLinks, CheckInService } from "@/server/services/check-in-service";
-import { SupabaseCheckInRepository } from "@/server/adapters/supabase/check-in-repository";
-import { SupabaseSystemNotificationRepository } from "@/server/adapters/supabase/notification-repository";
 import { PeopleService } from "@/server/services/people-service";
-import { HealthService } from "@/server/services/health-service";
-import { insightLoader } from "@/server/services/insight-loader";
-import { AvailabilityService, ProgressService, RiskService } from "@/server/services/execution-services";
-import { SupabaseAvailabilityRepository, SupabaseProgressRepository, SupabaseRiskRepository } from "@/server/adapters/supabase/execution-repositories";
-import { ProjectInsightService } from "@/server/services/project-insight-service";
-import { SupabaseInsightRepository } from "@/server/adapters/supabase/insight-repository";
 import { PlanService } from "@/server/services/plan-service";
+import { ProjectInsightService } from "@/server/services/project-insight-service";
 import { ProjectService } from "@/server/services/project-service";
-import { DocumentService } from "@/server/services/document-service";
 import { ReadingService } from "@/server/services/reading-service";
 import { WorkspaceAdminService } from "@/server/services/workspace-admin-service";
 import { WorkspaceService } from "@/server/services/workspace-service";
@@ -87,13 +89,26 @@ export const services = cache(async () => {
     const documents = new DocumentService(docRepo, projectRepo, planRepo, storage, reader, readings, ai, limits, history);
 
     const projects = new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients);
-    const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo);
+    // Apply now records a Decision in the log (M09.01); the coordination service is made below.
+    const decisionLog = { recordAppliedChange: (...a: Parameters<CoordinationService["recordAppliedChange"]>) => coordination.recordAppliedChange(...a) };
+    const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo, decisionLog);
     const riskRepo = new SupabaseRiskRepository(db);
     const availabilityRepo = new SupabaseAvailabilityRepository(db);
     const checkInRepo = new SupabaseCheckInRepository(db);
     const workload = new WorkloadService(new SupabaseWorkloadRepository(db), availabilityRepo, planRepo, plans, ai);
     const progressRepo = new SupabaseProgressRepository(db);
     const health = new HealthService(planRepo, riskRepo, checkInRepo);
+    const coordination: CoordinationService = new CoordinationService(
+        new SupabaseCoordinationRepository(db),
+        planRepo,
+        plans,
+        people,
+        checkInRepo,
+        workload,
+        ai,
+        notifications,
+        history,
+    );
     const checkIns = new CheckInService(checkInRepo, notifications, history, new CheckInLinks(serverEnv.checkInLinkSecret), systemCheckIns());
     const risks = new RiskService(riskRepo, planRepo, notifications, history, projectRepo);
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
@@ -112,13 +127,22 @@ export const services = cache(async () => {
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         people,
         clients,
-        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, { risks: riskRepo, availability: availabilityRepo, plans: planRepo, checkIns: checkInRepo, capacity: workload }),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health, {
+            risks: riskRepo,
+            availability: availabilityRepo,
+            plans: planRepo,
+            checkIns: checkInRepo,
+            capacity: workload,
+            coordination,
+        }),
         projects,
         plans,
         health,
         documents,
         risks,
         checkIns,
+        coordination,
+        reader,
         progress: new ProgressService(progressRepo, risks, notifications),
         workload,
         variance: new VarianceService(planRepo, progressRepo),
@@ -146,14 +170,23 @@ function emailQueue(): EmailQueue {
 function systemCheckIns() {
     const db = getServiceSupabase();
     if (!db) return null;
-    return { repo: new SupabaseCheckInRepository(db), notifications: new NotificationService(new SupabaseSystemNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl) };
+    return {
+        repo: new SupabaseCheckInRepository(db),
+        notifications: new NotificationService(new SupabaseSystemNotificationRepository(db), emailQueue(), emailSender(), serverEnv.siteUrl),
+    };
 }
 
 /** Scheduled jobs run outside any person's request, with the privileged client (or are skipped). */
 export function jobRunner() {
     const db = getServiceSupabase();
     const system = systemCheckIns();
-    const ai = db ? new AIService(new AnthropicAIProvider(serverEnv.anthropicApiKey, serverEnv.anthropicModel), new SupabaseAIRunRepository(db), new LimitsService(new SupabaseLimitsRepository(db))) : null;
+    const ai = db
+        ? new AIService(
+              new AnthropicAIProvider(serverEnv.anthropicApiKey, serverEnv.anthropicModel),
+              new SupabaseAIRunRepository(db),
+              new LimitsService(new SupabaseLimitsRepository(db)),
+          )
+        : null;
     const checkIns = system ? new CheckInJobs(system.repo, system.notifications, new CheckInLinks(serverEnv.checkInLinkSecret), ai) : null;
     return new JobRunner(db ? new SupabaseJobsRepository(db) : null, emailQueue(), emailSender(), serverEnv.siteUrl, Date.now, checkIns);
 }

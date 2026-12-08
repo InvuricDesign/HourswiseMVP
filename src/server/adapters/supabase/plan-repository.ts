@@ -112,7 +112,8 @@ type BaselineRow = {
     client_response: Baseline["clientResponse"];
     snapshot?: PlanSnapshot;
 };
-const BASELINE_COLUMNS = "version, approved_at, approved_by, kind, reason, agreed_by_user, agreed_by_name, agreed_how, agreed_on, attachment_path, changes, client_response";
+const BASELINE_COLUMNS =
+    "version, approved_at, approved_by, kind, reason, agreed_by_user, agreed_by_name, agreed_how, agreed_on, attachment_path, changes, client_response";
 
 /** PlanRepository backed by Supabase. Row level security limits rows to people on the project; writes are PM only. */
 export class SupabasePlanRepository implements PlanRepository {
@@ -136,7 +137,11 @@ export class SupabasePlanRepository implements PlanRepository {
      * Inserts items in two passes (phases first, then their children) so children can
      * point at the new phase ids. `key` lets callers map their temporary ids to real ones.
      */
-    async addItems(projectId: string, companyId: string, items: (Partial<NewPlanItem> & Pick<NewPlanItem, "type" | "title"> & { key?: string })[]): Promise<Result<Map<string, string>>> {
+    async addItems(
+        projectId: string,
+        companyId: string,
+        items: (Partial<NewPlanItem> & Pick<NewPlanItem, "type" | "title"> & { key?: string })[],
+    ): Promise<Result<Map<string, string>>> {
         const ids = new Map<string, string>();
         const insert = async (batch: typeof items) => {
             if (!batch.length) return true;
@@ -153,7 +158,11 @@ export class SupabasePlanRepository implements PlanRepository {
         const phases = items.filter((i) => i.type === "phase");
         const rest = items.filter((i) => i.type !== "phase");
         if (!(await insert(phases)) || !(await insert(rest))) return fail("save_failed", SAVE_FAILED);
-        const links = rest.flatMap((i) => (i.key && i.requirementIds?.length ? i.requirementIds.map((r) => ({ requirement_id: r, plan_item_id: ids.get(i.key!)!, project_id: projectId, company_id: companyId })) : []));
+        const links = rest.flatMap((i) =>
+            i.key && i.requirementIds?.length
+                ? i.requirementIds.map((r) => ({ requirement_id: r, plan_item_id: ids.get(i.key!)!, project_id: projectId, company_id: companyId }))
+                : [],
+        );
         if (links.length) await this.db.from("requirement_links").upsert(links, { onConflict: "requirement_id,plan_item_id", ignoreDuplicates: true });
         return ok(ids);
     }
@@ -167,12 +176,16 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async updateDates(changes: { id: string; startDate: string; endDate: string }[]): Promise<Result<null>> {
-        const results = await Promise.all(changes.map((c) => this.db.from("plan_items").update({ start_date: c.startDate, end_date: c.endDate }).eq("id", c.id)));
+        const results = await Promise.all(
+            changes.map((c) => this.db.from("plan_items").update({ start_date: c.startDate, end_date: c.endDate }).eq("id", c.id)),
+        );
         return results.some((r) => r.error) ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 
     async moveItems(changes: { id: string; parentId: string | null; sortOrder: number }[]): Promise<Result<null>> {
-        const results = await Promise.all(changes.map((c) => this.db.from("plan_items").update({ parent_id: c.parentId, sort_order: c.sortOrder }).eq("id", c.id)));
+        const results = await Promise.all(
+            changes.map((c) => this.db.from("plan_items").update({ parent_id: c.parentId, sort_order: c.sortOrder }).eq("id", c.id)),
+        );
         return results.some((r) => r.error) ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 
@@ -198,7 +211,11 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async setLag(predecessorId: string, successorId: string, lagDays: number): Promise<Result<null>> {
-        const { error } = await this.db.from("plan_dependencies").update({ lag_days: lagDays }).eq("predecessor_id", predecessorId).eq("successor_id", successorId);
+        const { error } = await this.db
+            .from("plan_dependencies")
+            .update({ lag_days: lagDays })
+            .eq("predecessor_id", predecessorId)
+            .eq("successor_id", successorId);
         return error ? fail("save_failed", SAVE_FAILED) : ok(null);
     }
 
@@ -218,7 +235,9 @@ export class SupabasePlanRepository implements PlanRepository {
             if (error) return fail("save_failed", SAVE_FAILED);
         }
         if (add.length) {
-            const { error } = await this.db.from("requirement_links").insert(add.map((r) => ({ requirement_id: r, plan_item_id: itemId, project_id: projectId, company_id: companyId })));
+            const { error } = await this.db
+                .from("requirement_links")
+                .insert(add.map((r) => ({ requirement_id: r, plan_item_id: itemId, project_id: projectId, company_id: companyId })));
             if (error) return fail("save_failed", SAVE_FAILED);
         }
         return ok(null);
@@ -260,14 +279,19 @@ export class SupabasePlanRepository implements PlanRepository {
             this.db.from("plan_dependencies").select("id, predecessor_id, successor_id, lag_days, project_id").in("project_id", projectIds),
         ]);
         for (const r of (items.data ?? []) as (ItemRow & { project_id: string })[]) out.get(r.project_id)?.items.push(toItem(r, []));
-        for (const d of deps.data ?? []) out.get(d.project_id)?.dependencies.push({ id: d.id, predecessorId: d.predecessor_id, successorId: d.successor_id, lagDays: d.lag_days ?? 0 });
+        for (const d of deps.data ?? [])
+            out.get(d.project_id)?.dependencies.push({ id: d.id, predecessorId: d.predecessor_id, successorId: d.successor_id, lagDays: d.lag_days ?? 0 });
         return out;
     }
 
     async latestBaselines(projectIds: string[]): Promise<Map<string, PlanSnapshot>> {
         const out = new Map<string, PlanSnapshot>();
         if (!projectIds.length) return out;
-        const { data } = await this.db.from("plan_baselines").select("project_id, version, snapshot").in("project_id", projectIds).order("version", { ascending: false });
+        const { data } = await this.db
+            .from("plan_baselines")
+            .select("project_id, version, snapshot")
+            .in("project_id", projectIds)
+            .order("version", { ascending: false });
         for (const r of (data ?? []) as { project_id: string; snapshot: PlanSnapshot }[]) {
             if (out.has(r.project_id)) continue;
             out.set(r.project_id, { items: (r.snapshot?.items ?? []).map(normaliseItem), dependencies: r.snapshot?.dependencies ?? [] });
@@ -276,7 +300,13 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async latestBaseline(projectId: string): Promise<Baseline | null> {
-        const { data } = await this.db.from("plan_baselines").select(`${BASELINE_COLUMNS}, snapshot`).eq("project_id", projectId).order("version", { ascending: false }).limit(1).maybeSingle();
+        const { data } = await this.db
+            .from("plan_baselines")
+            .select(`${BASELINE_COLUMNS}, snapshot`)
+            .eq("project_id", projectId)
+            .order("version", { ascending: false })
+            .limit(1)
+            .maybeSingle();
         if (!data) return null;
         const row = data as BaselineRow;
         return this.toBaseline(row, await this.names([row.approved_by, row.agreed_by_user ?? ""]));
@@ -293,17 +323,28 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async baseline(projectId: string, version: number): Promise<Baseline | null> {
-        const { data } = await this.db.from("plan_baselines").select(`${BASELINE_COLUMNS}, snapshot`).eq("project_id", projectId).eq("version", version).maybeSingle();
+        const { data } = await this.db
+            .from("plan_baselines")
+            .select(`${BASELINE_COLUMNS}, snapshot`)
+            .eq("project_id", projectId)
+            .eq("version", version)
+            .maybeSingle();
         if (!data) return null;
         const row = data as BaselineRow;
         return this.toBaseline(row, await this.names([row.approved_by, row.agreed_by_user ?? ""]));
     }
 
-    async saveBaseline(projectId: string, kind: BaselineKind, snapshot: PlanSnapshot, record: Partial<BaselineRecord> = {}): Promise<Result<{ version: number }>> {
+    async saveBaseline(
+        projectId: string,
+        kind: BaselineKind,
+        snapshot: PlanSnapshot,
+        record: Partial<BaselineRecord> = {},
+    ): Promise<Result<{ version: number }>> {
         const { data, error } = await this.db.rpc("save_baseline", { target_project: projectId, snapshot, baseline_kind: kind, record });
         const answer = data as { ok: boolean; version?: number; reason?: string } | null;
         if (error || !answer) return fail("approve_failed", "We couldn't save the baseline. Please try again.");
-        if (!answer.ok) return fail(answer.reason ?? "approve_failed", BASELINE_REASONS[answer.reason ?? ""] ?? "We couldn't save the baseline. Please try again.");
+        if (!answer.ok)
+            return fail(answer.reason ?? "approve_failed", BASELINE_REASONS[answer.reason ?? ""] ?? "We couldn't save the baseline. Please try again.");
         return ok({ version: answer.version! });
     }
 
@@ -327,7 +368,12 @@ export class SupabasePlanRepository implements PlanRepository {
         };
     }
 
-    async saveDraft(projectId: string, companyId: string, createdBy: string, draft: Omit<PlanDraft, "createdAt" | "assumptionStates" | "decisions">): Promise<Result<null>> {
+    async saveDraft(
+        projectId: string,
+        companyId: string,
+        createdBy: string,
+        draft: Omit<PlanDraft, "createdAt" | "assumptionStates" | "decisions">,
+    ): Promise<Result<null>> {
         const { error } = await this.db.from("plan_drafts").upsert(
             {
                 project_id: projectId,
@@ -363,7 +409,12 @@ export class SupabasePlanRepository implements PlanRepository {
 
     async ownerChoices(projectId: string): Promise<OwnerChoice[]> {
         const { data } = await this.db.rpc("plan_owner_choices", { target_project: projectId });
-        return ((data ?? []) as { user_id: string; name: string; email: string; role: "pm" | "member" }[]).map((r) => ({ userId: r.user_id, name: r.name, email: r.email, role: r.role }));
+        return ((data ?? []) as { user_id: string; name: string; email: string; role: "pm" | "member" }[]).map((r) => ({
+            userId: r.user_id,
+            name: r.name,
+            email: r.email,
+            role: r.role,
+        }));
     }
 
     async canEdit(projectId: string): Promise<boolean> {
@@ -402,7 +453,12 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async requirements(projectId: string): Promise<PlanRequirement[]> {
-        const { data } = await this.db.from("project_requirements").select("id, number, statement").eq("project_id", projectId).eq("suggested", false).order("number");
+        const { data } = await this.db
+            .from("project_requirements")
+            .select("id, number, statement")
+            .eq("project_id", projectId)
+            .eq("suggested", false)
+            .order("number");
         return (data ?? []).map((r) => ({ id: r.id as string, code: requirementCode(r.number as number), statement: r.statement as string }));
     }
 }
