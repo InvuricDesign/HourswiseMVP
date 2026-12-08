@@ -383,6 +383,62 @@ export class PlanService {
         });
     }
 
+    /**
+     * One-Click Reassignment (Spec C M09.03): moves one or several items to another project member in one save.
+     * Both the previous and the new owner are told; change history keeps every owner.
+     */
+    async reassign(ctx: Ctx, projectId: string, itemIds: string[], toUserId: string, note: string | null): Promise<Result<{ moved: number }>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const ids = new Set(itemIds);
+        const items = current.items.filter((i) => ids.has(i.id) && i.type !== "phase" && i.ownerId !== toUserId);
+        if (!items.length) return fail("invalid", "Those items already belong to that person.");
+        const owners = await this.plans.ownerChoices(projectId);
+        const to = owners.find((o) => o.userId === toUserId);
+        if (!to) return fail("invalid", "Pick someone on this project's team.");
+        const proposed = { ...current, items: current.items.map((i) => (ids.has(i.id) && i.type !== "phase" ? { ...i, ownerId: toUserId, ownerRole: null } : i)) };
+        const text = note?.trim().slice(0, 500) || null;
+        const saved = await this.commit(ctx, project, current, proposed, null, async () => {
+            for (const i of items) {
+                const r = await this.plans.updateItem(i.id, { ownerId: toUserId, ownerRole: null });
+                if (!r.ok) return r;
+                await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", i.id, { ownerId: i.ownerId }, { ownerId: toUserId });
+            }
+            return ok(null);
+        });
+        if (!saved.ok) return saved;
+        const actor = ctx.user.fullName ?? ctx.user.email;
+        const titles = items.map((i) => `"${i.title}"`).join(", ");
+        if (toUserId !== ctx.user.id)
+            await this.notifications.notify(this.sender(ctx), {
+                type: "plan_assigned",
+                recipients: [toUserId],
+                projectId,
+                title: items.length === 1 ? `${actor} assigned you ${titles}` : `${actor} assigned you ${items.length} items`,
+                body: [items.length > 1 ? titles : null, `On ${project.name}.`, text].filter(Boolean).join(" "),
+                link: `/projects/${projectId}/plan?item=${items[0].id}`,
+                reason: "you were assigned work on this project",
+                inApp: true,
+                email: true,
+            });
+        const byPrevious = new Map<string, typeof items>();
+        for (const i of items) if (i.ownerId && i.ownerId !== ctx.user.id) (byPrevious.get(i.ownerId) ?? byPrevious.set(i.ownerId, []).get(i.ownerId)!).push(i);
+        for (const [prev, list] of byPrevious)
+            await this.notifications.notify(this.sender(ctx), {
+                type: "plan_reassigned",
+                recipients: [prev],
+                projectId,
+                title: `${actor} moved ${list.length === 1 ? `"${list[0].title}"` : `${list.length} of your items`} to ${to.name}`,
+                body: [`On ${project.name}.`, text].filter(Boolean).join(" "),
+                link: `/projects/${projectId}/plan`,
+                reason: "you owned this work",
+                inApp: true,
+                email: false,
+            });
+        return ok({ moved: items.length });
+    }
+
     /** M07.06: a new owner sees the item in My work and gets a notification. */
     private async notifyOwner(ctx: Ctx, project: ProjectRecord, itemId: string, title: string, ownerId: string) {
         await this.notifications.notify(this.sender(ctx), {

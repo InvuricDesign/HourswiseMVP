@@ -91,6 +91,11 @@ function screenData(items: PlanItem[], over: Partial<PlanScreenData> = {}): Plan
         aiAvailable: true,
         aiOffReason: null,
         hasDocuments: true,
+        assignees: [
+            { userId: U.ankit, name: "Ankit Dev Dumra", roleTitle: "PM", percent: 45, level: "available", onLeave: false },
+            { userId: U.priya, name: "Priya Shah", roleTitle: "Developer", percent: 112, level: "busy", onLeave: false },
+            { userId: U.rahul, name: "Rahul Mehta", roleTitle: "Developer", percent: 60, level: "available", onLeave: true },
+        ],
         ...over,
     };
 }

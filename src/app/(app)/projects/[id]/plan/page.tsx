@@ -15,7 +15,11 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     const { user, company, services } = await requireWorkspace();
     const [view, versions, team, documents] = await Promise.all([services.plans.view(id, company), services.plans.baselines(id), services.people.team(id), services.projects.overview(id)]);
     if (!view || !documents) notFound();
-    const activity = await services.checkIns.activity([id]).catch(() => new Map());
+    const members = (team?.members ?? []).filter((m) => m.role !== "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email }));
+    const [activity, load] = await Promise.all([
+        services.checkIns.activity([id]).catch(() => new Map()),
+        view.canEdit && !documents.project.archivedAt ? services.workload.forProject(company, id, members, 1).catch(() => null) : Promise.resolve(null),
+    ]);
     const stale = Object.fromEntries(
         staleFor(view.items.filter((i) => i.review === null), activity, documents.project.healthSettings, company.settings, todayIn(company.timezone ?? null)).map((f) => [f.itemId, staleLabel(f)]),
     );
@@ -33,6 +37,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
                 archived: !!documents.project.archivedAt,
                 me: user.id,
                 stale,
+                assignees: load?.assignees ?? [],
             }}
         />
     );

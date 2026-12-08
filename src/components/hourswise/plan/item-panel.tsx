@@ -38,6 +38,8 @@ type Props = {
     stale?: string | null;
     /** PMs and Admins nudge the owner or mark the task still on track. */
     canNudge?: boolean;
+    /** One-Click Reassignment (Spec C M09.03): opens the list with each member's load. */
+    onReassign?: () => void;
     fieldErrors: Record<string, string>;
     onClose: () => void;
     onSave: (patch: Patch) => void;
@@ -186,9 +188,16 @@ export const ItemPanel = (p: Props) => {
                             <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 ring-1 ring-secondary ring-inset">
                                 <span className="truncate text-sm text-primary">{owner.name}</span>
                                 {!readOnly && (
-                                    <button type="button" aria-label={`Remove ${owner.name} as owner`} onClick={() => p.onSave({ ownerId: null })} className="text-sm font-semibold text-tertiary hover:text-secondary">
-                                        Remove
-                                    </button>
+                                    <span className="flex shrink-0 items-center gap-3">
+                                        {p.onReassign && (
+                                            <button type="button" onClick={p.onReassign} className="text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover">
+                                                Reassign
+                                            </button>
+                                        )}
+                                        <button type="button" aria-label={`Remove ${owner.name} as owner`} onClick={() => p.onSave({ ownerId: null })} className="text-sm font-semibold text-tertiary hover:text-secondary">
+                                            Remove
+                                        </button>
+                                    </span>
                                 )}
                             </div>
                         ) : (

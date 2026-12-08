@@ -123,11 +123,16 @@ export const PeopleScreen = ({ me, isAdmin, canInvite, members, invites, request
             title="People"
             description="Everyone in your workspace, their role and their projects. Client people are listed under each client."
             actions={
-                canInvite ? (
-                    <Button size="sm" iconLeading={UserPlus01} onClick={() => setInviting(true)}>
-                        Invite people
+                <>
+                    <Button size="sm" color="secondary" href="/people/workload">
+                        Workload
                     </Button>
-                ) : undefined
+                    {canInvite && (
+                        <Button size="sm" iconLeading={UserPlus01} onClick={() => setInviting(true)}>
+                            Invite people
+                        </Button>
+                    )}
+                </>
             }
         >
             {notice && (

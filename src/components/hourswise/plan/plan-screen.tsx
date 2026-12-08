@@ -38,6 +38,7 @@ import { aiOffMessage } from "@/lib/ai-messages";
 import type { PlanItem } from "@/server/domain/plan";
 import type { PlanView } from "@/server/services/plan-service";
 import { cx } from "@/utils/cx";
+import { ReassignDialog } from "@/components/hourswise/workload/reassign-dialog";
 
 export type PlanScreenData = Omit<PlanView, "baseline"> & {
     baseline: { version: number; approvedAt: string; approvedByName: string | null; kind: string; bars: Record<string, { startDate: string; endDate: string }> } | null;
@@ -49,6 +50,8 @@ export type PlanScreenData = Omit<PlanView, "baseline"> & {
     me?: string;
     /** Stale-Task Flag (Spec C M08.06): item id to its label. */
     stale?: Record<string, string>;
+    /** Project members with this week's load, for Reassign (Spec C M09.03). */
+    assignees?: import("@/server/services/capacity-service").Assignee[];
 };
 
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not set");
@@ -155,6 +158,7 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
     const [showCritical, setShowCritical] = useState(false);
     const [underlay, setUnderlay] = useState<{ version: number; bars: Record<string, { startDate: string; endDate: string }> } | null>(null);
     const [selectedId, setSelectedId] = useState<string | null>(initialItem);
+    const [reassigning, setReassigning] = useState<string[] | null>(null);
     const [notice, setNotice] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [decision, setDecision] = useState<PendingDecision | null>(null);
@@ -625,7 +629,7 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
                                     onAddingChange={setAdding}
                                 />
                             ) : (
-                                <ListView items={items} owners={data.owners} flagged={clientView ? new Set() : flagged} selectedId={selectedId} readOnly={readOnly} decisions={decisions} onSelect={setSelectedId} onSave={save} />
+                                <ListView items={items} owners={data.owners} flagged={clientView ? new Set() : flagged} selectedId={selectedId} readOnly={readOnly} decisions={decisions} onSelect={setSelectedId} onSave={save} onReassign={data.assignees?.length ? setReassigning : undefined} />
                             )}
                             <p className="text-xs text-quaternary">
                                 {data.baseline && view === "gantt" && !clientView ? "The thin grey line under each bar is the baseline. " : ""}
@@ -656,6 +660,7 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
                             canUpdateProgress={!data.archived && !preview && selected.review === null && (data.canApprove || (!!data.me && selected.ownerId === data.me))}
                             stale={data.stale?.[selected.id] ?? null}
                             canNudge={!data.archived && !preview && data.canApprove}
+                            onReassign={data.assignees?.length ? () => setReassigning([selected.id]) : undefined}
                             fieldErrors={fieldErrors}
                             onClose={() => (setSelectedId(null), setFieldErrors({}))}
                             onSave={(patch) => save(selected.id, patch)}
@@ -668,6 +673,17 @@ export const PlanScreen = ({ data, isAdmin = false, preview = false, initialItem
                     </div>
                 )}
             </div>
+            {reassigning && (
+                <ReassignDialog
+                    open
+                    projectId={project.id}
+                    items={data.items.filter((i) => reassigning.includes(i.id)).map((i) => ({ id: i.id, title: i.title, ownerId: i.ownerId }))}
+                    assignees={data.assignees ?? []}
+                    preview={preview}
+                    onClose={() => setReassigning(null)}
+                    onDone={(m) => (setReassigning(null), setNotice({ tone: "success", text: m }))}
+                />
+            )}
 
             <DecisionDialog pending={decision} clientPeople={data.clientPeople} projectKind={project.kind} onClose={() => setDecision(null)} />
             <DraftDialog open={draftOpen} sources={data.sources} projectStart={project.startDate} hasPlan={hasPlan} busy={false} onClose={() => setDraftOpen(false)} onDraft={draftPlan} />

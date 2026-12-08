@@ -56,6 +56,7 @@ export const ATTENTION_TYPES = [
     "checkin_question",
     "stale_tasks",
     "unassigned",
+    "overload",
     "leave_due_work",
     "risk_overdue",
     "setup",
