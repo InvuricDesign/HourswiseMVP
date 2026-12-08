@@ -23,7 +23,7 @@ import {
     understandStart,
 } from "@/server/domain/home";
 import { LIMIT_LABELS, type LimitKey } from "@/server/domain/limits";
-import { Project } from "@/server/domain/project";
+import { pendingSetup, setupItems } from "@/server/domain/project";
 import type { ClientRepository, HomeRepository, PeopleRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "./ai-service";
@@ -69,28 +69,17 @@ export type ProjectSummary = {
 
 const PLAN_NEAR = 0.8;
 
-/** A Project entity from the Home read, so setup items follow the same rules as the project overview. */
-const asEntity = (p: HomeProject) =>
-    new Project(
-        {
-            id: p.id,
-            companyId: "",
-            name: p.name,
-            kind: p.kind,
-            status: p.status as never,
-            description: null,
-            clientName: p.clientName,
-            startDate: p.startDate,
-            endDate: p.endDate,
-            timezone: null,
-            scopeSummary: p.hasScope ? "set" : null,
-            deliverables: [],
-            budget: null,
-            source: "manual",
-            createdAt: p.updatedAt,
-            updatedAt: p.updatedAt,
-        },
-        { contactCount: p.contactCount, documentCount: p.documentCount, memberCount: p.memberCount, hasPlan: p.status !== "setup" && p.status !== "planning" },
+/** Setup items from the Home read, worked out by the same rule as the project overview (M05.03). */
+const setupLeft = (p: HomeProject) =>
+    pendingSetup(
+        setupItems(p.id, p.kind, {
+            hasStart: Boolean(p.startDate),
+            documents: p.documentCount,
+            team: p.memberCount,
+            clientPeople: p.clientPeople,
+            hasBaseline: p.hasBaseline,
+            marks: p.setupMarks,
+        }),
     );
 
 /**
@@ -166,9 +155,7 @@ export class HomeService {
         const items: AttentionItem[] = [];
         // Type 8: outstanding setup items, on projects this person leads.
         for (const p of projects.filter((x) => x.myRole === "pm" && x.status !== "closed")) {
-            const left = asEntity(p)
-                .outstandingSetupItems()
-                .filter((i) => !i.optional);
+            const left = setupLeft(p);
             if (left.length === 0) continue;
             items.push({
                 key: `setup:${p.id}`,
@@ -261,9 +248,7 @@ export class HomeService {
                     status: p.status,
                     dates: p.startDate || p.endDate ? `${p.startDate ?? "?"} to ${p.endDate ?? "?"}` : null,
                     nextMilestone: p.nextMilestone,
-                    setupLeft: asEntity(p)
-                        .outstandingSetupItems()
-                        .filter((i) => !i.optional).length,
+                    setupLeft: setupLeft(p).length,
                     teamSize: p.memberCount,
                     pmNames: p.pmNames,
                 },

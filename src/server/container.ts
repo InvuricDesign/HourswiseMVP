@@ -64,6 +64,8 @@ export const services = cache(async () => {
     const history = new ChangeHistoryService(new SupabaseChangeHistoryRepository(db));
     const clientRepo = new SupabaseClientRepository(db);
     const peopleRepo = new SupabasePeopleRepository(db);
+    const people = new PeopleService(peopleRepo, clientRepo, limits, notifications, history, serverEnv.siteUrl);
+    const clients = new ClientService(clientRepo, history);
 
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
@@ -79,10 +81,10 @@ export const services = cache(async () => {
         workspaces: new WorkspaceService(companies, new SupabaseJoinRequestRepository(db), ai, new HttpWebsiteReader(), limiter),
         admin: new WorkspaceAdminService(companies, new SupabaseLogoStorage(db), new SupabaseWorkspaceExportStore(db), history, limits, notifications),
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
-        people: new PeopleService(peopleRepo, clientRepo, limits, notifications, history, serverEnv.siteUrl),
-        clients: new ClientService(clientRepo, history),
+        people,
+        clients,
         home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai),
-        projects: new ProjectService(projectRepo, companies, storage, ai, reader, history),
+        projects: new ProjectService(projectRepo, storage, ai, reader, history, limits, people, clients),
         plans: new PlanService(new SupabasePlanRepository(db), projectRepo, reader, ai, history),
     };
 });

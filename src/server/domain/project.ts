@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCurrency } from "@/lib/currencies";
 
 export type ProjectKind = "client" | "internal";
 export type ProjectStatus = "setup" | "planning" | "active" | "on_hold" | "closed";
@@ -10,25 +11,213 @@ export type ProjectRecord = {
     kind: ProjectKind;
     status: ProjectStatus;
     description: string | null;
+    /** Copy of the client organisation's name, kept in step by the database. */
     clientName: string | null;
-    /** The client organisation (Spec A, M03.03); set by the database from the client name until Spec B picks it directly. */
-    clientOrgId?: string | null;
+    clientOrgId: string | null;
     startDate: string | null;
     endDate: string | null;
     timezone: string | null;
+    clientTimezone: string | null;
+    /** Rich text as Markdown: headings and bullets (M05.01 step 2). */
     scopeSummary: string | null;
     deliverables: string[];
-    budget: string | null;
+    budgetAmount: number | null;
+    budgetCurrency: string | null;
+    /** Budget as written when it isn't a plain amount ("TBD", "48k plus travel"). */
+    budgetNote: string | null;
+    setupMarks: SetupMarks;
+    archivedAt: string | null;
     source: "manual" | "documents";
     createdAt: string;
     updatedAt: string;
 };
 
-export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt"> & { createdBy: string };
+export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
+
+export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt"> & {
+    createdBy: string;
+};
 
 export type ContactInput = { name: string; email: string | null; role: string | null };
 
 export type DocumentRecord = { id: string; fileName: string; mimeType: string | null; sizeBytes: number | null; createdAt: string };
+
+/* ------------------------------------ Steps (M05.01) ------------------------------------ */
+
+export const SETUP_STEPS = ["client", "details", "documents", "people", "review"] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+export const isSetupStep = (s: unknown): s is SetupStep => typeof s === "string" && (SETUP_STEPS as readonly string[]).includes(s);
+
+export const STEP_LABELS: Record<SetupStep, string> = {
+    client: "Client",
+    details: "Details",
+    documents: "Documents",
+    people: "People",
+    review: "Review",
+};
+
+const uuid = z.string().uuid();
+const text = (max: number) => z.string().max(max).default("");
+
+/**
+ * Everything typed in the steps, as saved in a draft. Loose on purpose: a draft can be
+ * half filled. Create validates with createProjectSchema.
+ */
+export const setupValuesSchema = z.object({
+    kind: z.enum(["client", "internal"]).nullable().default(null),
+    clientOrgId: uuid.nullable().default(null),
+    /** A client created inline (name, website); created at Create, after "Did you mean...". */
+    newClient: z.object({ name: text(160), website: text(200), confirmedNew: z.boolean().default(false) }).nullable().default(null),
+    name: text(160),
+    scopeSummary: text(20_000),
+    startDate: text(10),
+    endDate: text(10),
+    timezone: text(64),
+    clientTimezone: text(64),
+    budgetAmount: text(20),
+    budgetCurrency: text(3),
+    budgetNote: text(200),
+    deliverables: z.array(z.string().max(300)).max(60).default([]),
+    team: z.array(z.object({ userId: uuid, role: z.enum(["pm", "member"]) })).max(100).default([]),
+    teamInvites: z.array(z.object({ email: z.string().max(254), role: z.enum(["pm", "member"]) })).max(50).default([]),
+    teamLater: z.boolean().default(false),
+    clientUsers: z.array(z.object({ userId: uuid })).max(100).default([]),
+    clientInvites: z.array(z.object({ name: z.string().max(120), email: z.string().max(254), approver: z.boolean().default(false) })).max(50).default([]),
+    clientLater: z.boolean().default(false),
+    /** Fields the PM typed or edited: Fill details never overwrites them (M05.01.S2). */
+    touched: z.array(z.string().max(40)).max(40).default([]),
+});
+export type SetupValues = z.infer<typeof setupValuesSchema>;
+
+export const emptySetupValues = (): SetupValues => setupValuesSchema.parse({});
+
+/** Drafts are read tolerantly: anything invalid falls back to empty rather than breaking the page. */
+export function readSetupValues(stored: unknown): SetupValues {
+    const parsed = setupValuesSchema.safeParse(stored ?? {});
+    if (parsed.success) return parsed.data;
+    const base = emptySetupValues();
+    const raw = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
+    for (const key of Object.keys(base) as (keyof SetupValues)[]) {
+        const one = setupValuesSchema.shape[key].safeParse(raw[key]);
+        if (one.success) (base as Record<string, unknown>)[key] = one.data;
+    }
+    return base;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export type SetupProblem = { step: SetupStep; field: string; message: string };
+
+/** The amount as typed ("48,000", "48000.50") to a number, or null when empty; NaN when unreadable. */
+export function parseAmount(raw: string): number | null {
+    const v = raw.trim().replace(/,/g, "");
+    if (!v) return null;
+    return /^\d+(\.\d{1,2})?$/.test(v) ? Number(v) : Number.NaN;
+}
+
+/**
+ * What blocks Create (shown on Review and under the field). Only the name, the type
+ * and the client (for client projects) are required; everything else can wait.
+ */
+export function setupProblems(v: SetupValues): SetupProblem[] {
+    const out: SetupProblem[] = [];
+    if (!v.kind) out.push({ step: "client", field: "kind", message: "Choose a client project or an internal project." });
+    if (v.kind === "client" && !v.clientOrgId && !v.newClient?.name.trim())
+        out.push({ step: "client", field: "client", message: "Choose the client, or add a new one." });
+    const name = v.name.trim();
+    if (name.length < 2) out.push({ step: "details", field: "name", message: "Give the project a name." });
+    if (v.startDate && !ISO.test(v.startDate)) out.push({ step: "details", field: "startDate", message: "Use a valid start date." });
+    if (v.endDate && !ISO.test(v.endDate)) out.push({ step: "details", field: "endDate", message: "Use a valid end date." });
+    if (v.startDate && v.endDate && ISO.test(v.startDate) && ISO.test(v.endDate) && v.endDate < v.startDate)
+        out.push({ step: "details", field: "endDate", message: "The end date is before the start date." });
+    if (!v.timezone.trim()) out.push({ step: "details", field: "timezone", message: "Choose the project time zone." });
+    const amount = parseAmount(v.budgetAmount);
+    if (Number.isNaN(amount)) out.push({ step: "details", field: "budgetAmount", message: "Enter the budget as a number, like 48000." });
+    if (amount !== null && !Number.isNaN(amount) && !isCurrency(v.budgetCurrency))
+        out.push({ step: "details", field: "budgetCurrency", message: "Choose the budget currency." });
+    for (const i of v.teamInvites)
+        if (!EMAIL.test(i.email.trim())) out.push({ step: "people", field: "teamInvites", message: `${i.email || "An invite"} isn't a valid email.` });
+    for (const i of v.clientInvites) {
+        if (!EMAIL.test(i.email.trim())) out.push({ step: "people", field: "clientInvites", message: `${i.email || "A client invite"} isn't a valid email.` });
+        if (!i.name.trim()) out.push({ step: "people", field: "clientInvites", message: `Add a name for ${i.email || "the client user"}.` });
+    }
+    return out;
+}
+
+/** "Will be added to setup items" on Review: what was left empty. */
+export function laterItems(v: SetupValues, documentCount: number): string[] {
+    const out: string[] = [];
+    if (!v.startDate) out.push("Project dates");
+    if (documentCount === 0) out.push("Documents");
+    if (v.team.length === 0 && v.teamInvites.length === 0) out.push("Team");
+    if (v.kind === "client" && v.clientUsers.length === 0 && v.clientInvites.length === 0) out.push("Client people");
+    out.push("Plan", "Check-ins");
+    return out;
+}
+
+/** Validated input for Create. */
+export type CreateProjectInput = {
+    kind: ProjectKind;
+    clientOrgId: string | null;
+    newClient: { name: string; website: string; confirmedNew: boolean } | null;
+    name: string;
+    scopeSummary: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    timezone: string;
+    clientTimezone: string | null;
+    budgetAmount: number | null;
+    budgetCurrency: string | null;
+    budgetNote: string | null;
+    deliverables: string[];
+    team: SetupValues["team"];
+    teamInvites: SetupValues["teamInvites"];
+    clientUsers: SetupValues["clientUsers"];
+    clientInvites: SetupValues["clientInvites"];
+};
+
+const orNull = (s: string) => (s.trim() ? s.trim() : null);
+
+export function toCreateInput(v: SetupValues): { ok: true; input: CreateProjectInput } | { ok: false; problems: SetupProblem[] } {
+    const problems = setupProblems(v);
+    if (problems.length) return { ok: false, problems };
+    const kind = v.kind as ProjectKind;
+    const amount = parseAmount(v.budgetAmount);
+    return {
+        ok: true,
+        input: {
+            kind,
+            clientOrgId: kind === "client" ? v.clientOrgId : null,
+            newClient: kind === "client" && !v.clientOrgId && v.newClient ? { ...v.newClient, name: v.newClient.name.trim(), website: v.newClient.website.trim() } : null,
+            name: v.name.trim(),
+            scopeSummary: orNull(v.scopeSummary),
+            startDate: orNull(v.startDate),
+            endDate: orNull(v.endDate),
+            timezone: v.timezone.trim(),
+            clientTimezone: kind === "client" ? orNull(v.clientTimezone) : null,
+            budgetAmount: amount,
+            budgetCurrency: amount === null ? null : v.budgetCurrency,
+            budgetNote: orNull(v.budgetNote),
+            deliverables: v.deliverables.map((d) => d.trim()).filter(Boolean),
+            team: v.team,
+            teamInvites: v.teamInvites.map((i) => ({ ...i, email: i.email.trim().toLowerCase() })),
+            clientUsers: kind === "client" ? v.clientUsers : [],
+            clientInvites: kind === "client" ? v.clientInvites.map((i) => ({ ...i, name: i.name.trim(), email: i.email.trim().toLowerCase() })) : [],
+        },
+    };
+}
+
+/* -------------------------------- Edit details (M05.09) -------------------------------- */
+
+const isoDate = z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null)
+    .refine((v) => v === null || ISO.test(v), "Use a valid date.");
 
 const optionalText = (max: number) =>
     z
@@ -40,114 +229,109 @@ const optionalText = (max: number) =>
         .optional()
         .transform((v) => v ?? null);
 
-const isoDate = z
-    .string()
-    .trim()
-    .transform((v) => (v === "" ? null : v))
-    .nullable()
-    .optional()
-    .transform((v) => v ?? null)
-    .refine((v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Use a valid date.");
-
-export const contactSchema = z.object({
-    name: z.string().trim().min(1, "Add the contact's name.").max(120),
-    email: z
-        .string()
-        .trim()
-        .transform((v) => (v === "" ? null : v))
-        .nullable()
-        .refine((v) => v === null || z.string().email().safeParse(v).success, "Enter a valid email.")
-        .default(null),
-    role: optionalText(80),
-});
-
-/** What the PM confirms when creating a project (manual or from AI extraction). */
-export const projectDraftSchema = z
+/** Project details as edited after creation. The client is changed separately (M05.02). */
+export const projectDetailsSchema = z
     .object({
         name: z.string().trim().min(2, "Give the project a name.").max(160, "Use 160 characters or fewer."),
-        kind: z.enum(["client", "internal"]),
-        clientName: optionalText(120),
-        description: optionalText(2000),
+        scopeSummary: optionalText(20_000),
         startDate: isoDate,
         endDate: isoDate,
-        timezone: optionalText(64),
-        scopeSummary: optionalText(4000),
-        deliverables: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
-        budget: optionalText(120),
-        contacts: z.array(contactSchema).max(20).default([]),
+        timezone: z.string().trim().min(1, "Choose the project time zone.").max(64),
+        clientTimezone: optionalText(64),
+        budgetAmount: z.string().trim().max(20).default(""),
+        budgetCurrency: z.string().trim().max(3).default(""),
+        budgetNote: optionalText(200),
+        deliverables: z.array(z.string().trim().min(1).max(300)).max(60).default([]),
     })
     .superRefine((v, ctx) => {
-        if (v.kind === "client" && !v.clientName)
-            ctx.addIssue({ code: "custom", path: ["clientName"], message: "Add the client's name, or mark this as an internal project." });
-        if (v.startDate && v.endDate && v.endDate < v.startDate)
-            ctx.addIssue({ code: "custom", path: ["endDate"], message: "The end date is before the start date." });
+        if (v.startDate && v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "The end date is before the start date." });
+        const amount = parseAmount(v.budgetAmount);
+        if (Number.isNaN(amount)) ctx.addIssue({ code: "custom", path: ["budgetAmount"], message: "Enter the budget as a number, like 48000." });
+        else if (amount !== null && !isCurrency(v.budgetCurrency)) ctx.addIssue({ code: "custom", path: ["budgetCurrency"], message: "Choose the budget currency." });
     });
+export type ProjectDetails = z.infer<typeof projectDetailsSchema>;
 
-export type ProjectDraft = z.infer<typeof projectDraftSchema>;
+/* ------------------------------ Setup items (M05.03) ------------------------------ */
 
-export type SetupItemId = "client_contacts" | "dates" | "documents" | "scope" | "team" | "plan";
+export type SetupKey = "dates" | "documents" | "team" | "client_people" | "plan" | "checkins";
 
-export type SetupItem = { id: SetupItemId; title: string; description: string; optional?: boolean };
+export type SetupFacts = {
+    hasStart: boolean;
+    documents: number;
+    /** Internal people on the project, PMs included. */
+    team: number;
+    /** Client users on the project, or invited to it. */
+    clientPeople: number;
+    hasBaseline: boolean;
+    marks: SetupMarks;
+};
+
+export type SetupItem = {
+    key: SetupKey;
+    title: string;
+    /** What finishes it, in one line. */
+    description: string;
+    done: boolean;
+    /** The one button that resolves it. */
+    action: { label: string; href: string } | null;
+    /** Can be marked as not needed ("No documents for this project"). */
+    markLabel?: string;
+};
 
 /**
- * Project entity. Knows what it still needs before it can run, so the overview can
- * list outstanding setup items (W02 TF01: a project is created even when incomplete).
- * Items are computed from the data, never stored, so they can't go out of sync.
+ * The project's Setup card. Items tick themselves when done anywhere, because they are
+ * worked out from the data every time, never stored. Internal projects have no client people.
  */
-export class Project {
-    constructor(
-        readonly record: ProjectRecord,
-        private readonly related: { contactCount: number; documentCount: number; memberCount: number; hasPlan: boolean },
-    ) {}
-
-    get id() {
-        return this.record.id;
-    }
-
-    get isClientProject() {
-        return this.record.kind === "client";
-    }
-
-    outstandingSetupItems(): SetupItem[] {
-        const r = this.record;
-        const items: SetupItem[] = [];
-        if (this.isClientProject && this.related.contactCount === 0) {
-            items.push({
-                id: "client_contacts",
-                title: "Add client contacts",
-                description: `Who at ${r.clientName ?? "the client"} approves work and receives updates?`,
-            });
-        }
-        if (!r.startDate || !r.endDate) {
-            items.push({ id: "dates", title: "Set start and end dates", description: "Dates let Hourswise track progress and spot delays." });
-        }
-        if (this.related.documentCount === 0) {
-            items.push({
-                id: "documents",
-                title: "Upload the SOW or PRD",
-                description: "Keep agreed scope in one place. Hourswise can read it for you.",
-                optional: true,
-            });
-        }
-        if (!r.scopeSummary && r.deliverables.length === 0) {
-            items.push({ id: "scope", title: "Describe the scope", description: "A short summary and the main deliverables." });
-        }
-        if (this.related.memberCount <= 1) {
-            items.push({ id: "team", title: "Add your team", description: "Invite the people working on this project." });
-        }
-        if (!this.related.hasPlan) {
-            items.push({ id: "plan", title: "Create the project plan", description: "Draft phases, milestones and tasks, then approve it as the baseline." });
-        }
-        return items;
-    }
-
-    /** Share of required setup done, 0 to 100. Optional items don't count against it. */
-    setupProgress(): number {
-        const required = (["client_contacts", "dates", "scope", "team", "plan"] as SetupItemId[]).filter(
-            (id) => id !== "client_contacts" || this.isClientProject,
-        );
-        const missing = new Set(this.outstandingSetupItems().map((i) => i.id));
-        const done = required.filter((id) => !missing.has(id)).length;
-        return Math.round((done / required.length) * 100);
-    }
+export function setupItems(projectId: string, kind: ProjectKind, f: SetupFacts): SetupItem[] {
+    const base = `/projects/${projectId}`;
+    const items: SetupItem[] = [
+        {
+            key: "dates",
+            title: "Project dates",
+            description: "Dates let Hourswise track progress and spot delays.",
+            done: f.hasStart,
+            action: { label: "Set dates", href: `${base}/edit#dates` },
+        },
+        {
+            key: "documents",
+            title: "Documents",
+            description: "Keep the SOW, PRD or proposal in one place.",
+            done: f.documents > 0 || Boolean(f.marks.no_documents),
+            action: { label: "Upload documents", href: `${base}#documents` },
+            markLabel: "No documents for this project",
+        },
+        {
+            key: "team",
+            title: "Team",
+            description: "At least one Team Member besides the PM.",
+            done: f.team >= 2,
+            action: { label: "Add team", href: `${base}/team` },
+        },
+        {
+            key: "client_people",
+            title: "Client people",
+            description: "Invite at least one person from the client.",
+            done: f.clientPeople > 0,
+            action: { label: "Invite client people", href: `${base}/team?client=1` },
+        },
+        {
+            key: "plan",
+            title: "Plan",
+            description: "Approve the plan as baseline v1.",
+            done: f.hasBaseline,
+            action: { label: "Open the plan", href: `${base}/plan` },
+        },
+        {
+            key: "checkins",
+            title: "Check-ins",
+            description: "Turn check-ins on, or mark that this project doesn't use them.",
+            done: Boolean(f.marks.no_checkins),
+            // Turning check-ins on arrives with Spec C (M09); until then the item can only be marked.
+            action: null,
+            markLabel: "Not using check-ins",
+        },
+    ];
+    return kind === "client" ? items : items.filter((i) => i.key !== "client_people");
 }
+
+export const pendingSetup = (items: SetupItem[]) => items.filter((i) => !i.done);

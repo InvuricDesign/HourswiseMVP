@@ -8,10 +8,15 @@ import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEm
 import { HomeScreen, type HomeScreenProps } from "@/components/hourswise/home/home-screen";
 import { LeaveWorkspace } from "@/components/hourswise/people/leave-workspace";
 import { PeopleScreen, type PeopleScreenProps } from "@/components/hourswise/people/people-screen";
+import { NewProjectStart, ProjectLimitScreen } from "@/components/hourswise/projects/new-project";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { ProjectOverview } from "@/components/hourswise/projects/project-overview";
+import { ProjectSetup } from "@/components/hourswise/projects/project-setup";
+import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
 import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
 import { SettingsScreen, type SettingsScreenData } from "@/components/hourswise/settings/settings-screen";
 import { AIUnavailableNotice, DataFreshness, ErrorState, PageLoading } from "@/components/hourswise/states";
+import { P, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 
 export type DevSamples = {
     home: Record<"pm" | "admin" | "member" | "leadership" | "empty", HomeScreenProps>;
@@ -23,6 +28,7 @@ export type DevSamples = {
 
 const SECTIONS = [
     "home",
+    "new-project",
     "my-work",
     "projects",
     "clients",
@@ -62,7 +68,57 @@ export function DevShell({
         "home-member": <HomeScreen {...samples.home.member} hrefFor={hrefFor} />,
         "home-leadership": <HomeScreen {...samples.home.leadership} hrefFor={hrefFor} />,
         "home-empty": <HomeScreen {...samples.home.empty} hrefFor={hrefFor} />,
-        projects: <ProjectsEmpty hrefFor={hrefFor} />,
+        projects: <ProjectsTable tab="active" projects={projectRows} drafts={projectDrafts} canCreate usage="2 of 2 active projects on the Free plan" hrefFor={hrefFor} preview />,
+        "projects-drafts": <ProjectsTable tab="drafts" projects={projectRows} drafts={projectDrafts} canCreate usage={null} hrefFor={hrefFor} preview />,
+        "projects-archived": <ProjectsTable tab="archived" projects={projectRows} drafts={projectDrafts} canCreate usage={null} hrefFor={hrefFor} preview />,
+        "projects-member": <ProjectsTable tab="active" projects={projectRows.slice(0, 1)} drafts={[]} canCreate={false} usage={null} hrefFor={hrefFor} preview />,
+        "projects-empty": <ProjectsEmpty hrefFor={hrefFor} />,
+        "new-project": (
+            <PageFrame title="New project" description="Start from your documents, or set it up by hand. Either way it takes a few short steps.">
+                <NewProjectStart aiAvailable drafts={projectDrafts.slice(0, 1)} preview />
+            </PageFrame>
+        ),
+        "new-project-limit": (
+            <PageFrame title="New project">
+                <ProjectLimitScreen message="You're using 2 of 2 active projects on the Free plan." isAdmin admins={[]} />
+            </PageFrame>
+        ),
+        ...Object.fromEntries(
+            (["client", "details", "documents", "people", "review"] as const).map((step) => [
+                `setup-${step}`,
+                <PageFrame key={step} title="New project" description="A few short steps. Skip what you don't know yet; it becomes a setup item on the project.">
+                    <ProjectSetup {...setupSample(step)} />
+                </PageFrame>,
+            ]),
+        ),
+        project: (
+            <ProjectOverview
+                project={{
+                    id: P.lew,
+                    name: "Lew website",
+                    kind: "client",
+                    status: "active",
+                    description: null,
+                    clientName: "Lew & Co",
+                    startDate: null,
+                    endDate: null,
+                    timezone: "Asia/Kolkata",
+                    clientTimezone: null,
+                    scopeSummary: "## In scope\n- New marketing site\n- Blog migration",
+                    deliverables: ["Sitemap", "Designs", "Launch"],
+                    budgetAmount: 12000,
+                    budgetCurrency: "USD",
+                    budgetNote: null,
+                    source: "manual",
+                }}
+                setupItems={sampleSetupItems()}
+                contacts={[]}
+                documents={[]}
+                banner="created"
+                warning={null}
+                plan={{ itemCount: 0, phases: [], start: null, end: null, criticalCount: 0, baseline: null }}
+            />
+        ),
         "my-work": <MyWorkEmpty hrefFor={hrefFor} />,
         clients: <ClientsScreen clients={samples.clients} canAdd />,
         "clients-empty": <ClientsEmpty hrefFor={hrefFor} />,

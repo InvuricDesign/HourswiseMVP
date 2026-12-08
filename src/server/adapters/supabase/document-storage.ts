@@ -56,6 +56,11 @@ export class SupabaseDocumentStorage implements DocumentStorage {
             }));
     }
 
+    async remove(path: string): Promise<Result<null>> {
+        const { error } = await this.db.storage.from(BUCKET).remove([path]);
+        return error ? fail("remove_failed", "We couldn't remove that file. Please try again.") : ok(null);
+    }
+
     async download(path: string): Promise<Result<{ bytes: ArrayBuffer; mimeType: string }>> {
         const { data, error } = await this.db.storage.from(BUCKET).download(path);
         if (error || !data) return fail("download_failed", "We couldn't read that document.");

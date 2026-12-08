@@ -36,6 +36,8 @@ src/
     workspace-deleted/ /workspace-deleted/[id]: locked workspace screen, Restore for Admins within 30 days (M02.07.S2)
                        M03 pages inside (app): people, clients, clients/[id], projects/[id]/team, leave-workspace
                        M04: (app)/home is HomeScreen by role (admin, pm, member, leadership); getting started, needs your attention, portfolio
+                       M05 (Spec B part 1): projects (list with Active, Drafts, Archived tabs), projects/new (start, limit screen),
+                       projects/new/[draftId]?step=client|details|documents|people|review (steps, autosaved to a draft)
     api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
     auth/              email link and sign in callback, /auth/oauth/[provider] starts Microsoft or Google
     dev/               design review gallery, development only (/dev/shell, /dev/onboarding)
@@ -74,6 +76,16 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
 - Every AI call goes through `AIService` (`askText` / `askJSON` with a context: workspace, user, feature, input). It checks the workspace AI switch and credits, ignores a duplicate run while one is in progress, records every run in `ai_runs` with its credits, and never throws. Services never call `AIProvider` directly. Only uploaded documents trigger AI in project creation; typed text never does there. The Home start box understands typed
   requests with rules first (`understandStart` in `domain/home.ts`); only sentences they can't place go to AI (`needsAi`,
   `HomeService.understand`, feature `home_start_box`), and AI answers are checked against names the person can see (`fromAiStart`).
+- Projects (Spec B): creation is a server side draft (`project_setup_drafts`, private, 30 days, purged by JobRunner with its files),
+  created by `ProjectService.startDraft` and turned into a project by `ProjectService.create`, which also creates an inline client,
+  adds people and sends invites. The client is an organisation (`client_org_id`); `projects.client_name` is a copy kept in step by
+  triggers. The active project limit is checked before any form (`roomForProject`) and again by the database (`projects_limit` trigger).
+  Setup items are worked out from `project_setup_facts` by `setupItems` in `domain/project.ts` (Home uses the same rule), never stored.
+- Documents are read by AI once per file into `document_readings` (`readingSchema`, feature `document_reading`); every later feature
+  reuses the reading. `fillFromReadings` (domain/document-reading.ts) merges readings into suggestions in code: contradictions
+  (two dates, two budgets, end before start) fill nothing and are listed, a client is only matched, never created, and fields the PM
+  typed (`touched`) are never overwritten. AI output is checked field by field: a bad part is dropped, not the whole reading.
+- Rich text (scope summary) is Markdown, rendered by `components/hourswise/markdown.tsx` as React elements (never HTML strings).
 - Needs your attention (M04.03): each item has a stable key and a level; `arrangeAttention` orders by type and hides snoozed or
   dismissed items unless the level rose. New item types from later modules are added in `HomeService.view` and nowhere else.
 - Every limited action asks `LimitsService.check(companyId, key)`. Plans and limits are data (`plans` table, `companies.limit_overrides`); no limit numbers in code.
@@ -135,8 +147,9 @@ npm install
 npm run dev     # http://localhost:3000
 npm run build   # type check and production build
 npm test        # domain and shared service checks (no network)
+npm run ai-check -- --steps extract   # real AI on the mock SOWs (needs ANTHROPIC_API_KEY; run on Ankit's Mac; prints PASS or FAIL per expected behaviour)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`.
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`. M05: `/dev/shell?section=projects|projects-drafts|projects-archived|projects-member|projects-empty|new-project|new-project-limit|setup-client|setup-details|setup-documents|setup-people|setup-review|project`.
 
-Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs` and `m04-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).
+Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs`, `m04-screens.mjs` and `m05-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).

@@ -4,7 +4,8 @@ import type { ChecklistFacts, HomeProject, Snooze } from "@/server/domain/home";
 import type { Invitation, InvitationOutcome, JoinRequest } from "@/server/domain/invitation";
 import type { ClientInvite, ClientOrg, ClientPerson, ClientRole, Directory, EmailState, Team, WorkspaceRole } from "@/server/domain/people";
 import type { Baseline, PlanItem, PlanSnapshot } from "@/server/domain/plan";
-import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord } from "@/server/domain/project";
+import type { ContactInput, DocumentRecord, NewProjectRecord, ProjectRecord, SetupFacts, SetupMarks } from "@/server/domain/project";
+import type { Reading, StoredReading } from "@/server/domain/document-reading";
 import type { AuthUser } from "@/server/domain/user";
 import type { Result } from "@/server/result";
 
@@ -124,18 +125,82 @@ export interface WebsiteReader {
     read(url: string): Promise<Result<{ url: string; title: string | null; text: string; logoUrl: string | null }>>;
 }
 
+/** One row of the Projects list (M05.00). */
+export type ProjectListRow = {
+    id: string;
+    name: string;
+    kind: "client" | "internal";
+    status: string;
+    clientName: string | null;
+    clientOrgId: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    updatedAt: string;
+    archivedAt: string | null;
+    pmIds: string[];
+    pmNames: string[];
+    hasBaseline: boolean;
+    nextMilestone: { title: string; date: string } | null;
+};
+
+/** A half finished project (M05.04): private to its author, kept 30 days. */
+export type SetupDraftRecord = {
+    id: string;
+    companyId: string;
+    step: string;
+    route: "manual" | "documents";
+    title: string | null;
+    values: unknown;
+    fill: unknown;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type NewReading = {
+    companyId: string;
+    draftId: string | null;
+    projectId: string | null;
+    documentId: string | null;
+    storagePath: string;
+    fileName: string;
+    outcome: StoredReading["outcome"];
+    reading: Reading | null;
+};
+
+/** Who the People step can add (M05.01 step 4). */
+export type SetupPeople = {
+    members: { userId: string; name: string | null; email: string; role: string }[];
+    clients: { orgId: string; userId: string; name: string | null; email: string; role: string }[];
+};
+
 export interface ProjectRepository {
     listByCompany(companyId: string): Promise<ProjectRecord[]>;
+    listRows(companyId: string): Promise<ProjectListRow[]>;
     findById(projectId: string): Promise<ProjectRecord | null>;
     create(input: NewProjectRecord): Promise<Result<{ id: string }>>;
     update(projectId: string, patch: Partial<Omit<NewProjectRecord, "companyId" | "createdBy">>): Promise<Result<null>>;
     setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>>;
+    setMarks(projectId: string, marks: SetupMarks): Promise<Result<null>>;
+    setupFacts(projectId: string): Promise<SetupFacts | null>;
     listContacts(projectId: string): Promise<(ContactInput & { id: string })[]>;
     addContacts(projectId: string, companyId: string, contacts: ContactInput[]): Promise<Result<null>>;
     listDocuments(projectId: string): Promise<DocumentRecord[]>;
     /** Stored files of a project, for reading their contents. */
     listDocumentFiles(projectId: string): Promise<StoredFile[]>;
-    attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[]): Promise<Result<null>>;
+    attachDocuments(projectId: string, companyId: string, uploadedBy: string, documents: StoredFile[]): Promise<Result<{ path: string; id: string }[]>>;
+
+    listDrafts(companyId: string): Promise<SetupDraftRecord[]>;
+    findDraft(draftId: string): Promise<SetupDraftRecord | null>;
+    createDraft(companyId: string, input: { step: string; route: "manual" | "documents"; title: string | null; values: unknown }): Promise<Result<{ id: string }>>;
+    saveDraft(draftId: string, patch: { step?: string; title?: string | null; values?: unknown; fill?: unknown; route?: "manual" | "documents" }): Promise<Result<null>>;
+    deleteDraft(draftId: string): Promise<Result<null>>;
+
+    setupPeople(companyId: string): Promise<SetupPeople | null>;
+
+    saveReading(reading: NewReading): Promise<Result<{ id: string }>>;
+    readingsForDraft(draftId: string): Promise<(StoredReading & { storagePath: string })[]>;
+    /** Moves a draft's readings to the created project and its documents. */
+    linkReadings(draftId: string, projectId: string, documentIds: Map<string, string>): Promise<Result<null>>;
 }
 
 export type NewPlanItem = Omit<PlanItem, "id">;
@@ -167,6 +232,7 @@ export interface DocumentStorage {
     download(path: string): Promise<Result<{ bytes: ArrayBuffer; mimeType: string }>>;
     /** Files previously uploaded to <companyId>/<folder>. */
     list(companyId: string, folder: string): Promise<StoredFile[]>;
+    remove(path: string): Promise<Result<null>>;
 }
 
 export type AIUnavailableReason =
@@ -176,7 +242,8 @@ export type AIResult<T> =
     { ok: true; data: T; model: string; usage?: AIUsage } | { ok: false; reason: AIUnavailableReason; message: string; usage?: AIUsage; model?: string };
 
 /** A document handed to the AI: PDFs go as files, other formats as extracted text. */
-export type AIDocument = { name: string } & ({ kind: "pdf"; base64: string } | { kind: "text"; text: string });
+/** "omitted" says what was left out when a document was too long to send whole, so it is listed and never skipped silently. */
+export type AIDocument = { name: string; omitted?: string } & ({ kind: "pdf"; base64: string } | { kind: "text"; text: string });
 
 export type AIRequest = { system: string; prompt: string; documents?: AIDocument[]; maxTokens?: number; timeoutMs?: number };
 
@@ -416,4 +483,6 @@ export interface JobsRepository {
     purgeUnverifiedAccounts(): Promise<number>;
     /** Removes workspaces deleted more than 30 days ago, files included. Returns how many. */
     purgeDeletedWorkspaces(): Promise<number>;
+    /** Removes project drafts untouched for 30 days, files included. Returns how many. */
+    purgeOldDrafts(): Promise<number>;
 }

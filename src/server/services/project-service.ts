@@ -1,62 +1,76 @@
-import "server-only";
-import { z } from "zod";
-import { Project, type ProjectDraft, type ProjectRecord } from "@/server/domain/project";
+import type { CompanyRecord } from "@/server/domain/company";
+import {
+    type FillResult,
+    READING_PROMPT,
+    READING_SYSTEM,
+    type StoredReading,
+    applyFill,
+    fillFromReadings,
+    readingSchema,
+} from "@/server/domain/document-reading";
+import {
+    type CreateProjectInput,
+    type ProjectDetails,
+    type ProjectRecord,
+    type SetupItem,
+    type SetupKey,
+    type SetupStep,
+    type SetupValues,
+    isSetupStep,
+    parseAmount,
+    readSetupValues,
+    setupItems,
+    toCreateInput,
+} from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
-import type { AIResult, CompanyRepository, DocumentStorage, ProjectRepository, StoredFile } from "@/server/ports";
+import type { DocumentStorage, NewReading, ProjectRepository, SetupDraftRecord, StoredFile } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
 import type { ChangeHistoryService } from "@/server/services/change-history-service";
+import type { ClientService } from "@/server/services/client-service";
 import type { DocumentReader } from "@/server/services/document-reader";
+import type { LimitsService } from "@/server/services/limits-service";
+import type { PeopleService } from "@/server/services/people-service";
 
-export const MAX_DOCUMENTS_PER_UPLOAD = 5;
-
-const nullableText = z
-    .string()
-    .trim()
-    .nullable()
-    .optional()
-    .transform((v) => (v ? v : null));
-
-/** What AI extracts from an SOW or PRD. Everything is optional: AI never invents what isn't there. */
-export const extractionSchema = z.object({
-    name: nullableText,
-    kind: z
-        .enum(["client", "internal"])
-        .nullable()
-        .optional()
-        .transform((v) => v ?? null),
-    clientName: nullableText,
-    description: nullableText,
-    startDate: nullableText,
-    endDate: nullableText,
-    scopeSummary: nullableText,
-    deliverables: z.array(z.string()).max(50).optional().default([]),
-    budget: nullableText,
-    contacts: z
-        .array(z.object({ name: z.string(), email: z.string().nullable().optional(), role: z.string().nullable().optional() }))
-        .max(20)
-        .optional()
-        .default([]),
-    gaps: z.array(z.string()).max(10).optional().default([]),
-});
-export type Extraction = z.infer<typeof extractionSchema>;
+export const MAX_DOCUMENTS_PER_UPLOAD = 10;
 
 export type ProjectOverview = {
     project: ProjectRecord;
-    entity: Project;
+    setup: SetupItem[];
     contacts: { id: string; name: string; email: string | null; role: string | null }[];
     documents: { id: string; fileName: string; mimeType: string | null; sizeBytes: number | null; createdAt: string }[];
 };
 
-/** Project creation and setup (W02 TF01). */
+export type SetupDraft = {
+    id: string;
+    step: SetupStep;
+    route: "manual" | "documents";
+    values: SetupValues;
+    fill: FillResult | null;
+    files: StoredFile[];
+    updatedAt: string;
+};
+
+export type CreateOutcome = { id: string; warnings: string[] };
+
+const draftFolder = (draftId: string) => `drafts/${draftId}`;
+const titleOf = (v: SetupValues) => v.name.trim() || null;
+
+/**
+ * Projects (Spec B, M05): the list, step by step creation with drafts, filling details from
+ * documents, setup items and editing. Creation orchestrates the client, people and invites
+ * services so a project arrives complete in one Create.
+ */
 export class ProjectService {
     constructor(
         private readonly projects: ProjectRepository,
-        private readonly companies: CompanyRepository,
         private readonly storage: DocumentStorage,
         private readonly ai: AIService,
         private readonly reader: DocumentReader,
         private readonly history: ChangeHistoryService,
+        private readonly limits: LimitsService,
+        private readonly people: PeopleService,
+        private readonly clients: ClientService,
     ) {}
 
     /** Whether AI actions show as on for this workspace (configured, switched on, credits left). */
@@ -73,121 +87,301 @@ export class ProjectService {
         return this.projects.listByCompany(companyId);
     }
 
+    /** The Projects list (M05.00): what this person may see, decided by the database. */
+    rows(companyId: string) {
+        return this.projects.listRows(companyId);
+    }
+
+    /** "2 of 2 active projects on the Free plan", and whether New project is allowed now (M05.01 step 1). */
+    roomForProject(companyId: string) {
+        return this.limits.check(companyId, "active_projects");
+    }
+
     async overview(projectId: string): Promise<ProjectOverview | null> {
         const project = await this.projects.findById(projectId);
         if (!project) return null;
         // Independent reads run in parallel.
-        const [contacts, documents, memberCount] = await Promise.all([
+        const [facts, contacts, documents] = await Promise.all([
+            this.projects.setupFacts(projectId),
             this.projects.listContacts(projectId),
             this.projects.listDocuments(projectId),
-            this.companies.countMembers(project.companyId),
         ]);
-        const entity = new Project(project, { contactCount: contacts.length, documentCount: documents.length, memberCount, hasPlan: project.status !== "setup" && project.status !== "planning" });
-        return { project, entity, contacts, documents };
+        const setup = facts ? setupItems(project.id, project.kind, facts) : [];
+        return { project, setup, contacts, documents };
     }
 
-    /**
-     * Stores uploaded documents before any AI runs, so they are never lost
-     * if extraction fails (SOW: "without losing uploaded documents").
-     */
-    async uploadDocuments(companyId: string, folder: string, files: File[]): Promise<{ stored: StoredFile[]; errors: string[] }> {
-        const results = await Promise.all(files.slice(0, MAX_DOCUMENTS_PER_UPLOAD).map((f) => this.storage.upload(companyId, folder, f)));
+    /** Marks a setup item as not needed, or takes the mark back (M05.03). */
+    async markSetup(user: AuthUser, projectId: string, key: SetupKey, on: boolean): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const mark = key === "documents" ? "no_documents" : key === "checkins" ? "no_checkins" : null;
+        if (!mark) return fail("invalid", "That item can't be marked.");
+        const marks = { ...project.setupMarks, [mark]: on };
+        const saved = await this.projects.setMarks(projectId, marks);
+        if (saved.ok)
+            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { [mark]: project.setupMarks[mark] ?? false }, { [mark]: on });
+        return saved;
+    }
+
+    /* ------------------------------ Drafts (M05.04) ------------------------------ */
+
+    async drafts(companyId: string) {
+        return (await this.projects.listDrafts(companyId)).map((d) => ({
+            id: d.id,
+            title: d.title,
+            step: isSetupStep(d.step) ? d.step : ("client" as SetupStep),
+            updatedAt: d.updatedAt,
+            createdAt: d.createdAt,
+        }));
+    }
+
+    async startDraft(companyId: string, route: "manual" | "documents", values: SetupValues, step: SetupStep = "client"): Promise<Result<{ id: string }>> {
+        return this.projects.createDraft(companyId, { step, route, title: titleOf(values), values });
+    }
+
+    async draft(companyId: string, draftId: string): Promise<SetupDraft | null> {
+        const d = await this.projects.findDraft(draftId);
+        if (!d || d.companyId !== companyId) return null;
+        return this.toDraft(d);
+    }
+
+    private async toDraft(d: SetupDraftRecord): Promise<SetupDraft> {
+        const files = await this.storage.list(d.companyId, draftFolder(d.id));
+        return {
+            id: d.id,
+            step: isSetupStep(d.step) ? d.step : "client",
+            route: d.route,
+            values: readSetupValues(d.values),
+            fill: (d.fill as FillResult | null) ?? null,
+            files,
+            updatedAt: d.updatedAt,
+        };
+    }
+
+    /** Autosave: the steps call this as the PM types. */
+    saveDraft(draftId: string, step: SetupStep, values: SetupValues) {
+        return this.projects.saveDraft(draftId, { step, values, title: titleOf(values) });
+    }
+
+    async discardDraft(companyId: string, draftId: string): Promise<Result<null>> {
+        const files = await this.storage.list(companyId, draftFolder(draftId));
+        await Promise.all(files.map((f) => this.storage.remove(f.path)));
+        return this.projects.deleteDraft(draftId);
+    }
+
+    async uploadToDraft(companyId: string, draftId: string, files: File[]): Promise<{ stored: StoredFile[]; errors: string[] }> {
+        const existing = await this.storage.list(companyId, draftFolder(draftId));
+        const room = Math.max(0, MAX_DOCUMENTS_PER_UPLOAD - existing.length);
+        const results = await Promise.all(files.slice(0, room).map((f) => this.storage.upload(companyId, draftFolder(draftId), f)));
         const stored: StoredFile[] = [];
-        const errors: string[] = files.length > MAX_DOCUMENTS_PER_UPLOAD ? [`Only the first ${MAX_DOCUMENTS_PER_UPLOAD} documents were uploaded.`] : [];
+        const errors: string[] = files.length > room ? [`A project can start with up to ${MAX_DOCUMENTS_PER_UPLOAD} documents. Add more after it's created.`] : [];
         results.forEach((r) => (r.ok ? stored.push(r.data) : errors.push(r.error.message)));
+        if (stored.length) await this.projects.saveDraft(draftId, { route: "documents" });
         return { stored, errors };
     }
 
-    /** Documents uploaded to a draft before the project exists. */
-    draftDocuments(companyId: string, draftId: string) {
-        return this.storage.list(companyId, `drafts/${draftId}`);
+    async removeDraftFile(companyId: string, draftId: string, path: string): Promise<Result<null>> {
+        // Only files inside this draft's own folder.
+        if (!path.startsWith(`${companyId}/${draftFolder(draftId)}/`)) return fail("invalid", "That file isn't part of this project.");
+        return this.storage.remove(path);
     }
 
-    /** AI reads the documents and drafts project details for the PM to review. */
-    async extractFromDocuments(user: AuthUser, companyId: string, draftId: string, files: StoredFile[], brief: string | null): Promise<AIResult<Extraction>> {
-        const status = await this.ai.status(companyId);
-        if (!status.available) return { ok: false, reason: status.reason, message: status.message };
-
-        const documents = await this.reader.read(files);
-        if (documents.length === 0)
-            return { ok: false, reason: "invalid_output", message: "We couldn't read those documents, so set the project up manually." };
-
-        return this.ai.askJSON({ companyId, userId: user.id, feature: "project_extraction", inputRef: draftId }, {
-            system: [
-                "You extract project setup details from project documents (SOW, PRD, proposals) for Hourswise, a tool for project managers.",
-                "Only use what the documents say. Use null or an empty list when something isn't stated. Never invent names, dates, budgets or contacts.",
-                "Dates must be YYYY-MM-DD. If only a duration is given, leave dates null and mention it in gaps.",
-                "kind is 'client' when the work is delivered to an external client, 'internal' otherwise.",
-                "gaps lists up to 5 important things a PM would expect but the documents don't state or leave unclear, in plain short sentences without dashes.",
-            ].join(" "),
-            prompt: `Extract: name, kind, clientName, description (two sentences), startDate, endDate, scopeSummary (under 120 words), deliverables (short phrases), budget (as written), contacts (client side people with name, email, role), gaps.${brief ? `\n\nThe PM added this note: ${brief}` : ""}`,
-            documents,
-            schema: extractionSchema,
-            maxTokens: 3000,
-        });
+    /** The people the People step can add. */
+    setupPeople(companyId: string) {
+        return this.projects.setupPeople(companyId);
     }
 
-    /** Creates the project even when setup is incomplete; contacts and documents are attached after. */
-    async create(
-        user: AuthUser,
-        companyId: string,
-        draft: ProjectDraft,
-        documents: StoredFile[],
-        source: "manual" | "documents",
-    ): Promise<Result<{ id: string; warnings: string[] }>> {
-        const created = await this.projects.create({
+    /* ------------------------ Fill details from documents (M05.01.S2) ------------------------ */
+
+    /**
+     * Reads the draft's documents (each document once: a file already read is reused, never
+     * paid for again) and fills the steps with suggestions. Fields the PM typed are kept.
+     */
+    async fillFromDocuments(user: AuthUser, company: CompanyRecord, draftId: string): Promise<Result<{ fill: FillResult; values: SetupValues; filled: string[] }>> {
+        const draft = await this.draft(company.id, draftId);
+        if (!draft) return fail("not_found", "This draft no longer exists. Start a new project.");
+        if (draft.files.length === 0) return fail("no_documents", "Upload at least one document first.");
+
+        const status = await this.ai.status(company.id);
+        const previous = new Map((await this.projects.readingsForDraft(draftId)).map((r) => [r.storagePath, r]));
+        const toRead = draft.files.filter((f) => !previous.has(f.path));
+        if (toRead.length && !status.available) return fail(status.reason, status.message);
+
+        const fresh = await Promise.all(toRead.map((f) => this.readOne(user, company.id, draftId, f)));
+        const failed = fresh.find((r) => !r.ok);
+        if (failed && !failed.ok && fresh.every((r) => !r.ok)) return failed;
+
+        const readings: StoredReading[] = [
+            ...draft.files.flatMap((f) => (previous.has(f.path) ? [previous.get(f.path)!] : [])),
+            ...fresh.flatMap((r) => (r.ok ? [r.data] : [])),
+        ];
+        const fill = fillFromReadings(readings, await this.clients.list(company.id));
+        if (failed && !failed.ok) fill.problems.unshift(`Some documents weren't read: ${failed.error.message}`);
+        const applied = fill.notProject ? { values: draft.values, filled: [] } : applyFill(draft.values, fill);
+        const saved = await this.projects.saveDraft(draftId, { fill, values: applied.values, title: titleOf(applied.values), route: "documents" });
+        if (!saved.ok) return saved;
+        return ok({ fill, values: applied.values, filled: applied.filled });
+    }
+
+    /** One AI read of one document, kept as a reading. */
+    private async readOne(user: AuthUser, companyId: string, draftId: string, file: StoredFile): Promise<Result<StoredReading>> {
+        const base: Omit<NewReading, "outcome" | "reading"> = {
             companyId,
-            createdBy: user.id,
-            name: draft.name,
-            kind: draft.kind,
-            clientName: draft.kind === "client" ? draft.clientName : null,
-            description: draft.description,
-            startDate: draft.startDate,
-            endDate: draft.endDate,
-            timezone: draft.timezone,
-            scopeSummary: draft.scopeSummary,
-            deliverables: draft.deliverables,
-            budget: draft.budget,
-            source,
-        });
-        if (!created.ok) return created;
-
-        const id = created.data.id;
-        const [contacts, docs] = await Promise.all([
-            draft.kind === "client" ? this.projects.addContacts(id, companyId, draft.contacts) : Promise.resolve(ok(null)),
-            this.projects.attachDocuments(id, companyId, user.id, documents),
-        ]);
-        // The project exists either way; anything that didn't save shows up as an outstanding item.
-        const warnings = [contacts, docs].flatMap((r) => (r.ok ? [] : [r.error.message]));
-        return ok({ id, warnings });
+            draftId,
+            projectId: null,
+            documentId: null,
+            storagePath: file.path,
+            fileName: file.fileName,
+        };
+        const docs = await this.reader.read([file]);
+        if (docs.length === 0) {
+            const saved = await this.projects.saveReading({ ...base, outcome: "unreadable", reading: null });
+            return ok({ id: saved.ok ? saved.data.id : file.path, fileName: file.fileName, outcome: "unreadable", reading: null });
+        }
+        const answer = await this.ai.askJSON(
+            { companyId, userId: user.id, feature: "document_reading", inputRef: file.path },
+            { system: READING_SYSTEM, prompt: READING_PROMPT, documents: docs, schema: readingSchema, maxTokens: 8000, timeoutMs: 120_000 },
+        );
+        if (!answer.ok) return fail(answer.reason, answer.message);
+        const reading = answer.data;
+        if (docs[0].omitted) reading.unreadParts.push(`Not read: ${docs[0].omitted}`);
+        const outcome = reading.isProjectDocument ? "read" : "not_project";
+        const saved = await this.projects.saveReading({ ...base, outcome, reading });
+        return ok({ id: saved.ok ? saved.data.id : file.path, fileName: file.fileName, outcome, reading });
     }
 
-    async updateDetails(user: AuthUser, projectId: string, draft: ProjectDraft): Promise<Result<null>> {
+    /* ------------------------------ Create (M05.01) ------------------------------ */
+
+    /**
+     * Creates the project from the draft: client (created inline when new), project, documents,
+     * the AI reading, team, client people and invites. The project exists even if a later part
+     * fails; what didn't save becomes a warning and stays a setup item. The draft is kept until
+     * the project exists, so nothing is lost.
+     */
+    async create(user: AuthUser, company: CompanyRecord, draftId: string): Promise<Result<CreateOutcome>> {
+        const draft = await this.draft(company.id, draftId);
+        if (!draft) return fail("not_found", "This draft no longer exists. Start a new project.");
+        const checked = toCreateInput(draft.values);
+        if (!checked.ok) return fail("invalid", checked.problems[0].message, { step: checked.problems[0].step });
+        const input = checked.input;
+
+        // Limit first: another PM may have created a project while this one was being set up.
+        const room = await this.limits.check(company.id, "active_projects");
+        if (!room.allowed) return fail("limit", room.message ?? "Your workspace has reached its active project limit.");
+
+        const clientOrgId = await this.resolveClient(user, company, input);
+        if (!clientOrgId.ok) return clientOrgId;
+
+        const created = await this.projects.create({
+            companyId: company.id,
+            createdBy: user.id,
+            name: input.name,
+            kind: input.kind,
+            clientOrgId: clientOrgId.data,
+            description: null,
+            startDate: input.startDate,
+            endDate: input.endDate,
+            timezone: input.timezone,
+            clientTimezone: input.clientTimezone,
+            scopeSummary: input.scopeSummary,
+            deliverables: input.deliverables,
+            budgetAmount: input.budgetAmount,
+            budgetCurrency: input.budgetCurrency,
+            budgetNote: input.budgetNote,
+            source: draft.files.length ? "documents" : "manual",
+        });
+        if (!created.ok) {
+            if (created.error.code === "limit") return fail("limit", room.message ?? created.error.message);
+            return created;
+        }
+        const projectId = created.data.id;
+        const project = { id: projectId, name: input.name };
+        await this.history.recordEvent({ companyId: company.id, projectId, changedBy: user.id }, "project", projectId, "created", input.name);
+
+        const warnings: string[] = [];
+        // Documents and what AI read from them move to the project.
+        const attached = await this.projects.attachDocuments(projectId, company.id, user.id, draft.files);
+        if (!attached.ok) warnings.push(attached.error.message);
+        else await this.projects.linkReadings(draftId, projectId, new Map(attached.data.map((d) => [d.path, d.id])));
+
+        warnings.push(...(await this.addPeople(user, company, project, input)));
+
+        await this.projects.deleteDraft(draftId);
+        return ok({ id: projectId, warnings });
+    }
+
+    /** An existing organisation, or the one typed inline (with "Did you mean Flick?" first). */
+    private async resolveClient(user: AuthUser, company: CompanyRecord, input: CreateProjectInput): Promise<Result<string | null>> {
+        if (input.kind === "internal") return ok(null);
+        if (input.clientOrgId) return ok(input.clientOrgId);
+        if (!input.newClient) return fail("invalid", "Choose the client, or add a new one.", { step: "client" });
+        const created = await this.clients.create(user, company, { name: input.newClient.name, website: input.newClient.website }, input.newClient.confirmedNew);
+        if (!created.ok) return fail(created.error.code, created.error.message, { ...(created.error.fieldErrors ?? {}), step: "client" });
+        return ok(created.data.id);
+    }
+
+    private async addPeople(user: AuthUser, company: CompanyRecord, project: { id: string; name: string }, input: CreateProjectInput): Promise<string[]> {
+        const warnings: string[] = [];
+        for (const m of input.team.filter((t) => t.userId !== user.id)) {
+            const r = await this.people.addToProject(user, company, project, m.userId, m.role);
+            if (!r.ok && r.error.code !== "already") warnings.push(r.error.message);
+        }
+        for (const role of ["member", "pm"] as const) {
+            const emails = input.teamInvites.filter((i) => i.role === role).map((i) => i.email);
+            if (emails.length === 0) continue;
+            const r = await this.people.inviteInternal(user, company, { emails: emails.join(", "), role: "member", projectRoles: { [project.id]: role }, note: "" }, new Map([[project.id, project.name]]));
+            if (!r.ok) warnings.push(r.error.message);
+            else warnings.push(...r.data.filter((x) => x.status === "failed" || x.status === "invalid").map((x) => `${x.email}: ${x.message}`));
+        }
+        for (const c of input.clientUsers) {
+            const r = await this.people.addToProject(user, company, project, c.userId, "client");
+            if (!r.ok && r.error.code !== "already") warnings.push(r.error.message);
+        }
+        const project_ = await this.projects.findById(project.id);
+        for (const c of input.clientInvites) {
+            if (!project_?.clientOrgId) break;
+            const r = await this.people.inviteClient(
+                user,
+                company,
+                { clientId: project_.clientOrgId, email: c.email, name: c.name, role: "project_member", approver: c.approver, projectIds: [project.id], note: "" },
+                true,
+            );
+            if (!r.ok) warnings.push(`${c.email}: ${r.error.message}`);
+        }
+        return warnings;
+    }
+
+    /* ------------------------------ Edit (M05.09) ------------------------------ */
+
+    async updateDetails(user: AuthUser, projectId: string, details: ProjectDetails): Promise<Result<null>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
+        const amount = parseAmount(details.budgetAmount);
         const patch = {
-            name: draft.name,
-            kind: draft.kind,
-            clientName: draft.kind === "client" ? draft.clientName : null,
-            description: draft.description,
-            startDate: draft.startDate,
-            endDate: draft.endDate,
-            timezone: draft.timezone,
-            scopeSummary: draft.scopeSummary,
-            deliverables: draft.deliverables,
-            budget: draft.budget,
+            name: details.name,
+            startDate: details.startDate,
+            endDate: details.endDate,
+            timezone: details.timezone,
+            clientTimezone: project.kind === "client" ? details.clientTimezone : null,
+            scopeSummary: details.scopeSummary,
+            deliverables: details.deliverables,
+            budgetAmount: Number.isNaN(amount) ? null : amount,
+            budgetCurrency: amount === null || Number.isNaN(amount) ? null : details.budgetCurrency,
+            budgetNote: details.budgetNote,
         };
         const updated = await this.projects.update(projectId, patch);
         if (!updated.ok) return updated;
         await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, project as unknown as Record<string, unknown>, patch);
-        if (draft.kind === "client" && draft.contacts.length) return this.projects.addContacts(projectId, project.companyId, draft.contacts);
         return ok(null);
     }
 
     async addDocuments(user: AuthUser, projectId: string, files: File[]): Promise<Result<{ errors: string[] }>> {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
-        const { stored, errors } = await this.uploadDocuments(project.companyId, projectId, files);
+        const results = await Promise.all(files.slice(0, MAX_DOCUMENTS_PER_UPLOAD).map((f) => this.storage.upload(project.companyId, projectId, f)));
+        const stored: StoredFile[] = [];
+        const errors: string[] = files.length > MAX_DOCUMENTS_PER_UPLOAD ? [`Only the first ${MAX_DOCUMENTS_PER_UPLOAD} documents were uploaded.`] : [];
+        results.forEach((r) => (r.ok ? stored.push(r.data) : errors.push(r.error.message)));
         const attached = await this.projects.attachDocuments(projectId, project.companyId, user.id, stored);
         if (!attached.ok) return attached;
         return ok({ errors });

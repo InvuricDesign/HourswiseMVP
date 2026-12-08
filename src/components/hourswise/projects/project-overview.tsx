@@ -1,13 +1,16 @@
 "use client";
 
-import { ArrowRight, Building07, Calendar, CheckCircle, Edit05, File06, Users01 } from "@untitledui/icons";
-import { addProjectDocumentsAction, updateProjectAction } from "@/app/(app)/projects/actions";
+import { useState, useTransition } from "react";
+import { ArrowRight, Building07, Calendar, Check, CheckCircle, Edit05, File06, Users01 } from "@untitledui/icons";
+import { addProjectDocumentsAction, markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Ghost } from "@/components/hourswise/previews";
 import { DocumentDropzone, formatBytes } from "@/components/hourswise/projects/document-dropzone";
-import { ProjectForm, type ProjectFormValues } from "@/components/hourswise/projects/project-form";
+import { Markdown } from "@/components/hourswise/markdown";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { formatMoney } from "@/lib/currencies";
+import type { SetupItem } from "@/server/domain/project";
 import { cx } from "@/utils/cx";
 
 type ProjectView = {
@@ -20,9 +23,12 @@ type ProjectView = {
     startDate: string | null;
     endDate: string | null;
     timezone: string | null;
+    clientTimezone: string | null;
     scopeSummary: string | null;
     deliverables: string[];
-    budget: string | null;
+    budgetAmount: number | null;
+    budgetCurrency: string | null;
+    budgetNote: string | null;
     source: "manual" | "documents";
 };
 
@@ -35,21 +41,66 @@ export type PlanSummary = {
     baseline: { version: number; approvedAt: string } | null;
 };
 
-type SetupItem = { id: string; title: string; description: string; optional?: boolean };
-
 const formatDate = (iso: string | null) =>
     iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
 
-/** Where each outstanding setup item is resolved (SOW: items link to the workflow that resolves them). */
-const resolveLink = (projectId: string, id: string): { href: string; label: string } | null =>
-    ({
-        client_contacts: { href: `/projects/${projectId}/edit#contacts`, label: "Add contacts" },
-        dates: { href: `/projects/${projectId}/edit#dates`, label: "Set dates" },
-        scope: { href: `/projects/${projectId}/edit#scope`, label: "Add scope" },
-        documents: { href: "#documents", label: "Upload" },
-        team: { href: "/people", label: "Invite" },
-        plan: { href: `/projects/${projectId}/plan`, label: "Open plan" },
-    })[id] ?? null;
+/** The Setup card (M05.03): each item Pending or Complete with one button. Hidden once everything is complete. */
+const SetupCard = ({ projectId, items }: { projectId: string; items: SetupItem[] }) => {
+    const [pending, start] = useTransition();
+    const [error, setError] = useState<string | null>(null);
+    const done = items.filter((i) => i.done).length;
+    if (items.length === 0 || done === items.length) return null;
+    const mark = (item: SetupItem, on: boolean) =>
+        start(async () => {
+            setError(null);
+            const r = await markSetupAction(projectId, item.key, on).catch(() => ({ ok: false, message: "We couldn't reach Hourswise. Try again." }));
+            if (!r.ok) setError(r.message ?? "We couldn't save that. Try again.");
+        });
+    return (
+        <Card title="Setup" action={<span className="text-sm font-medium text-tertiary">{done} of {items.length} complete</span>} className="hw-rise">
+            {error && (
+                <div className="mb-3">
+                    <FormAlert>{error}</FormAlert>
+                </div>
+            )}
+            <ul className="-mx-2 flex flex-col" aria-busy={pending}>
+                {items.map((item) => (
+                    <li key={item.key} className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-primary_hover">
+                        {item.done ? (
+                            <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-brand-solid text-white">
+                                <Check className="size-3" />
+                            </span>
+                        ) : (
+                            <span className="size-[18px] shrink-0 rounded-full ring-[1.5px] ring-secondary ring-inset" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                            <p className={cx("text-sm font-medium", item.done ? "text-tertiary" : "text-primary")}>
+                                {item.title}
+                                <span className={cx("ml-2 text-xs font-normal", item.done ? "text-success-primary" : "text-quaternary")}>{item.done ? "Complete" : "Pending"}</span>
+                            </p>
+                            {!item.done && <p className="text-sm text-tertiary">{item.description}</p>}
+                        </div>
+                        {!item.done && item.action && (
+                            <a href={item.action.href} className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
+                                {item.action.label} <ArrowRight className="size-4" />
+                            </a>
+                        )}
+                        {!item.done && item.markLabel && (
+                            <button type="button" disabled={pending} onClick={() => mark(item, true)} className="shrink-0 text-sm font-semibold text-tertiary transition hover:text-secondary disabled:opacity-50">
+                                {item.markLabel}
+                            </button>
+                        )}
+                        {item.done && item.markLabel && (
+                            <button type="button" disabled={pending} onClick={() => mark(item, false)} className="shrink-0 text-xs font-semibold text-quaternary transition hover:text-secondary disabled:opacity-50">
+                                Undo
+                            </button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </Card>
+    );
+};
 
 const Card = ({
     title,
@@ -165,7 +216,6 @@ const PlanCard = ({ projectId, plan }: { projectId: string; plan: PlanSummary })
 export const ProjectOverview = ({
     project,
     setupItems,
-    setupProgress,
     contacts,
     documents,
     banner,
@@ -174,14 +224,13 @@ export const ProjectOverview = ({
 }: {
     project: ProjectView;
     setupItems: SetupItem[];
-    setupProgress: number;
     contacts: { id: string; name: string; email: string | null; role: string | null }[];
     documents: { id: string; fileName: string; sizeBytes: number | null; createdAt: string }[];
     banner: "created" | "updated" | null;
     warning: string | null;
     plan: PlanSummary;
 }) => {
-    const required = setupItems.filter((i) => !i.optional);
+    const pendingSetup = setupItems.filter((i) => !i.done);
     const dates = project.startDate || project.endDate ? `${formatDate(project.startDate) ?? "?"}  to  ${formatDate(project.endDate) ?? "?"}` : null;
 
     return (
@@ -200,7 +249,7 @@ export const ProjectOverview = ({
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-16 lg:px-8">
                 {banner === "created" && (
                     <FormAlert tone="success" title="Project created">
-                        {required.length
+                        {pendingSetup.length
                             ? "Here's what's left to set up. You can do it now or whenever you're ready."
                             : "Everything needed to start is in place."}
                         {warning && <span className="mt-1 block text-warning-primary">{warning}</span>}
@@ -220,7 +269,7 @@ export const ProjectOverview = ({
                             </span>
                         ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-primary px-2.5 py-0.5 text-xs font-medium text-warning-primary">
-                                <span className="size-1.5 rounded-full bg-warning-solid" /> {project.status === "planning" ? "Planning" : "Setting up"}
+                                <span className="size-1.5 rounded-full bg-warning-solid" /> {project.status === "on_hold" ? "On hold" : project.status === "closed" ? "Closed" : "Setting up"}
                             </span>
                         )}
                     </div>
@@ -230,58 +279,7 @@ export const ProjectOverview = ({
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
                     <div className="flex min-w-0 flex-col gap-6">
-                        {/* Outstanding setup items */}
-                        <Card
-                            title="Finish setting up"
-                            action={<span className="text-sm font-medium text-tertiary">{setupProgress}% done</span>}
-                            className="hw-rise"
-                        >
-                            <div
-                                className="mb-4 h-1.5 overflow-hidden rounded-full bg-secondary"
-                                role="progressbar"
-                                aria-valuenow={setupProgress}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-label="Setup progress"
-                            >
-                                <span className="block h-full rounded-full bg-brand-solid transition-all" style={{ width: `${setupProgress}%` }} />
-                            </div>
-                            {setupItems.length === 0 ? (
-                                <p className="flex items-center gap-2 text-sm text-success-primary">
-                                    <CheckCircle className="size-5" /> Setup is complete.
-                                </p>
-                            ) : (
-                                <ul className="-mx-2 flex flex-col">
-                                    {setupItems.map((item) => {
-                                        const link = resolveLink(project.id, item.id);
-                                        return (
-                                            <li key={item.id} className="flex items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-primary_hover">
-                                                <span className="size-[18px] shrink-0 rounded-full ring-[1.5px] ring-secondary ring-inset" />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-sm font-medium text-primary">
-                                                        {item.title}
-                                                        {item.optional && <span className="ml-1.5 text-xs font-normal text-quaternary">Optional</span>}
-                                                    </p>
-                                                    <p className="text-sm text-tertiary">{item.description}</p>
-                                                </div>
-                                                {link ? (
-                                                    <a
-                                                        href={link.href}
-                                                        className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover"
-                                                    >
-                                                        {link.label} <ArrowRight className="size-4" />
-                                                    </a>
-                                                ) : (
-                                                    <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-tertiary">
-                                                        Coming next
-                                                    </span>
-                                                )}
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                            )}
-                        </Card>
+                        <SetupCard projectId={project.id} items={setupItems} />
 
                         <PlanCard projectId={project.id} plan={plan} />
 
@@ -298,7 +296,7 @@ export const ProjectOverview = ({
                         >
                             {project.scopeSummary || project.deliverables.length ? (
                                 <div className="flex flex-col gap-5">
-                                    {project.scopeSummary && <p className="max-w-3xl text-sm leading-6 whitespace-pre-line text-secondary">{project.scopeSummary}</p>}
+                                    {project.scopeSummary && <Markdown source={project.scopeSummary} className="max-w-3xl" />}
                                     {project.deliverables.length > 0 && (
                                         <div>
                                             <p className="mb-2 text-xs font-semibold tracking-wide text-quaternary uppercase">Deliverables</p>
@@ -368,12 +366,16 @@ export const ProjectOverview = ({
                                 {project.kind === "client" && <Detail label="Client" value={project.clientName} />}
                                 <Detail label="Dates" value={dates} />
                                 <Detail label="Time zone" value={project.timezone?.replace(/_/g, " ") ?? null} />
-                                <Detail label="Budget" value={project.budget} />
+                                {project.kind === "client" && <Detail label="Client time zone" value={project.clientTimezone?.replace(/_/g, " ") ?? null} />}
+                                <Detail
+                                    label="Budget"
+                                    value={[formatMoney(project.budgetAmount, project.budgetCurrency), project.budgetNote].filter(Boolean).join("  ·  ") || null}
+                                />
                                 <Detail label="Set up from" value={project.source === "documents" ? "Uploaded documents" : "Manual setup"} />
                             </dl>
                         </Card>
 
-                        {project.kind === "client" && (
+                        {project.kind === "client" && contacts.length > 0 && (
                             <Card title="Client contacts" className="hw-rise">
                                 {contacts.length ? (
                                     <ul className="flex flex-col gap-3">
@@ -397,12 +399,7 @@ export const ProjectOverview = ({
                                         ))}
                                     </ul>
                                 ) : (
-                                    <p className="text-sm text-tertiary">
-                                        No contacts yet.{" "}
-                                        <a href={`/projects/${project.id}/edit#contacts`} className="font-semibold text-brand-secondary">
-                                            Add them
-                                        </a>
-                                    </p>
+                                    <p className="text-sm text-tertiary">No contacts.</p>
                                 )}
                             </Card>
                         )}
@@ -422,22 +419,3 @@ export const ProjectOverview = ({
         </>
     );
 };
-
-export const EditProjectForm = ({
-    projectId,
-    initial,
-    existingContacts,
-}: {
-    projectId: string;
-    initial: ProjectFormValues;
-    existingContacts: { id: string; name: string; email: string | null; role: string | null }[];
-}) => (
-    <ProjectForm
-        initial={initial}
-        existingContacts={existingContacts}
-        action={updateProjectAction.bind(null, projectId)}
-        submitLabel="Save changes"
-        pendingLabel="Saving"
-        cancelHref={`/projects/${projectId}`}
-    />
-);
