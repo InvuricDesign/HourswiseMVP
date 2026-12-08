@@ -39,6 +39,8 @@ src/
                        M05 (Spec B part 1): projects (list with Active, Drafts, Archived tabs), projects/new (start, limit screen),
                        projects/new/[draftId]?step=client|details|documents|people|review (steps, autosaved to a draft)
                        M06: projects/[id]/documents?tab=files|summary|requirements|gaps and projects/[id]/documents/[docId] (preview, versions, What changed)
+                       M05 part 4: projects/[id] overview (health, progress, milestones, next steps, AI summary), projects/[id]/edit is Project settings
+                       (details with the date decision, health rules, archive and delete), projects/unavailable (deleted project link)
                        M07: projects/[id]/plan (Gantt and List, ?item= opens an item), projects/[id]/plan/baselines; my-work lists owned plan items
     api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
     auth/              email link and sign in callback, /auth/oauth/[provider] starts Microsoft or Google
@@ -102,6 +104,15 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
   users notified) or a change request (Spec C). Dependents are never moved automatically. Baselines are written only by
   `save_baseline` (PM or Admin). Owners are project members (`check_plan_owner` trigger); PMs and Admins edit the plan, others view.
   The AI draft reads `DocumentService.summaryFor` (the summary of ticked documents), never the files.
+- Health (M05.05): `projectHealth` in `domain/health.ts`, worked out on every view by `HealthService` (bulk for lists), never stored.
+  Thresholds are `projects.health_settings`. Blockers, client actions and stale tasks join the inputs when M10, M14 and M08 exist.
+- AI summary, assistant, next steps (M05.06 to M05.08): `ProjectInsightService` answers from one brief (`buildBrief` in
+  `domain/insights.ts`, numbered facts with source and link) built by `insightLoader` from stored data only; budget only for those
+  who can see it. Assistant answers without a cited fact are replaced by "I couldn't find that in this project". Next steps are
+  rule candidates (`stepCandidates`) that AI only ranks and words. Per person rows: `project_ai_summaries`, `project_next_steps`, `assistant_messages`.
+- Lifecycle (M05.10): archived and deleted projects fail `can_manage_project` / `can_work_on_project` / `can_edit_plan`, so they are
+  read only in the database. Archive, restore, delete and restore deleted are RPCs; JobRunner purges after 30 days with files.
+- Plan permission: `project_members.can_edit_plan` (Team page switch, `set_plan_editor`); only `canApprove` (PM, Admin) changes the baseline.
 - Rich text (scope summary) is Markdown, rendered by `components/hourswise/markdown.tsx` as React elements (never HTML strings).
 - Needs your attention (M04.03): each item has a stable key and a level; `arrangeAttention` orders by type and hides snoozed or
   dismissed items unless the level rose. New item types from later modules are added in `HomeService.view` and nowhere else.
@@ -164,9 +175,9 @@ npm install
 npm run dev     # http://localhost:3000
 npm run build   # type check and production build
 npm test        # domain and shared service checks (no network)
-npm run ai-check -- --steps extract,plan   # real AI on the mock SOWs (needs ANTHROPIC_API_KEY; run on Ankit's Mac; prints PASS or FAIL per expected behaviour)
+npm run ai-check -- --steps extract,plan,ask   # real AI on the mock SOWs (needs ANTHROPIC_API_KEY; run on Ankit's Mac; prints PASS or FAIL per expected behaviour)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`. M05: `/dev/shell?section=projects|projects-drafts|projects-archived|projects-member|projects-empty|new-project|new-project-limit|setup-client|setup-details|setup-documents|setup-people|setup-review|project`. M06: `/dev/shell?section=documents|documents-summary|documents-requirements|documents-gaps|documents-empty|document`. M07: `/dev/shell?section=plan|plan-list|plan-new|plan-draft|plan-empty|plan-member|plan-apply-now|plan-300|baselines|my-work|my-work-empty`.
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`. M05: `/dev/shell?section=projects|projects-drafts|projects-archived|projects-member|projects-empty|new-project|new-project-limit|setup-client|setup-details|setup-documents|setup-people|setup-review|project`. M06: `/dev/shell?section=documents|documents-summary|documents-requirements|documents-gaps|documents-empty|document`. M05 part 4: `/dev/shell?section=project|project-running|project-archived|project-settings|project-unavailable|projects-archived`. M07: `/dev/shell?section=plan|plan-list|plan-new|plan-draft|plan-empty|plan-member|plan-apply-now|plan-300|baselines|my-work|my-work-empty`.
 
-Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs`, `m04-screens.mjs`, `m05-screens.mjs`, `m06-screens.mjs` and `m07-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).
+Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs`, `m04-screens.mjs`, `m05-screens.mjs`, `m06-screens.mjs`, `m07-screens.mjs` and `m05b-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).

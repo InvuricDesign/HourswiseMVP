@@ -1,38 +1,45 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { PageFrame } from "@/components/hourswise/app-shell";
-import { ProjectDetailsForm } from "@/components/hourswise/projects/project-details-form";
+import { notFound, redirect } from "next/navigation";
+import { ProjectSettingsScreen } from "@/components/hourswise/projects/project-settings-screen";
+import { readHealthSettings } from "@/server/domain/health";
 import { requireWorkspace } from "@/server/session";
 
-export const metadata: Metadata = { title: "Edit project" };
+export const metadata: Metadata = { title: "Project settings" };
 
-export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
+/** Project settings (Spec B M05.09, M05.10): details, health rules, archive and delete. PMs and Admins only. */
+export default async function ProjectSettingsPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const { company, config, services } = await requireWorkspace();
-    const [overview, rows] = await Promise.all([services.projects.overview(id), services.projects.rows(company.id)]);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+    const { company, config, user, services } = await requireWorkspace();
+    const [overview, rows, team] = await Promise.all([services.projects.overview(id), services.projects.rows(company.id), services.people.team(id)]);
     if (!overview) notFound();
     const p = overview.project;
+    const leads = (team?.members ?? []).some((m) => m.userId === user.id && m.role === "pm");
+    if (company.role !== "admin" && !leads) redirect(`/projects/${id}`);
+
     return (
-        <PageFrame title="Edit project" description={p.name}>
-            <ProjectDetailsForm
-                projectId={p.id}
-                kind={p.kind}
-                clientName={p.clientName}
-                workingHours={config.workTime.workingHours}
-                otherProjectNames={rows.filter((r) => r.id !== p.id && !r.archivedAt).map((r) => r.name)}
-                initial={{
-                    name: p.name,
-                    scopeSummary: p.scopeSummary ?? "",
-                    startDate: p.startDate ?? "",
-                    endDate: p.endDate ?? "",
-                    timezone: p.timezone ?? company.timezone ?? "",
-                    clientTimezone: p.clientTimezone ?? "",
-                    budgetAmount: p.budgetAmount === null ? "" : String(p.budgetAmount),
-                    budgetCurrency: p.budgetCurrency ?? "",
-                    budgetNote: p.budgetNote ?? "",
-                    deliverables: p.deliverables,
-                }}
-            />
-        </PageFrame>
+        <ProjectSettingsScreen
+            projectId={p.id}
+            projectName={p.name}
+            kind={p.kind}
+            clientName={p.clientName}
+            archivedAt={p.archivedAt}
+            workingHours={config.workTime.workingHours}
+            otherProjectNames={rows.filter((r) => r.id !== p.id && !r.archivedAt).map((r) => r.name)}
+            clientPeople={(team?.members ?? []).filter((m) => m.role === "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email }))}
+            health={readHealthSettings(p.healthSettings)}
+            initial={{
+                name: p.name,
+                scopeSummary: p.scopeSummary ?? "",
+                startDate: p.startDate ?? "",
+                endDate: p.endDate ?? "",
+                timezone: p.timezone ?? company.timezone ?? "",
+                clientTimezone: p.clientTimezone ?? "",
+                budgetAmount: p.budgetAmount === null ? "" : String(p.budgetAmount),
+                budgetCurrency: p.budgetCurrency ?? "",
+                budgetNote: p.budgetNote ?? "",
+                deliverables: p.deliverables,
+            }}
+        />
     );
 }

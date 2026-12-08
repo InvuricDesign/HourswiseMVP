@@ -11,6 +11,8 @@ import { PeopleScreen, type PeopleScreenProps } from "@/components/hourswise/peo
 import { NewProjectStart, ProjectLimitScreen } from "@/components/hourswise/projects/new-project";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { ProjectOverview } from "@/components/hourswise/projects/project-overview";
+import { ProjectSettingsScreen } from "@/components/hourswise/projects/project-settings-screen";
+import { ProjectUnavailable } from "@/components/hourswise/projects/project-unavailable";
 import { ProjectSetup } from "@/components/hourswise/projects/project-setup";
 import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
 import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
@@ -23,7 +25,7 @@ import { PlanScreen } from "@/components/hourswise/plan/plan-screen";
 import { DecisionDialog } from "@/components/hourswise/plan/plan-dialogs";
 import { MyWorkList } from "@/components/hourswise/my-work";
 import { baselinesSample, myWorkSample, planApproved, planLarge, planDraft, planEmpty, planMember, planNew } from "./plan-samples";
-import { P, documentPageSample, documentsSample, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
+import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 
 export type DevSamples = {
     home: Record<"pm" | "admin" | "member" | "leadership" | "empty", HomeScreenProps>;
@@ -77,7 +79,34 @@ export function DevShell({
         "home-empty": <HomeScreen {...samples.home.empty} hrefFor={hrefFor} />,
         projects: <ProjectsTable tab="active" projects={projectRows} drafts={projectDrafts} canCreate usage="2 of 2 active projects on the Free plan" hrefFor={hrefFor} preview />,
         "projects-drafts": <ProjectsTable tab="drafts" projects={projectRows} drafts={projectDrafts} canCreate usage={null} hrefFor={hrefFor} preview />,
-        "projects-archived": <ProjectsTable tab="archived" projects={projectRows} drafts={projectDrafts} canCreate usage={null} hrefFor={hrefFor} preview />,
+        "projects-archived": (
+            <ProjectsTable
+                tab="archived"
+                projects={projectRows}
+                drafts={projectDrafts}
+                canCreate
+                usage={null}
+                hrefFor={hrefFor}
+                preview
+                deleted={[{ id: P.ops, name: "Ops dashboard", clientName: null, deletedAt: new Date(Date.now() - 4 * 86400000).toISOString(), deletedByName: "Asha Rao" }]}
+            />
+        ),
+        "project-settings": (
+            <ProjectSettingsScreen
+                preview
+                projectId={P.lew}
+                projectName="Lew website"
+                kind="client"
+                clientName="Lew & Co"
+                archivedAt={null}
+                workingHours={{ start: "09:00", end: "18:00" }}
+                otherProjectNames={[]}
+                clientPeople={[]}
+                health={{ endSlipDays: 10, progressGapPoints: 10, stalePercent: 25 }}
+                initial={{ name: "Lew website", scopeSummary: "", startDate: "2027-01-04", endDate: "2027-03-26", timezone: "Asia/Kolkata", clientTimezone: "", budgetAmount: "12000", budgetCurrency: "USD", budgetNote: "", deliverables: ["Sitemap"] }}
+            />
+        ),
+        "project-unavailable": <ProjectUnavailable />,
         "projects-member": <ProjectsTable tab="active" projects={projectRows.slice(0, 1)} drafts={[]} canCreate={false} usage={null} hrefFor={hrefFor} preview />,
         "projects-empty": <ProjectsEmpty hrefFor={hrefFor} />,
         "new-project": (
@@ -102,7 +131,7 @@ export function DevShell({
             (["files", "summary", "requirements", "gaps"] as const).map((t) => [
                 t === "files" ? "documents" : `documents-${t}`,
                 <>
-                    <ProjectHeader key={t} projectId={P.flick} projectName="Flick Connect" active="documents" />
+                    <ProjectHeader key={t} projectId={P.flick} projectName="Flick Connect" active="documents" assistant={false} />
                     <DocumentsScreen data={documentsSample()} initialTab={t} hideHeader />
                 </>,
             ]),
@@ -110,38 +139,13 @@ export function DevShell({
         "documents-empty": <DocumentsScreen data={{ ...documentsSample(), documents: [], gaps: [], requirements: [], readChoices: [], deleted: [], summary: { ...documentsSample().summary, hasReading: false, readDocuments: [], outdated: [] } }} initialTab="files" />,
         document: (
             <>
-                <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="documents" />
+                <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="documents" assistant={false} />
                 <DocumentPage {...documentPageSample()} />
             </>
         ),
-        project: (
-            <ProjectOverview
-                project={{
-                    id: P.lew,
-                    name: "Lew website",
-                    kind: "client",
-                    status: "active",
-                    description: null,
-                    clientName: "Lew & Co",
-                    startDate: null,
-                    endDate: null,
-                    timezone: "Asia/Kolkata",
-                    clientTimezone: null,
-                    scopeSummary: "## In scope\n- New marketing site\n- Blog migration",
-                    deliverables: ["Sitemap", "Designs", "Launch"],
-                    budgetAmount: 12000,
-                    budgetCurrency: "USD",
-                    budgetNote: null,
-                    source: "manual",
-                }}
-                setupItems={sampleSetupItems()}
-                contacts={[]}
-                documents={[]}
-                banner="created"
-                warning={null}
-                plan={{ itemCount: 0, phases: [], start: null, end: null, criticalCount: 0, baseline: null, outstanding: [] }}
-            />
-        ),
+        project: overviewSample("new"),
+        "project-running": overviewSample("running"),
+        "project-archived": overviewSample("archived"),
         "my-work": <MyWorkList items={myWorkSample} today="2026-12-08" />,
         "my-work-empty": <MyWorkEmpty hrefFor={hrefFor} />,
         plan: <PlanScreen data={planApproved()} preview />,
@@ -170,7 +174,7 @@ export function DevShell({
         "people-empty": <PeopleEmpty hrefFor={hrefFor} />,
         team: (
             <>
-                <ProjectHeader projectId={samples.team.project.id} projectName={samples.team.project.name} active="team" />
+                <ProjectHeader projectId={samples.team.project.id} projectName={samples.team.project.name} active="team" assistant={false} />
                 <TeamScreen {...samples.team} />
             </>
         ),
@@ -263,4 +267,41 @@ export function DevShell({
             {screens[section] ?? screens.home}
         </AppShell>
     );
+}
+
+function overviewSample(variant: "new" | "running" | "archived") {
+    return (
+            <ProjectOverview
+                project={{
+                    id: P.lew,
+                    name: "Lew website",
+                    kind: "client",
+                    status: "active",
+                    description: null,
+                    clientName: "Lew & Co",
+                    startDate: null,
+                    endDate: null,
+                    timezone: "Asia/Kolkata",
+                    clientTimezone: null,
+                    scopeSummary: "## In scope\n- New marketing site\n- Blog migration",
+                    deliverables: ["Sitemap", "Designs", "Launch"],
+                    budgetAmount: 12000,
+                    budgetCurrency: "USD",
+                    budgetNote: null,
+                    source: "manual",
+                }}
+                setupItems={sampleSetupItems()}
+                contacts={[]}
+                documents={[]}
+                banner={variant === "new" ? "created" : null}
+                warning={null}
+                plan={
+                    variant === "new"
+                        ? { itemCount: 0, phases: [], start: null, end: null, criticalCount: 0, baseline: null, outstanding: [] }
+                        : { itemCount: 24, phases: [{ id: "a", title: "Discovery", startDate: "2027-01-04", endDate: "2027-01-22" }, { id: "b", title: "Design", startDate: "2027-01-18", endDate: "2027-02-12" }, { id: "c", title: "Build", startDate: "2027-02-08", endDate: "2027-03-26" }], start: "2027-01-04", end: "2027-03-26", criticalCount: 9, baseline: { version: 2, approvedAt: "2027-01-02" }, outstanding: [] }
+                }
+                extras={overviewExtras(variant)}
+                preview
+            />
+);
 }

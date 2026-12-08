@@ -24,6 +24,7 @@ type Row = {
     has_baseline: boolean;
     next_milestone: string | null;
     next_milestone_date: string | null;
+    health_settings: unknown;
     client_people: number | null;
     setup_marks: unknown;
 };
@@ -53,6 +54,7 @@ export class SupabaseHomeRepository implements HomeRepository {
             hasScope: Boolean(r.scope_summary) || r.deliverable_count > 0,
             hasBaseline: r.has_baseline,
             nextMilestone: r.next_milestone && r.next_milestone_date ? { title: r.next_milestone, date: r.next_milestone_date } : null,
+            healthSettings: r.health_settings ?? {},
             clientPeople: Number(r.client_people) || 0,
             setupMarks: (r.setup_marks ?? {}) as HomeProject["setupMarks"],
         }));

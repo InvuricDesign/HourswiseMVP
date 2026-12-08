@@ -161,6 +161,7 @@ export class SupabasePeopleRepository implements PeopleRepository {
                 approver: Boolean(m.approver),
                 membershipId: str(m.membership_id),
                 active: Boolean(m.active),
+                canEditPlan: Boolean(m.can_edit_plan),
             })),
             candidates: arr(d.candidates, (c) => ({
                 userId: c.user_id as string,
@@ -179,6 +180,10 @@ export class SupabasePeopleRepository implements PeopleRepository {
 
     setProjectRole(projectId: string, userId: string, role: "pm" | "member") {
         return call<{ from: string }>(this.db, "set_project_role", { p_project: projectId, p_user: userId, p_role: role });
+    }
+
+    setPlanEditor(projectId: string, userId: string, allowed: boolean) {
+        return call<null>(this.db, "set_plan_editor", { target_project: projectId, target_user: userId, allowed });
     }
 
     removeFromProject(projectId: string, userId: string) {

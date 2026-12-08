@@ -18,6 +18,7 @@ import type {
     SummaryPart,
 } from "@/server/domain/documents";
 import type { AuthUser } from "@/server/domain/user";
+import type { NextStep } from "@/server/domain/insights";
 import type { Result } from "@/server/result";
 
 /**
@@ -152,6 +153,7 @@ export type ProjectListRow = {
     pmNames: string[];
     hasBaseline: boolean;
     nextMilestone: { title: string; date: string } | null;
+    healthSettings: unknown;
 };
 
 /** A half finished project (M05.04): private to its author, kept 30 days. */
@@ -193,6 +195,13 @@ export interface ProjectRepository {
     setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>>;
     /** M07.07.S2 project override of the plan change setting; null inherits the workspace's. */
     setPlanChanges(projectId: string, value: ProjectRecord["planChanges"]): Promise<Result<null>>;
+    setHealthNote(projectId: string, note: string | null, by: string): Promise<Result<null>>;
+    setHealthSettings(projectId: string, settings: Record<string, number>): Promise<Result<null>>;
+    /** M05.10 through the database functions that check the caller. */
+    lifecycle(action: "archive" | "restore" | "delete" | "restore_deleted", projectId: string, typedName?: string): Promise<Result<null>>;
+    deletedProjects(companyId: string): Promise<{ id: string; name: string; clientName: string | null; deletedAt: string; deletedByName: string | null }[]>;
+    /** "deleted" for a link to a project that was deleted, for people who were on it. */
+    availability(projectId: string): Promise<"ok" | "deleted" | "none">;
     setMarks(projectId: string, marks: SetupMarks): Promise<Result<null>>;
     setupFacts(projectId: string): Promise<SetupFacts | null>;
     listContacts(projectId: string): Promise<(ContactInput & { id: string })[]>;
@@ -304,6 +313,9 @@ export interface PlanRepository {
     removeDependency(predecessorId: string, successorId: string): Promise<Result<null>>;
     setRequirementLinks(projectId: string, companyId: string, itemId: string, requirementIds: string[]): Promise<Result<null>>;
     latestBaseline(projectId: string): Promise<Baseline | null>;
+    /** Many projects at once (health on lists): plans without draft items, and each project's latest baseline. */
+    loadMany(projectIds: string[]): Promise<Map<string, PlanSnapshot>>;
+    latestBaselines(projectIds: string[]): Promise<Map<string, PlanSnapshot>>;
     baselines(projectId: string): Promise<BaselineSummary[]>;
     baseline(projectId: string, version: number): Promise<Baseline | null>;
     /** Saved by the database function that checks the caller is the project's PM (M07.07). */
@@ -315,6 +327,8 @@ export interface PlanRepository {
     ownerChoices(projectId: string): Promise<OwnerChoice[]>;
     /** PMs of the project and workspace Admins edit the plan (Product Definition 5); everyone else views it. */
     canEdit(projectId: string): Promise<boolean>;
+    /** The project's PMs and Admins: approve the plan and change the baseline (M07.07). */
+    canApprove(projectId: string): Promise<boolean>;
     /** Plan items a person owns across their projects (My work, until Spec C adds the rest). */
     assignedTo(userId: string, companyId: string): Promise<AssignedItem[]>;
     /** The project's requirements in the plan's terms (kept ones, not AI suggestions waiting for review). */
@@ -536,6 +550,7 @@ export interface PeopleRepository {
     addToProject(projectId: string, userId: string, role: "pm" | "member" | "client"): Promise<AccessOutcome>;
     setProjectRole(projectId: string, userId: string, role: "pm" | "member"): Promise<AccessOutcome<{ from: string }>>;
     removeFromProject(projectId: string, userId: string): Promise<AccessOutcome<{ role: string }>>;
+    setPlanEditor(projectId: string, userId: string, allowed: boolean): Promise<AccessOutcome<null>>;
     adminIds(companyId: string): Promise<string[]>;
 }
 
@@ -588,4 +603,25 @@ export interface JobsRepository {
     purgeOldDrafts(): Promise<number>;
     /** Removes documents deleted more than 30 days ago, with files no other version uses (M06.02). */
     purgeDeletedDocuments(): Promise<number>;
+    /** Removes projects deleted more than 30 days ago, with their files (M05.10). Returns how many files. */
+    purgeDeletedProjects(): Promise<number>;
+    /** Removes assistant conversations older than 30 days (M05.07). Returns how many messages. */
+    purgeOldAssistantMessages(): Promise<number>;
+}
+
+/* ----------------------------- Project insights (Spec B, M05.06 to M05.08) ----------------------------- */
+
+export type SavedSummary = { content: string; inputHash: string; createdAt: string };
+export type SavedSteps = { steps: NextStep[]; dismissed: Record<string, string>; inputHash: string | null; createdAt: string };
+export type AssistantMessage = { id: string; role: "user" | "assistant"; content: string; sources: { id: string; source: string; link: string | null }[]; fallback: boolean; createdAt: string };
+
+/** Each person's own AI summary, next steps and assistant conversation for a project (rows are private to them). */
+export interface InsightRepository {
+    summary(projectId: string, userId: string): Promise<SavedSummary | null>;
+    saveSummary(companyId: string, projectId: string, userId: string, content: string, inputHash: string): Promise<Result<null>>;
+    steps(projectId: string, userId: string): Promise<SavedSteps | null>;
+    saveSteps(companyId: string, projectId: string, userId: string, patch: Partial<Pick<SavedSteps, "steps" | "dismissed" | "inputHash">>): Promise<Result<null>>;
+    messages(projectId: string, userId: string, since: string): Promise<AssistantMessage[]>;
+    addMessage(companyId: string, projectId: string, userId: string, m: Omit<AssistantMessage, "id" | "createdAt">): Promise<Result<AssistantMessage>>;
+    clearMessages(projectId: string, userId: string): Promise<Result<null>>;
 }

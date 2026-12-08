@@ -36,6 +36,10 @@ import { JobRunner } from "@/server/services/job-runner";
 import { LimitsService } from "@/server/services/limits-service";
 import { NotificationService } from "@/server/services/notification-service";
 import { PeopleService } from "@/server/services/people-service";
+import { HealthService } from "@/server/services/health-service";
+import { insightLoader } from "@/server/services/insight-loader";
+import { ProjectInsightService } from "@/server/services/project-insight-service";
+import { SupabaseInsightRepository } from "@/server/adapters/supabase/insight-repository";
 import { PlanService } from "@/server/services/plan-service";
 import { ProjectService } from "@/server/services/project-service";
 import { DocumentService } from "@/server/services/document-service";
@@ -75,6 +79,9 @@ export const services = cache(async () => {
     const docRepo = new SupabaseDocumentRepository(db);
     const documents = new DocumentService(docRepo, projectRepo, planRepo, storage, reader, readings, ai, limits, history);
 
+    const projects = new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients);
+    const plans = new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo);
+    const health = new HealthService(planRepo);
     const auth = new AuthService(authGateway, limiter, notifications, serverEnv.siteUrl, {
         microsoft: process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_SIGN_IN === "true",
         google: process.env.NEXT_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true",
@@ -91,10 +98,12 @@ export const services = cache(async () => {
         invitations: new InvitationService(new SupabaseInvitationRepository(db), authGateway),
         people,
         clients,
-        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai),
-        projects: new ProjectService(projectRepo, storage, ai, readings, history, limits, people, clients),
-        plans: new PlanService(planRepo, projectRepo, documents, ai, history, notifications, docRepo),
+        home: new HomeService(new SupabaseHomeRepository(db), peopleRepo, clientRepo, limits, ai, health),
+        projects,
+        plans,
+        health,
         documents,
+        insights: new ProjectInsightService(ai, new SupabaseInsightRepository(db), insightLoader({ projects, plans, health, documents, docRepo })),
     };
 });
 

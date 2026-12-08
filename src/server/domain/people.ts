@@ -89,6 +89,8 @@ export type TeamMember = {
     approver: boolean;
     membershipId: string | null;
     active: boolean;
+    /** A Team Member the PM let edit the plan (M07.04, Ankit 8 Dec 2026). */
+    canEditPlan: boolean;
 };
 
 export type TeamCandidate = { userId: string; name: string; email: string; kind: "internal" | "client"; role: string; approver?: boolean };
@@ -202,6 +204,7 @@ export function footprintSummary(projects: { role: string; onlyPm: boolean }[]) 
 /** Plain messages for the reasons the database gives (never a code on screen). */
 export const ACCESS_MESSAGES: Record<string, string> = {
     not_allowed: "You don't have permission to do that.",
+    not_pm: "Only the project's PM can change that.",
     not_yours: "Only the person who uploaded it, or a PM of the project, can change or delete this document.",
     from_client: "The client gave this file, so it stays visible to them.",
     too_late: "This was deleted more than 30 days ago and can't be restored.",

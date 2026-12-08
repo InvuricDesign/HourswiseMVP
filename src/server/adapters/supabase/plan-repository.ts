@@ -249,6 +249,29 @@ export class SupabasePlanRepository implements PlanRepository {
         };
     }
 
+    async loadMany(projectIds: string[]): Promise<Map<string, PlanSnapshot>> {
+        const out = new Map<string, PlanSnapshot>(projectIds.map((id) => [id, { items: [], dependencies: [] }]));
+        if (!projectIds.length) return out;
+        const [items, deps] = await Promise.all([
+            this.db.from("plan_items").select(`${ITEM_COLUMNS}, project_id`).in("project_id", projectIds).is("review", null),
+            this.db.from("plan_dependencies").select("id, predecessor_id, successor_id, lag_days, project_id").in("project_id", projectIds),
+        ]);
+        for (const r of (items.data ?? []) as (ItemRow & { project_id: string })[]) out.get(r.project_id)?.items.push(toItem(r, []));
+        for (const d of deps.data ?? []) out.get(d.project_id)?.dependencies.push({ id: d.id, predecessorId: d.predecessor_id, successorId: d.successor_id, lagDays: d.lag_days ?? 0 });
+        return out;
+    }
+
+    async latestBaselines(projectIds: string[]): Promise<Map<string, PlanSnapshot>> {
+        const out = new Map<string, PlanSnapshot>();
+        if (!projectIds.length) return out;
+        const { data } = await this.db.from("plan_baselines").select("project_id, version, snapshot").in("project_id", projectIds).order("version", { ascending: false });
+        for (const r of (data ?? []) as { project_id: string; snapshot: PlanSnapshot }[]) {
+            if (out.has(r.project_id)) continue;
+            out.set(r.project_id, { items: (r.snapshot?.items ?? []).map(normaliseItem), dependencies: r.snapshot?.dependencies ?? [] });
+        }
+        return out;
+    }
+
     async latestBaseline(projectId: string): Promise<Baseline | null> {
         const { data } = await this.db.from("plan_baselines").select(`${BASELINE_COLUMNS}, snapshot`).eq("project_id", projectId).order("version", { ascending: false }).limit(1).maybeSingle();
         if (!data) return null;
@@ -341,6 +364,11 @@ export class SupabasePlanRepository implements PlanRepository {
     }
 
     async canEdit(projectId: string): Promise<boolean> {
+        const { data } = await this.db.rpc("can_edit_plan", { target_project: projectId });
+        return data === true;
+    }
+
+    async canApprove(projectId: string): Promise<boolean> {
         const { data } = await this.db.rpc("can_manage_project", { target_project: projectId });
         return data === true;
     }

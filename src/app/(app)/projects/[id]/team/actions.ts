@@ -35,3 +35,11 @@ export async function removeTeamMemberAction(projectId: string, userId: string):
     revalidatePath(`/projects/${projectId}/team`);
     return r.ok ? { ok: true, message: "Removed from the project." } : { ok: false, message: r.error.message };
 }
+
+export async function setPlanEditorAction(projectId: string, userId: string, allowed: boolean): Promise<R> {
+    if (!isUuid(projectId) || !isUuid(userId)) return { ok: false, message: "We couldn't find that person." };
+    const { user, company, services } = await requireWorkspace();
+    const r = await services.people.setPlanEditor(user, company, projectId, userId, Boolean(allowed));
+    revalidatePath(`/projects/${projectId}`, "layout");
+    return r.ok ? { ok: true, message: allowed ? "They can edit the plan now." : "They can view the plan only." } : { ok: false, message: r.error.message };
+}

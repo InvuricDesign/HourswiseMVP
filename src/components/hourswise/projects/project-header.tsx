@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AssistantButton } from "@/components/hourswise/projects/assistant-panel";
 import { TopBarTools } from "@/components/hourswise/top-bar-tools";
 import { cx } from "@/utils/cx";
 
@@ -13,11 +14,17 @@ export const ProjectHeader = ({
     projectName,
     active,
     actions,
+    assistant = true,
+    archived = false,
 }: {
+    /** Archived projects are read only (M05.10); every project page says so. */
+    archived?: boolean;
     projectId: string;
     projectName: string;
-    active: "overview" | "plan" | "documents" | "team";
+    active: "overview" | "plan" | "documents" | "team" | "settings";
     actions?: ReactNode;
+    /** Ask about this project (M05.07); off in the design gallery. */
+    assistant?: boolean;
 }) => {
     const tabs = [
         { id: "overview", label: "Overview", href: `/projects/${projectId}` },
@@ -38,6 +45,7 @@ export const ProjectHeader = ({
                 </nav>
                 <div className="flex shrink-0 items-center gap-2">
                     {actions}
+                    {assistant && <AssistantButton projectId={projectId} projectName={projectName} />}
                     <TopBarTools />
                 </div>
             </header>
@@ -58,6 +66,11 @@ export const ProjectHeader = ({
                     </a>
                 ))}
             </nav>
+            {archived && (
+                <p className="border-t border-secondary bg-secondary px-4 py-2 text-sm text-tertiary lg:px-8">
+                    <span className="font-semibold text-secondary">Archived.</span> This project is read only. A PM or Admin can restore it in Project settings.
+                </p>
+            )}
         </div>
     );
 };

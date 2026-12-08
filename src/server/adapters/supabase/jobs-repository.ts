@@ -118,6 +118,19 @@ export class SupabaseJobsRepository implements JobsRepository {
         return paths.length;
     }
 
+    async purgeDeletedProjects(): Promise<number> {
+        const { data, error } = await this.db.rpc("purge_deleted_projects");
+        if (error || !Array.isArray(data)) return 0;
+        const paths = (data as { storage_path: string }[]).map((r) => r.storage_path);
+        for (let i = 0; i < paths.length; i += 100) await this.db.storage.from("project-documents").remove(paths.slice(i, i + 100));
+        return paths.length;
+    }
+
+    async purgeOldAssistantMessages(): Promise<number> {
+        const { data, error } = await this.db.rpc("purge_old_assistant_messages");
+        return error || typeof data !== "number" ? 0 : data;
+    }
+
     /** Every file under a folder, walking sub folders. */
     private async listAll(bucket: string, prefix: string): Promise<string[]> {
         const out: string[] = [];

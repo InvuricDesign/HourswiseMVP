@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowRight, Building07, Calendar, Check, CheckCircle, Edit05, File06, Users01 } from "@untitledui/icons";
+import { Archive, ArrowRight, Building07, Calendar, Check, CheckCircle, File06, Settings01, Users01 } from "@untitledui/icons";
 import { markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
@@ -9,6 +9,10 @@ import { Ghost } from "@/components/hourswise/previews";
 import { formatBytes } from "@/lib/files";
 import { Markdown } from "@/components/hourswise/markdown";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { HealthCard, HealthPill, MilestonesCard, ProgressCard } from "@/components/hourswise/projects/project-health";
+import { NextStepsCard, SummaryCard } from "@/components/hourswise/projects/project-insights";
+import type { HealthView } from "@/server/domain/health";
+import type { NextStepsView, SummaryView } from "@/server/services/project-insight-service";
 import { formatMoney } from "@/lib/currencies";
 import type { SetupItem } from "@/server/domain/project";
 import { cx } from "@/utils/cx";
@@ -236,6 +240,42 @@ const PlanCard = ({ projectId, plan }: { projectId: string; plan: PlanSummary })
     );
 };
 
+export type AttentionRow = { key: string; title: string; detail: string | null; action: { label: string; href: string } };
+
+/** What the overview shows beyond the record itself (M05.05 to M05.08, M05.10). */
+export type OverviewExtras = {
+    health: HealthView;
+    healthNote: { text: string; byName: string | null; at: string } | null;
+    pmNames: string[];
+    owners: Record<string, string>;
+    summary: SummaryView;
+    steps: NextStepsView;
+    attention: AttentionRow[];
+    /** PM or Admin of an active project: edits, notes, settings. */
+    canManage: boolean;
+    canSeeBudget: boolean;
+    archivedAt: string | null;
+};
+
+const NeedsAttentionCard = ({ items }: { items: AttentionRow[] }) =>
+    items.length === 0 ? null : (
+        <Card title="Needs attention" className="hw-rise">
+            <ul className="-mx-2 flex flex-col">
+                {items.map((a) => (
+                    <li key={a.key} className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-primary_hover">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-primary">{a.title}</p>
+                            {a.detail && <p className="text-sm text-tertiary">{a.detail}</p>}
+                        </div>
+                        <a href={a.action.href} className="shrink-0 text-sm font-semibold text-brand-secondary hover:underline">
+                            {a.action.label}
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </Card>
+    );
+
 export const ProjectOverview = ({
     project,
     setupItems,
@@ -244,17 +284,23 @@ export const ProjectOverview = ({
     banner,
     warning,
     plan,
+    extras,
+    preview = false,
 }: {
     project: ProjectView;
     setupItems: SetupItem[];
     contacts: { id: string; name: string; email: string | null; role: string | null }[];
     documents: { id: string; fileName: string; sizeBytes: number | null; createdAt: string }[];
-    banner: "created" | "updated" | "approved" | null;
+    banner: "created" | "updated" | "approved" | "restored" | null;
     warning: string | null;
     plan: PlanSummary;
+    extras: OverviewExtras;
+    preview?: boolean;
 }) => {
     const pendingSetup = setupItems.filter((i) => !i.done);
     const dates = project.startDate || project.endDate ? `${formatDate(project.startDate) ?? "?"}  to  ${formatDate(project.endDate) ?? "?"}` : null;
+    const archived = !!extras.archivedAt;
+    const manage = extras.canManage && !archived;
 
     return (
         <>
@@ -262,10 +308,13 @@ export const ProjectOverview = ({
                 projectId={project.id}
                 projectName={project.name}
                 active="overview"
+                assistant={!preview}
                 actions={
-                    <Button size="sm" color="secondary" iconLeading={Edit05} href={`/projects/${project.id}/edit`}>
-                        Edit details
-                    </Button>
+                    extras.canManage ? (
+                        <Button size="sm" color="secondary" iconLeading={Settings01} href={`/projects/${project.id}/edit`}>
+                            Project settings
+                        </Button>
+                    ) : undefined
                 }
             />
 
@@ -279,6 +328,20 @@ export const ProjectOverview = ({
                     </FormAlert>
                 )}
                 {banner === "updated" && <FormAlert tone="success">Changes saved.</FormAlert>}
+                {banner === "restored" && <FormAlert tone="success">Project restored. It is active again.</FormAlert>}
+                {archived && (
+                    <div className="flex hw-rise flex-wrap items-center gap-3 rounded-xl bg-secondary px-4 py-3 ring-1 ring-secondary ring-inset">
+                        <Archive className="size-5 text-fg-quaternary" />
+                        <p className="flex-1 text-sm text-secondary">
+                            <span className="font-semibold text-primary">Archived on {formatDate(extras.archivedAt!.slice(0, 10))}.</span> This project is read only.
+                        </p>
+                        {extras.canManage && (
+                            <Button size="sm" color="secondary" href={`/projects/${project.id}/edit#danger`}>
+                                Restore
+                            </Button>
+                        )}
+                    </div>
+                )}
                 {banner === "approved" && plan.baseline && (
                     <FormAlert tone="success" title={`Plan approved as baseline v${plan.baseline.version}`}>
                         Progress and changes are now measured against it.{plan.outstanding.length ? " The open planning items are listed below." : ""}
@@ -291,7 +354,10 @@ export const ProjectOverview = ({
                             {project.kind === "client" ? <Building07 className="size-3.5" /> : <Users01 className="size-3.5" />}
                             {project.kind === "client" ? (project.clientName ?? "Client project") : "Internal project"}
                         </span>
-                        {project.status === "active" ? (
+                        {!archived && <HealthPill level={extras.health.level} size="sm" />}
+                        {archived ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-tertiary ring-1 ring-secondary">Archived</span>
+                        ) : project.status === "active" ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-success-primary px-2.5 py-0.5 text-xs font-medium text-success-primary">
                                 <span className="size-1.5 rounded-full bg-success-solid" /> Active
                             </span>
@@ -302,12 +368,32 @@ export const ProjectOverview = ({
                         )}
                     </div>
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{project.name}</h1>
+                    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-tertiary">
+                        <span>
+                            <span className="text-quaternary">PM</span> {extras.pmNames.length ? extras.pmNames.join(", ") : "Not set"}
+                        </span>
+                        <span>{dates ?? "Dates not set"}</span>
+                        <span>{plan.baseline ? `Baseline v${plan.baseline.version}` : "No baseline yet"}</span>
+                    </p>
                     {project.description && <p className="max-w-3xl text-md text-tertiary">{project.description}</p>}
                 </div>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
                     <div className="flex min-w-0 flex-col gap-6">
-                        <SetupCard projectId={project.id} items={setupItems} />
+                        <HealthCard projectId={project.id} health={extras.health} note={extras.healthNote} canNote={manage && !preview} />
+
+                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                            <ProgressCard projectId={project.id} health={extras.health} />
+                            <MilestonesCard projectId={project.id} health={extras.health} owners={extras.owners} />
+                        </div>
+
+                        <NeedsAttentionCard items={extras.attention} />
+
+                        {manage && <SetupCard projectId={project.id} items={setupItems} />}
+
+                        <NextStepsCard projectId={project.id} initial={extras.steps} canAct={!archived} preview={preview} />
+
+                        <SummaryCard projectId={project.id} initial={extras.summary} preview={preview} />
 
                         <OutstandingCard projectId={project.id} plan={plan} />
 
@@ -318,9 +404,11 @@ export const ProjectOverview = ({
                             id="scope"
                             title="Scope"
                             action={
-                                <a href={`/projects/${project.id}/edit#scope`} className="text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
-                                    Edit
-                                </a>
+                                manage ? (
+                                    <a href={`/projects/${project.id}/edit#scope`} className="text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
+                                        Edit
+                                    </a>
+                                ) : undefined
                             }
                             className="hw-rise"
                         >
@@ -342,10 +430,15 @@ export const ProjectOverview = ({
                                 </div>
                             ) : (
                                 <p className="text-sm text-tertiary">
-                                    No scope yet.{" "}
-                                    <a href={`/projects/${project.id}/edit#scope`} className="font-semibold text-brand-secondary">
-                                        Add it
-                                    </a>
+                                    No scope yet.
+                                    {manage && (
+                                        <>
+                                            {" "}
+                                            <a href={`/projects/${project.id}/edit#scope`} className="font-semibold text-brand-secondary">
+                                                Add it
+                                            </a>
+                                        </>
+                                    )}
                                 </p>
                             )}
                         </Card>
@@ -381,8 +474,8 @@ export const ProjectOverview = ({
                                     ))}
                                 </ul>
                             )}
-<Button size="sm" color="secondary" href={`/projects/${project.id}/documents`}>
-                                {documents.length ? "Open documents" : "Upload documents"}
+                            <Button size="sm" color="secondary" href={`/projects/${project.id}/documents`}>
+                                {documents.length || archived ? "Open documents" : "Upload documents"}
                             </Button>
                         </Card>
                     </div>
@@ -394,10 +487,12 @@ export const ProjectOverview = ({
                                 <Detail label="Dates" value={dates} />
                                 <Detail label="Time zone" value={project.timezone?.replace(/_/g, " ") ?? null} />
                                 {project.kind === "client" && <Detail label="Client time zone" value={project.clientTimezone?.replace(/_/g, " ") ?? null} />}
-                                <Detail
-                                    label="Budget"
-                                    value={[formatMoney(project.budgetAmount, project.budgetCurrency), project.budgetNote].filter(Boolean).join("  ·  ") || null}
-                                />
+                                {extras.canSeeBudget && (
+                                    <Detail
+                                        label="Budget"
+                                        value={[formatMoney(project.budgetAmount, project.budgetCurrency), project.budgetNote].filter(Boolean).join("  ·  ") || null}
+                                    />
+                                )}
                                 <Detail label="Set up from" value={project.source === "documents" ? "Uploaded documents" : "Manual setup"} />
                             </dl>
                         </Card>

@@ -2,10 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { Archive, ArrowDown, ArrowUp, Building07, Diamond01, Edit05, Folder, Plus, SearchLg, Trash01, Users01 } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
+import { restoreDeletedAction } from "@/app/(app)/projects/[id]/edit/actions";
 import { discardDraftAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { PageFrame } from "@/components/hourswise/app-shell";
+import { FormAlert } from "@/components/hourswise/forms";
 import { Select } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { type Health, healthOf } from "@/server/domain/home";
@@ -26,6 +29,56 @@ export type ProjectRowView = {
     nextMilestone: { title: string; date: string } | null;
     updatedAt: string;
     archivedAt: string | null;
+    /** Calculated health (M05.05); null without an approved baseline. */
+    health?: Health | null;
+    progress?: number | null;
+    daysAhead?: number | null;
+};
+
+export type DeletedRowView = { id: string; name: string; clientName: string | null; deletedAt: string; deletedByName: string | null };
+
+/** Admins restore a deleted project within 30 days (M05.10). */
+const RecentlyDeleted = ({ rows, preview }: { rows: DeletedRowView[]; preview?: boolean }) => {
+    const router = useRouter();
+    const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const restore = async (id: string) => {
+        if (preview) return setError("This is a preview. Nothing is saved.");
+        setBusy(id);
+        setError(null);
+        const r = await restoreDeletedAction(id).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+        setBusy(null);
+        if (r.ok) router.push(`/projects/${id}?restored=1`);
+        else setError("message" in r ? r.message : "Try again.");
+    };
+    const daysLeft = (iso: string) => Math.max(0, 30 - Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+    return (
+        <section className="mt-10 hw-rise" aria-label="Recently deleted">
+            <h2 className="font-display text-md font-semibold text-primary">Recently deleted</h2>
+            <p className="mb-3 text-sm text-tertiary">Only Admins see this. Each project can be restored for 30 days after it was deleted.</p>
+            {error && (
+                <div className="mb-3">
+                    <FormAlert>{error}</FormAlert>
+                </div>
+            )}
+            <ul className="flex flex-col divide-y divide-secondary rounded-xl border border-secondary">
+                {rows.map((d) => (
+                    <li key={d.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-primary">{d.name}</p>
+                            <p className="text-xs text-tertiary">
+                                Deleted {short(d.deletedAt)}
+                                {d.deletedByName ? ` by ${d.deletedByName}` : ""}. {daysLeft(d.deletedAt)} days left to restore.
+                            </p>
+                        </div>
+                        <Button size="sm" color="secondary" isLoading={busy === d.id} onClick={() => restore(d.id)}>
+                            Restore
+                        </Button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
 };
 
 export type DraftRowView = { id: string; title: string | null; step: SetupStep; updatedAt: string };
@@ -56,7 +109,12 @@ export const ProjectsTable = ({
     usage,
     hrefFor = (h: string) => h,
     preview,
+    deleted = [],
+    notice = null,
 }: {
+    /** Recently deleted, for Admins on the Archived tab (M05.10). */
+    deleted?: DeletedRowView[];
+    notice?: string | null;
     tab: Tab;
     projects: ProjectRowView[];
     drafts: DraftRowView[];
@@ -107,6 +165,11 @@ export const ProjectsTable = ({
                 {usage && <p className="pb-3 text-sm text-tertiary">{usage}</p>}
             </div>
 
+            {notice && (
+                <div className="mt-6">
+                    <FormAlert tone="success">{notice}</FormAlert>
+                </div>
+            )}
             <div className="mt-6">
                 {tab === "drafts" ? (
                     <DraftList drafts={drafts} hrefFor={hrefFor} preview={preview} />
@@ -114,6 +177,7 @@ export const ProjectsTable = ({
                     <ProjectList projects={tab === "archived" ? archived : active} archived={tab === "archived"} canCreate={canCreate} hrefFor={hrefFor} />
                 )}
             </div>
+            {tab === "archived" && deleted.length > 0 && <RecentlyDeleted rows={deleted} preview={preview} />}
         </PageFrame>
     );
 };
@@ -126,7 +190,7 @@ const ProjectList = ({ projects, archived, canCreate, hrefFor }: { projects: Pro
     const [health, setHealth] = useState("all");
     const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "health", desc: false });
 
-    const rows = useMemo(() => projects.map((p) => ({ ...p, health: healthOf(p, null) })), [projects]);
+    const rows = useMemo(() => projects.map((p) => ({ ...p, health: healthOf(p, p.health ?? null) })), [projects]);
     const clients = useMemo(() => [...new Set(rows.map((r) => r.clientName).filter((c): c is string => Boolean(c)))].sort(), [rows]);
     const pms = useMemo(() => {
         const m = new Map<string, string>();
@@ -273,7 +337,23 @@ const ProjectList = ({ projects, archived, canCreate, hrefFor }: { projects: Pro
                                         <span className={cx("size-2 rounded-full", HEALTH[p.health].dot)} /> {HEALTH[p.health].label}
                                     </span>
                                 </td>
-                                <td className="px-4 py-3.5 text-quaternary">{p.hasBaseline ? "Not tracked yet" : "No baseline"}</td>
+                                <td className="px-4 py-3.5">
+                                    {p.progress !== null && p.progress !== undefined ? (
+                                        <span className="flex items-center gap-2">
+                                            <span className="h-1.5 w-16 overflow-hidden rounded-full bg-secondary">
+                                                <span className="block h-full rounded-full bg-brand-solid" style={{ width: `${p.progress}%` }} />
+                                            </span>
+                                            <span className="text-secondary tabular-nums">{p.progress}%</span>
+                                            {p.daysAhead ? (
+                                                <span className={cx("text-xs", p.daysAhead < 0 ? "text-warning-primary" : "text-tertiary")}>
+                                                    {p.daysAhead < 0 ? `${-p.daysAhead}d behind` : `${p.daysAhead}d ahead`}
+                                                </span>
+                                            ) : null}
+                                        </span>
+                                    ) : (
+                                        <span className="text-quaternary">{p.hasBaseline ? "Not tracked yet" : "No baseline"}</span>
+                                    )}
+                                </td>
                                 <td className="px-4 py-3.5">
                                     {p.nextMilestone ? (
                                         <span className="flex items-center gap-1.5 text-secondary">

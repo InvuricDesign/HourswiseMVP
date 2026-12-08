@@ -87,6 +87,7 @@ function screenData(items: PlanItem[], over: Partial<PlanScreenData> = {}): Plan
         ],
         clientPeople: [{ userId: "dddddddd-0000-4000-8000-000000000001", name: "Paul Andersson" }],
         canEdit: true,
+        canApprove: true,
         aiAvailable: true,
         aiOffReason: null,
         hasDocuments: true,
@@ -140,7 +141,7 @@ export function planEmpty(): PlanScreenData {
 }
 
 export function planMember(): PlanScreenData {
-    return { ...planApproved(), canEdit: false, sources: [] };
+    return { ...planApproved(), canEdit: false, canApprove: false, sources: [] };
 }
 
 export function baselinesSample() {

@@ -1,3 +1,4 @@
+import type { HealthService } from "@/server/services/health-service";
 import { createHash } from "node:crypto";
 import { currentZoneName } from "@/lib/time-zones";
 import type { CompanyRecord } from "@/server/domain/company";
@@ -94,6 +95,8 @@ export class HomeService {
         private readonly clients: ClientRepository,
         private readonly limits: LimitsService,
         private readonly ai: AIService,
+        /** Calculated health (Spec B M05.05); without it Home shows Not enough data. */
+        private readonly health: Pick<HealthService, "forProjects"> | null = null,
     ) {}
 
     /**
@@ -137,6 +140,12 @@ export class HomeService {
         );
         if (!answer.ok) return { intent: ruled.kind === "beyond" ? ruled : { kind: "search", text }, byAi: false };
         return { intent: fromAiStart(answer.data, ctx, text), byAi: true };
+    }
+
+    /** Needs attention for one project (M05.05): the same items as Home, this project only. Setup has its own card there. */
+    async attentionFor(company: CompanyRecord, projectId: string, opts: { isPm: boolean }): Promise<AttentionItem[]> {
+        const v = await this.view(company, { isPm: opts.isPm, canCreate: false, showChecklist: false });
+        return v.attention.filter((a) => a.projectId === projectId && a.type !== "setup");
     }
 
     async view(company: CompanyRecord, opts: { isPm: boolean; canCreate: boolean; showChecklist?: boolean; now?: Date }): Promise<HomeView> {
@@ -224,14 +233,16 @@ export class HomeService {
             }
         }
 
+        const open = projects.filter((p) => p.status !== "closed");
+        const baselined = open.filter((p) => p.hasBaseline);
+        const computed = this.health && baselined.length ? await this.health.forProjects(baselined, company).catch(() => null) : null;
         const portfolio = sortWorstFirst(
-            projects
-                .filter((p) => p.status !== "closed")
+            open
                 .map((p) => ({
                     id: p.id,
                     name: p.name,
                     clientName: p.clientName,
-                    health: healthOf(p),
+                    health: healthOf(p, computed?.get(p.id)?.level ?? null),
                     pmNames: p.pmNames,
                     nextMilestone: p.nextMilestone,
                     redItems: 0,

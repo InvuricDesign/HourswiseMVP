@@ -30,7 +30,7 @@ export const DocumentsScreen = ({ data, initialTab, hideHeader }: { data: Docume
 
     return (
         <>
-            {!hideHeader && <ProjectHeader projectId={data.projectId} projectName={data.projectName} active="documents" />}
+            {!hideHeader && <ProjectHeader projectId={data.projectId} projectName={data.projectName} active="documents" archived={data.archived} />}
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
                 <div className="flex hw-rise flex-col gap-1">
                     <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Documents</h1>

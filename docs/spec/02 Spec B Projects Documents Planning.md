@@ -891,12 +891,23 @@ Rules:
 
 ### M07 build notes (8 December 2026)
 
-- Who edits the plan: the project's PMs and Admins. Team Members view it by default and can edit it only when given permission (Ankit, 8 Dec 2026). Leadership views it.
+- Who edits the plan: the project's PMs and Admins. Team Members view it by default and can edit it only when given permission (Ankit, 8 Dec 2026), granted per person with "Can edit the plan" on the project's Team page. A Team Member with permission edits freely but can't approve the plan or change the baseline. Leadership views it.
 - Shift dependents moves each flagged item, and everything that waits on it, later by the same number of working days, so a chain keeps its shape and its gaps.
 - An AI draft reads the project summary of the ticked documents, never the files. Budget and people parts are left out of what AI sees. A requirement code (R03) in an item's source links it to that requirement.
 - Draft items sit beside the plan, dashed, until Finish review. Keep or Remove is remembered per item; a phase decision covers its items; keeping an item keeps its phase.
 - Apply now's attachment arrives with change control (M11); the record asks the PM to say in Why where the email is.
 - My work lists the plan items a person owns, across projects, until Spec C adds check-ins, actions and approvals.
+
+### M05.05 to M05.10 build notes (8 December 2026)
+
+- Health is worked out every time it is shown (overview, Projects list, Home), from the plan and its approved baseline, so it is never out of date. Thresholds are project settings in Project settings, Health rules. Progress weighs tasks by working days: done counts fully, in progress counts half.
+- The PM or an Admin adds a health note; it shows beside health and never changes it.
+- Who sees the budget: the project's PMs, Admins and Internal Leadership. Team Members don't, on the overview or in anything AI writes for them (proposed, to be confirmed by Ankit).
+- AI summary, assistant and next steps all answer from one brief of what Hourswise stores (details, health, plan, readings with their pages, open gaps, setup), never from the files again. Each person's summary, steps and conversation are private to them.
+- The assistant only shows an answer that cites a project source; anything else becomes "I couldn't find that in this project". With AI off it shows the project records that match the question's words.
+- Next steps are found by rules (gaps that block the start, late milestones, unowned tasks, unapproved plan, setup); AI only picks and words up to 3 of them. With AI off the rule list shows. Dismiss hides a step until its situation changes.
+- Changing project dates after a baseline opens the same decision as the plan (Apply now or a change request); Apply now saves a new baseline version with the record and tells client users.
+- Archive makes a project read only everywhere (enforced by the database) and moves it to the Archived tab; Restore returns it. Delete needs the project name typed; Admins restore it from Recently deleted on the Archived tab for 30 days; then it and its files are removed by the nightly job.
 
 ### M07 decisions needed
 

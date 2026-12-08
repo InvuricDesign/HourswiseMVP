@@ -23,6 +23,7 @@ export type HomeProject = {
     /** Client users on the project or invited to it (setup item, M05.03). */
     clientPeople: number;
     setupMarks: { no_documents?: boolean; no_checkins?: boolean };
+    healthSettings?: unknown;
 };
 
 /* ------------------------------------ Health ------------------------------------ */

@@ -218,3 +218,56 @@ export const documentPageSample = () => ({
     preview: { kind: "text" as const, url: null, text: "Statement of Work\n\n1. Scope\nThe supplier will build iOS and Android apps for field technicians and an admin web portal.\n\n2. Timeline\nWork starts 4 January 2027 and ends 14 May 2027." },
     gallery: true,
 });
+
+/** Overview extras for the gallery (M05.05 to M05.08): an at risk project with a note, a summary and steps. */
+export const overviewExtras = (variant: "new" | "running" | "archived"): import("@/components/hourswise/projects/project-overview").OverviewExtras => {
+    const running = variant !== "new";
+    return {
+        health: running
+            ? {
+                  level: "at_risk",
+                  reasons: [
+                      { text: "Planned complete is 46%, actual is 31%", itemId: null, level: "at_risk" },
+                      { text: "Design sign off milestone is 2 working days late", itemId: "m-design", level: "off_track" },
+                  ],
+                  basedOnOutdated: false,
+                  startsIn: null,
+                  progress: { planned: 46, actual: 31, forecastEnd: ahead(40), baselineEnd: ahead(35), daysAhead: -3 },
+                  nextMilestones: [
+                      { id: "m-design", title: "Design sign off", date: ahead(-2), ownerId: "u1", state: "late", baselineDate: ahead(-2) },
+                      { id: "m-beta", title: "Beta release", date: ahead(12), ownerId: "u2", state: "at_risk", baselineDate: ahead(10) },
+                      { id: "m-live", title: "Go live", date: ahead(40), ownerId: null, state: "on_time", baselineDate: ahead(35) },
+                  ],
+                  computedAt: new Date().toISOString(),
+              }
+            : { level: "no_data", reasons: [], basedOnOutdated: false, startsIn: null, progress: { planned: null, actual: null, forecastEnd: null, baselineEnd: null, daysAhead: null }, nextMilestones: [], computedAt: new Date().toISOString() },
+        healthNote: running ? { text: "Client agreed on a call to take design sign off on Monday.", byName: "Asha Rao", at: day(1) } : null,
+        pmNames: ["Asha Rao"],
+        owners: { u1: "Asha Rao", u2: "Dev Mehta" },
+        summary: running
+            ? {
+                  content:
+                      "At risk: build is about 3 working days behind the agreed plan.\nSince last week the booking screen moved to in progress and two requirements gained tasks.\nDesign sign off is 2 days late, waiting on the client.\nHosting is still undecided and blocks the start of the release phase.\nNext: beta release on the agreed date if design is signed off Monday.\nYou need to confirm hosting with the client this week.",
+                  createdAt: day(0.2),
+                  outOfDate: true,
+                  ai: { available: true, message: null },
+              }
+            : { content: null, createdAt: null, outOfDate: false, ai: { available: true, message: null } },
+        steps: {
+            steps: running
+                ? [
+                      { key: "gaps", title: "Resolve the gaps that block the start", reason: "Hosting is undecided, so the release phase can't start.", source: "Requirement gaps", action: { kind: "gaps" }, href: "#" },
+                      { key: "reason:m-design", title: "Look at Design sign off", reason: "It is 2 working days late and Beta release waits on it.", source: "Project health", action: { kind: "plan_item", itemId: "m-design" }, href: "#" },
+                  ]
+                : [{ key: "plan", title: "Build the plan", reason: "The project has no plan yet", source: "Plan", action: { kind: "plan" }, href: "#" }],
+            byAi: running,
+            outOfDate: false,
+            createdAt: day(0.1),
+            ai: { available: true, message: null },
+        },
+        attention: [],
+        canManage: true,
+        canSeeBudget: true,
+        archivedAt: variant === "archived" ? day(3) : null,
+    };
+};

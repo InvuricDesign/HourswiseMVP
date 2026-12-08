@@ -6,7 +6,7 @@
  *
  *   --offline        no AI: only checks each document can be read (free)
  *   --only 01,03     run a subset
- *   --steps extract  or "plan", or "extract,plan" (default)
+ *   --steps extract  or "plan", or "ask" (assistant, needs extract), or "extract,plan" (default)
  *
  * Needs ANTHROPIC_API_KEY in the environment for AI runs. Every AI run costs credits:
  * run a subset when checking one change.
@@ -14,7 +14,9 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { AnthropicAIProvider } from "@/server/adapters/anthropic/ai-provider";
+import { MemoryInsightRepository } from "@/server/adapters/memory/insight-repository";
 import { MemoryPlanRepository } from "@/server/adapters/memory/plan-repository";
+import { ProjectInsightService } from "@/server/services/project-insight-service";
 import { aiParts, summaryParts } from "@/server/domain/documents";
 import type { ProjectRecord } from "@/server/domain/project";
 import type { StoredReading } from "@/server/domain/document-reading";
@@ -201,6 +203,8 @@ async function main() {
                 documentUploaders: null,
                 planChanges: null,
                 archivedAt: null,
+                healthNote: null,
+                healthSettings: {},
                 source: "documents",
                 createdAt: "",
                 updatedAt: "",
@@ -247,6 +251,42 @@ async function main() {
                 } else {
                     console.log(`   message: ${ex.error.message}`);
                 }
+            }
+
+            if (STEPS.includes("ask") && readingForPlan && !readingForPlan.notProject) {
+                // M05.07: answers come from the stored reading, cite the document and page, and decline what isn't there.
+                const r = readingForPlan.reading;
+                const insights = new ProjectInsightService(ai, new MemoryInsightRepository(), async () => ({
+                    project: { id: "p1", name: project.name, kind: project.kind, clientName: project.clientName, status: "active", startDate: project.startDate, endDate: project.endDate, budgetAmount: null, budgetCurrency: null, budgetNote: null },
+                    canSeeBudget: true,
+                    health: { level: "no_data", reasons: [], basedOnOutdated: false, startsIn: null, progress: { planned: null, actual: null, forecastEnd: null, baselineEnd: null, daysAhead: null }, nextMilestones: [], computedAt: "" },
+                    healthNote: null,
+                    plan: [],
+                    owners: new Map(),
+                    outstanding: [],
+                    readings: [{ documentId: "d1", title: name, reading: r }],
+                    gaps: [],
+                    setup: [],
+                    today: "2027-01-04",
+                    approved: false,
+                    flagged: [],
+                }));
+                const viewer = { userId: "u1", company: { id: "c1", name: "AI check", role: "admin", settings: {}, timezone: null } as never, role: "admin" as const };
+                const checks: [boolean, string][] = [];
+                const target = r.requirements[0] ?? r.deliverables[0];
+                if (target) {
+                    const q = `Does the project include this: ${target.text.slice(0, 120)}?`;
+                    const a = await insights.ask("p1", viewer, q);
+                    const ans = a.ok ? a.data.answer : null;
+                    console.log(`   ask: ${q}\n   answer: ${ans?.content.replace(/\n/g, " ")} [${ans?.sources.map((x) => x.source).join("; ")}]`);
+                    checks.push([!!ans && !ans.fallback && ans.sources.some((x) => x.source.startsWith(name) && (!target.where || x.source.includes(target.where))), `answer cites the document${target.where ? ` (${target.where})` : ""}`]);
+                }
+                const none = await insights.ask("p1", viewer, "What is the name of the client's CEO's dog?");
+                const n = none.ok ? none.data.answer : null;
+                console.log(`   ask (not in project): ${n?.content}`);
+                checks.push([!!n && n.sources.length === 0 && !n.fallback, "a question with no answer says so instead of guessing"]);
+                for (const [ok_, label] of checks) console.log(`   ${ok_ ? "PASS" : "FAIL"} ${label}`);
+                row.askChecks = checks.map(([ok_, label]) => `${ok_ ? "PASS" : "FAIL"} ${label}`);
             }
 
             if (STEPS.includes("plan")) {
