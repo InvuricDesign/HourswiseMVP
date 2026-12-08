@@ -57,6 +57,16 @@ export const portalActions = (): PortalAction[] => [
         dueDate: "2026-12-12",
     }),
     action({
+        id: "a-sign",
+        kind: "approve",
+        title: "Sign off: Mobile app beta",
+        summary: "Mobile app beta: 14 of 15 passed, 1 defect open.\n  D-006 Medium: Settings screen scrolls slowly",
+        subjectType: "sign_off",
+        subjectId: "so2",
+        subjectVersion: 1,
+        dueDate: "2026-12-14",
+    }),
+    action({
         id: "a3",
         kind: "information",
         title: "Answer 2 questions about the scope",

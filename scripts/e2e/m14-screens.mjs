@@ -28,7 +28,7 @@ await go("portal-home");
 check(await seen(page.getByText("Invuric Technologies").first()), "the vendor's brand leads the portal");
 check(await seen(page.getByText("Powered by")), "Hourswise stays small: Powered by");
 const cards = page.locator("[data-portal-action]");
-check((await cards.count()) === 6, "every open request across projects is listed");
+check((await cards.count()) === 7, "every open request across projects is listed");
 check(await seen(cards.first().getByText(/Overdue, was due/)), "M14.01 AC: overdue requests come first");
 check(await seen(page.getByText("for Paul Tan")), "requests for others in my team show whose they are");
 check((await page.locator("[data-portal-project]").count()) === 2, "one card per project");
@@ -84,7 +84,7 @@ check((await page.locator("[data-portal-document]").count()) === 2, "shared docu
 check(await seen(page.getByText("From your team")), "the client's own uploads are marked");
 await page.getByRole("link", { name: "Reports and demos" }).click();
 await page.waitForLoadState("networkidle");
-check(await seen(page.getByText("No reports or demos shared yet")), "reports and demos explain what will show there");
+check(await seen(page.getByText("No reports shared yet")), "reports and demos explain what will show there");
 await page.getByRole("link", { name: "Changes" }).click();
 await page.waitForLoadState("networkidle");
 check(await seen(page.getByText("Sent for your approval")), "M14.08: change status is in client words");

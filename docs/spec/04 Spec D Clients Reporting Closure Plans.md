@@ -532,6 +532,8 @@ All confirmed by Ankit on 7 December 2026.
 1. Four templates in the MVP; client reports must be verified before sharing.
 2. Insights are calculated, worded by AI, and never about individual people.
 3. Insights need 4 weeks and 20 completed tasks of history.
+4. Template audiences (Ankit, 8 December 2026): Weekly client status and Milestone report are client reports; Weekly internal status and Monthly steering are internal.
+5. PMs and Admins create and share reports (Ankit, 8 December 2026). Team Members and Leadership read shared reports; Leadership also sees insights across projects.
 
 ## M16 Quality and Testing
 
@@ -644,6 +646,20 @@ All confirmed by Ankit on 7 December 2026.
 
 1. Client users can report defects from demos and UAT; the PM accepts or declines them.
 2. Evidence for Done: project setting, default Deliverables only.
+3. A client user sees the defects anyone at their client organisation reported, with status; the team's own defects stay hidden (Ankit, 8 December 2026).
+
+### M16 build notes (8 December 2026)
+
+How the build reads the spec where it was silent. Change any of these and the matching code changes too.
+
+- **Where it lives.** A Quality section on every project with Defects, Test plans and Demos tabs. Evidence and UAT sign off sit on the Test plans tab (each deliverable has an Evidence button and a sign off status); the plan's item panel shows Waiting for evidence with a link.
+- **Evidence counts once added.** Done is allowed as soon as evidence exists; the PM's Verify is a review, not a second gate. Evidence sent back no longer counts, so Done waits again. All tasks means tasks and deliverables; milestones and phases never need evidence.
+- **Check-ins and evidence.** A check-in that marks an item Done while it waits for evidence leaves that item as it was; the person sees Waiting for evidence on the item.
+- **Defect statuses.** Team members move Open, In progress and Fixed; the reporter or the PM marks Verified and Closed; Won't fix and Declined are the PM's, with a reason the client sees. A closed defect can be reopened by the PM.
+- **Client defects.** Clients report from a demo shared with them or a sign off sent to them, without attachments in the MVP. They see Received, Being worked on, Fixed, Closed, Won't be fixed or Not taken forward.
+- **Demos.** A link or an uploaded video (MP4, MOV or WebM, within the plan's file size). Longer videos go as a link. Feedback can become a defect, a change request (captured with the client as requester) or be marked noted. In the portal, demos and defects show on the Reports and demos tab.
+- **Test plans.** A run records every case at once. AI drafts cases only from requirements linked to the deliverable; each case must name one of them or it is dropped; nothing is saved until the person keeps it (feature `test_cases`).
+- **Sign off.** Sent as an approve request to client users with Approver (backups apply, the first answer closes the rest). The client sees the latest run and open defects per deliverable; open Critical defects show a warning and the PM can still send. A rejection can become a defect.
 
 ## M17 Closure and Handover
 

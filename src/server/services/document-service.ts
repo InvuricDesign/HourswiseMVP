@@ -1,4 +1,4 @@
-import { checkFile } from "@/lib/files";
+import { checkFile, fileTypeOf } from "@/lib/files";
 import { type CompanyRecord, WorkspaceConfig } from "@/server/domain/company";
 import { type StoredReading, mentionsMoney, suggestDocType } from "@/server/domain/document-reading";
 import {
@@ -122,6 +122,7 @@ export class DocumentService {
         const limit = await this.limits.check(company.id, "file_size_mb", 0);
         const problem = checkFile(file.name, file.size, limit.limit ?? undefined);
         if (problem) return fail("invalid_file", problem);
+        if (fileTypeOf(file.name)?.kind === "video") return fail("invalid_file", "Videos can't be project documents. Share them as a demo in Quality.");
         if (!(await this.docs.canUpload(projectId)))
             return fail("not_allowed", "Only PMs can upload documents to this project. Ask the PM to change this in Project settings.");
 

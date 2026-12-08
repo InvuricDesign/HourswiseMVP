@@ -121,3 +121,46 @@ export async function openDocumentAction(documentId: string): Promise<{ ok: true
     const r = await services.portal.documentLink(documentId);
     return r.ok ? { ok: true, url: r.data } : { ok: false, message: r.error.message };
 }
+
+/* ------------------------------ Demos and defects (Spec D M16) ------------------------------ */
+
+/** Feedback on a demo shared with this client user (M16.03). */
+export async function demoFeedbackAction(demoId: string, body: string): Promise<PortalDone> {
+    if (!uuid.safeParse(demoId).success || typeof body !== "string") return bad;
+    const { services } = await requirePortal();
+    const r = await services.portalQuality.feedback(demoId, body);
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, message: "Thanks. The team has your feedback." };
+}
+
+const clientDefectSchema = z.object({
+    title: z.string().trim().min(1, "Say what is wrong in a few words.").max(200, "Keep the title under 200 characters."),
+    steps: z.string().trim().max(4000).nullable().default(null),
+    expected: z.string().trim().max(2000).nullable().default(null),
+    actual: z.string().trim().max(2000).nullable().default(null),
+    severity: z.enum(["critical", "high", "medium", "low"]).default("medium"),
+    demoId: uuid.nullable().default(null),
+    signOffId: uuid.nullable().default(null),
+});
+
+/** Report a defect from a demo or a sign off request (M16.01): it reaches the PM as New from client. */
+export async function reportClientDefectAction(projectId: string, input: unknown): Promise<PortalDone> {
+    const parsed = clientDefectSchema.safeParse(input);
+    if (!uuid.safeParse(projectId).success) return bad;
+    if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
+    const { services } = await requirePortal();
+    const d = parsed.data;
+    const r = await services.portalQuality.reportDefect(projectId, { ...d, steps: d.steps || null, expected: d.expected || null, actual: d.actual || null });
+    if (!r.ok) return { ok: false, message: r.error.message };
+    refresh();
+    return { ok: true, message: "Defect sent. The team sees it now and you can follow it below." };
+}
+
+/** A short lived link to a demo video shared with this client user. */
+export async function demoVideoAction(projectId: string, demoId: string): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+    if (!uuid.safeParse(projectId).success || !uuid.safeParse(demoId).success) return { ok: false, message: bad.message };
+    const { services } = await requirePortal();
+    const r = await services.portalQuality.demoLink(projectId, demoId);
+    return r.ok ? { ok: true, url: r.data } : { ok: false, message: r.error.message };
+}

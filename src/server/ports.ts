@@ -1158,8 +1158,23 @@ export type PortalProject = {
     }[];
 };
 
-export type PortalPerson = { userId: string; name: string; role: "executive" | "project_member"; approver: boolean; awayFrom: string | null; awayUntil: string | null; backup: string | null };
-export type PortalMe = { approver: boolean; role: string; awayFrom: string | null; awayUntil: string | null; backup: string | null; colleagues: { userId: string; name: string }[] };
+export type PortalPerson = {
+    userId: string;
+    name: string;
+    role: "executive" | "project_member";
+    approver: boolean;
+    awayFrom: string | null;
+    awayUntil: string | null;
+    backup: string | null;
+};
+export type PortalMe = {
+    approver: boolean;
+    role: string;
+    awayFrom: string | null;
+    awayUntil: string | null;
+    backup: string | null;
+    colleagues: { userId: string; name: string }[];
+};
 
 export interface PortalRepository {
     projects(companyId: string): Promise<PortalProjectCard[]>;
@@ -1174,7 +1189,10 @@ export interface PortalRepository {
     reassign(actionId: string, to: string): Promise<Result<null>>;
     /** Add a note after an escalation (M13.03): the owner or a Client Executive. */
     addNote(actionId: string, note: string): Promise<Result<null>>;
-    requestChange(projectId: string, c: { title: string; why: string | null; urgency: "low" | "normal" | "high"; attachments: { path: string; fileName: string }[] }): Promise<Result<{ id: string; number: number }>>;
+    requestChange(
+        projectId: string,
+        c: { title: string; why: string | null; urgency: "low" | "normal" | "high"; attachments: { path: string; fileName: string }[] },
+    ): Promise<Result<{ id: string; number: number }>>;
     setAway(companyId: string, away: { from: string; until: string; backup: string } | null): Promise<Result<null>>;
     documentFile(documentId: string, as?: string | null): Promise<{ path: string; fileName: string } | null>;
     /** Saves the status clients see (Ankit, 8 Dec 2026): written when the team views the project. */
@@ -1229,7 +1247,16 @@ export type ProjectMessage = {
 };
 
 /** Facts about change requests for digests and messages (M13.02, M13.05). */
-export type ChangeFact = { id: string; projectId: string; number: number; title: string; status: string; clientVisible: boolean; at: string; itemIds: string[] };
+export type ChangeFact = {
+    id: string;
+    projectId: string;
+    number: number;
+    title: string;
+    status: string;
+    clientVisible: boolean;
+    at: string;
+    itemIds: string[];
+};
 
 export interface GovernanceRepository {
     governance(projectId: string): Promise<{ stored: unknown; planChanges: PlanChangePolicyRef | null; companyId: string } | null>;
@@ -1293,4 +1320,119 @@ export interface DigestSystemRepository {
     remindersSent(actionIds: string[]): Promise<Map<string, Set<"before" | "due" | "overdue">>>;
     /** Claims a reminder; false when it was already sent (so it never goes twice). */
     claimReminder(companyId: string, actionId: string, kind: "before" | "due" | "overdue"): Promise<boolean>;
+}
+
+/* ------------------------------ Quality and testing (Spec D M16) ------------------------------ */
+
+export type NewDefect = import("@/server/domain/quality").DefectInput & {
+    origin: "team" | "demo" | "sign_off" | "test_run";
+    demoId?: string | null;
+    signOffId?: string | null;
+    testResultId?: string | null;
+};
+export type DefectPatch = Partial<
+    Pick<
+        import("@/server/domain/quality").DefectRecord,
+        "title" | "steps" | "expected" | "actual" | "severity" | "status" | "statusReason" | "planItemId" | "requirementId" | "ownerId" | "attachments"
+    >
+>;
+export type NewEvidence = {
+    planItemId: string;
+    kind: "file" | "link" | "test_run" | "demo";
+    filePath?: string | null;
+    fileName?: string | null;
+    link?: string | null;
+    testRunId?: string | null;
+    demoId?: string | null;
+    note?: string | null;
+};
+export type NewDemo = {
+    planItemId: string | null;
+    title: string;
+    link: string | null;
+    filePath: string | null;
+    fileName: string | null;
+    notes: string | null;
+    sharedWith: string[];
+};
+
+export interface QualityRepository {
+    evidenceRule(projectId: string): Promise<import("@/server/domain/quality").EvidenceRule>;
+    setEvidenceRule(projectId: string, rule: import("@/server/domain/quality").EvidenceRule): Promise<Result<null>>;
+    defects(projectId: string): Promise<import("@/server/domain/quality").DefectRecord[]>;
+    defect(id: string): Promise<import("@/server/domain/quality").DefectRecord | null>;
+    addDefect(companyId: string, userId: string, projectId: string, d: NewDefect): Promise<Result<{ id: string; number: number }>>;
+    updateDefect(id: string, patch: DefectPatch): Promise<Result<null>>;
+    evidence(projectId: string): Promise<import("@/server/domain/quality").EvidenceRecord[]>;
+    addEvidence(companyId: string, userId: string, projectId: string, e: NewEvidence): Promise<Result<{ id: string }>>;
+    reviewEvidence(id: string, status: "verified" | "sent_back", comment: string | null): Promise<Result<null>>;
+    removeEvidence(id: string): Promise<Result<null>>;
+    cases(projectId: string): Promise<import("@/server/domain/quality").TestCase[]>;
+    addCases(
+        companyId: string,
+        userId: string,
+        projectId: string,
+        cases: { planItemId: string; title: string; steps: string | null; expected: string | null; requirementId: string | null; origin: "manual" | "ai" }[],
+    ): Promise<Result<null>>;
+    updateCase(id: string, patch: { title?: string; steps?: string | null; expected?: string | null; requirementId?: string | null }): Promise<Result<null>>;
+    removeCase(id: string): Promise<Result<null>>;
+    runs(projectId: string): Promise<import("@/server/domain/quality").TestRun[]>;
+    recordRun(planItemId: string, results: { caseId: string; result: "pass" | "fail" | "blocked"; note: string | null }[]): Promise<Result<{ id: string }>>;
+    linkResultDefect(resultId: string, defectId: string): Promise<Result<null>>;
+    demos(projectId: string): Promise<import("@/server/domain/quality").DemoRecord[]>;
+    feedback(projectId: string): Promise<import("@/server/domain/quality").DemoFeedback[]>;
+    addDemo(companyId: string, userId: string, projectId: string, d: NewDemo): Promise<Result<{ id: string }>>;
+    shareDemo(id: string, sharedWith: string[]): Promise<Result<null>>;
+    removeDemo(id: string): Promise<Result<null>>;
+    setFeedbackOutcome(id: string, userId: string, outcome: "noted" | "defect" | "change_request", outcomeId: string | null): Promise<Result<null>>;
+    signOffs(projectId: string): Promise<import("@/server/domain/quality").SignOffRecord[]>;
+    addSignOff(
+        companyId: string,
+        userId: string,
+        projectId: string,
+        s: { planItemIds: string[]; titles: string[]; summary: string; criticalOpen: number; recipients: string[] },
+    ): Promise<Result<{ id: string; version: number }>>;
+}
+
+export type PortalDemo = {
+    id: string;
+    title: string;
+    link: string | null;
+    fileName: string | null;
+    hasFile: boolean;
+    notes: string | null;
+    deliverable: string | null;
+    sharedAt: string;
+    feedback: { id: string; body: string; at: string; by: string; mine: boolean; outcome: string | null }[];
+};
+export type PortalDefect = {
+    id: string;
+    number: number;
+    title: string;
+    severity: import("@/server/domain/quality").Severity;
+    status: import("@/server/domain/quality").DefectStatus;
+    reason: string | null;
+    by: string;
+    mine: boolean;
+    at: string;
+    demo: string | null;
+};
+
+export interface PortalQualityRepository {
+    demos(projectId: string, as?: string | null): Promise<PortalDemo[]>;
+    demoFile(projectId: string, demoId: string): Promise<{ path: string; fileName: string } | null>;
+    feedback(demoId: string, body: string): Promise<Result<null>>;
+    reportDefect(
+        projectId: string,
+        d: {
+            title: string;
+            steps: string | null;
+            expected: string | null;
+            actual: string | null;
+            severity: string;
+            demoId: string | null;
+            signOffId: string | null;
+        },
+    ): Promise<Result<{ id: string; number: number }>>;
+    defects(projectId: string, as?: string | null): Promise<PortalDefect[]>;
 }

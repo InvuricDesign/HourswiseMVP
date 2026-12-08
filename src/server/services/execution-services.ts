@@ -309,6 +309,7 @@ const PROGRESS_REASONS: Record<string, string> = {
     read_only: "This project is read only.",
     not_found: "We couldn't find that task.",
     invalid: "That update isn't possible for this item.",
+    needs_evidence: "This needs evidence before it can be Done. Add a file, link, test run or demo in Quality or on the item first.",
 };
 
 /**

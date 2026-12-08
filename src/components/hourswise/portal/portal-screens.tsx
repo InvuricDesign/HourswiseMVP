@@ -9,8 +9,10 @@ import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { ActionCard, ago, area, input, longDate, shortDate } from "@/components/hourswise/portal/portal-kit";
+import { PortalQualitySection } from "@/components/hourswise/portal/portal-quality";
 import { GhostProjectCard } from "@/components/hourswise/previews";
 import { type PortalPlanItem, portalChangeStatus } from "@/server/domain/client-action";
+import type { PortalDefect, PortalDemo } from "@/server/ports";
 import type { PortalMe } from "@/server/ports";
 import type { PortalHome, PortalProjectView } from "@/server/services/portal-service";
 import { cx } from "@/utils/cx";
@@ -155,8 +157,11 @@ export const PortalProjectScreen = ({
     readOnly = false,
     base,
     homeHref = "/portal",
+    quality,
 }: {
     homeHref?: string;
+    /** Demos shared with the viewer and defects their organisation reported (Spec D M16), loaded for the Reports tab. */
+    quality?: { demos: PortalDemo[]; defects: PortalDefect[] };
     view: PortalProjectView;
     tab: PortalTab;
     today: string;
@@ -229,11 +234,10 @@ export const PortalProjectScreen = ({
             )}
             {tab === "documents" && <DocumentsTab docs={p.documents} readOnly={readOnly} />}
             {tab === "reports" && (
-                <Empty
-                    icon={PresentationChart01}
-                    title="No reports or demos shared yet"
-                    text="Reports and demo recordings the team shares with you will show here."
-                />
+                <>
+                    <Empty icon={PresentationChart01} title="No reports shared yet" text="Reports the team shares with you will show here." />
+                    <PortalQualitySection projectId={p.id} demos={quality?.demos ?? []} defects={quality?.defects ?? []} readOnly={readOnly} />
+                </>
             )}
             {tab === "changes" && <ChangesTab changes={p.changes} onRequest={() => setRequesting(true)} />}
 

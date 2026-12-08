@@ -19,6 +19,7 @@ export default async function PortalProjectPage({ params, searchParams }: { para
     const today = todayIn(null);
     const view = await services.portal.project(membership.companyId, id, today);
     if (!view) notFound();
+    const quality = tab === "reports" ? await services.portalQuality.view(id) : undefined;
     const colleagues = view.project.executive ? view.people.map((p) => ({ userId: p.userId, name: p.name })) : [];
     return (
         <PortalShell
@@ -34,6 +35,7 @@ export default async function PortalProjectPage({ params, searchParams }: { para
                 today={today}
                 colleagues={colleagues}
                 base={`/portal/projects/${id}`}
+                quality={quality}
             />
         </PortalShell>
     );

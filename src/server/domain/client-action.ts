@@ -28,7 +28,7 @@ export const CLIENT_STATUS_WORDS: Record<ActionStatus, string> = {
     cancelled: "Cancelled",
 };
 
-export type SubjectType = "change_request" | "baseline";
+export type SubjectType = "change_request" | "baseline" | "sign_off";
 export type Question = { gapId: string | null; text: string };
 
 /* ------------------------------------ Status for clients ------------------------------------ */
@@ -41,8 +41,7 @@ export const CLIENT_LEVEL_LABELS: Record<ClientLevel, string> = {
     off_track: "Delayed",
     planning: "Planning",
 };
-export const clientLevel = (health: HealthLevel, hasBaseline: boolean): ClientLevel =>
-    !hasBaseline || health === "no_data" ? "planning" : health;
+export const clientLevel = (health: HealthLevel, hasBaseline: boolean): ClientLevel => (!hasBaseline || health === "no_data" ? "planning" : health);
 
 const longDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 

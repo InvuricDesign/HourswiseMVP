@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { PoweredBy, type Vendor, VendorMark } from "@/components/hourswise/portal/portal-first-visit";
+import { ReportDefectSheet } from "@/components/hourswise/portal/portal-quality";
 import { CLIENT_KIND_LABELS, CLIENT_STATUS_WORDS } from "@/server/domain/client-action";
 import type { PortalAction } from "@/server/ports";
 import { cx } from "@/utils/cx";
@@ -143,6 +144,7 @@ export const ActionCard = ({
     const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
     const [reason, setReason] = useState("");
+    const [reporting, setReporting] = useState(false);
     const [to, setTo] = useState(colleagues[0]?.userId ?? "");
     const form = useRef<HTMLFormElement>(null);
     const overdue = a.status === "open" && !!a.dueDate && a.dueDate < today;
@@ -205,6 +207,17 @@ export const ActionCard = ({
             {a.blocks && <p className="text-xs text-tertiary">The team is waiting on this: {a.blocks}</p>}
             {a.askedBy && <p className="text-xs text-quaternary">Asked by {a.askedBy}</p>}
             {a.subjectType === "change_request" && a.subjectVersion && <p className="text-xs text-quaternary">Version {a.subjectVersion}</p>}
+            {a.subjectType === "sign_off" && a.summary && (
+                <pre className="rounded-lg bg-secondary p-3 font-body text-xs whitespace-pre-wrap text-secondary">{a.summary}</pre>
+            )}
+            {a.subjectType === "sign_off" && a.mine && !readOnly && (
+                <button type="button" onClick={() => setReporting(true)} className="w-fit text-sm font-semibold text-brand-secondary hover:underline">
+                    Found a problem? Report a defect
+                </button>
+            )}
+            {reporting && a.subjectId && (
+                <ReportDefectSheet projectId={a.projectId} demoId={null} signOffId={a.subjectId} onClose={() => setReporting(false)} />
+            )}
             {msg && <FormAlert tone={msg.tone}>{msg.text}</FormAlert>}
 
             {a.status === "open" && a.mine && (

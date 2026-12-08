@@ -1,11 +1,11 @@
 import { AuthLayout } from "@/components/hourswise/auth/auth-layout";
 import { InviteScreen } from "@/components/hourswise/auth/invite-screen";
+import { DigestUnsubscribe } from "@/components/hourswise/governance/digest-unsubscribe";
 import { HomeScreen } from "@/components/hourswise/home/home-screen";
 import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { JoinRequestStatus } from "@/components/hourswise/onboarding/join-request-status";
 import { WelcomeFlow } from "@/components/hourswise/onboarding/welcome-flow";
 import { PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
-import { DigestUnsubscribe } from "@/components/hourswise/governance/digest-unsubscribe";
 import { PortalShell } from "@/components/hourswise/portal/portal-kit";
 import { PortalHomeScreen, PortalProjectScreen, PortalSettingsScreen, type PortalTab } from "@/components/hourswise/portal/portal-screens";
 import { WorkspaceDeleted } from "@/components/hourswise/settings/workspace-deleted";
@@ -13,6 +13,7 @@ import { countryOptions } from "@/lib/countries";
 import { workspaceDefaultsFor } from "@/lib/countries";
 import type { Invitation } from "@/server/domain/invitation";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
+import { portalQualitySample } from "../shell/quality-samples";
 import { PORTAL_TODAY, portalHome, portalMe, portalProject } from "./portal-samples";
 
 /**
@@ -203,6 +204,7 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                     readOnly
                     homeHref="/dev/onboarding?screen=portal-home"
                     base={`/dev/onboarding?screen=${screen}`}
+                    quality={screen === "portal-project-empty" ? { demos: [], defects: [] } : portalQualitySample()}
                 />,
                 screen === "portal-preview" ? { projectId: "#", name: "Charito Reyes" } : null,
             );

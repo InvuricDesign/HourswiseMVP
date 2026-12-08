@@ -16,7 +16,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
     const p = overview.project;
     const leads = (team?.members ?? []).some((m) => m.userId === user.id && m.role === "pm");
     if (company.role !== "admin" && !leads) redirect(`/projects/${id}`);
-    const checkIns = await services.checkIns.settingsView(company, id, !p.archivedAt);
+    const [checkIns, evidenceRule] = await Promise.all([services.checkIns.settingsView(company, id, !p.archivedAt), services.quality.rule(id)]);
 
     return (
         <ProjectSettingsScreen
@@ -34,6 +34,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
             workspaceBudgetRule={config.governance.budgetVisibility}
             checkIns={checkIns}
             clientStatusHidden={p.clientStatusHidden}
+            evidenceRule={evidenceRule}
             initial={{
                 name: p.name,
                 scopeSummary: p.scopeSummary ?? "",
