@@ -54,6 +54,8 @@ export type SetupPerson = { userId: string; name: string | null; email: string; 
 export type SetupClientPerson = SetupPerson & { orgId: string };
 
 type Props = {
+    /** False when the workspace keeps budgets from this person (budget visibility). Defaults to shown. */
+    showBudget?: boolean;
     draftId: string;
     initialStep: SetupStep;
     initialValues: SetupValues;
@@ -174,6 +176,7 @@ export const ProjectSetup = (props: Props) => {
                         workingHours={props.workingHours}
                         otherProjectNames={props.otherProjectNames}
                         clientName={clientName}
+                        showBudget={props.showBudget !== false}
                     />
                 )}
                 {step === "documents" && (
@@ -207,6 +210,7 @@ export const ProjectSetup = (props: Props) => {
                         clientName={clientName}
                         problems={problems}
                         preview={preview}
+                        showBudget={props.showBudget !== false}
                         onEdit={(s) => {
                             setFromReview(true);
                             setShowProblems(true);
@@ -1054,7 +1058,9 @@ const ReviewStep = ({
     problems,
     preview,
     onEdit,
+    showBudget = true,
 }: {
+    showBudget?: boolean;
     draftId: string;
     values: SetupValues;
     set: SetFn;
@@ -1121,7 +1127,7 @@ const ReviewStep = ({
                     <Row label="Dates" value={values.startDate || values.endDate ? `${formatDay(values.startDate) || "?"}  to  ${formatDay(values.endDate) || "?"}` : "Not set"} />
                     <Row label="Time zone" value={(values.timezone || "Not set").replace(/_/g, " ")} />
                     {values.kind === "client" && <Row label="Client time zone" value={(values.clientTimezone || "Not set").replace(/_/g, " ")} />}
-                    <Row label="Budget (internal only)" value={[money, values.budgetNote.trim()].filter(Boolean).join("  ·  ") || "Not set"} />
+                    {showBudget && <Row label="Budget (internal only)" value={[money, values.budgetNote.trim()].filter(Boolean).join("  ·  ") || "Not set"} />}
                     <Row label="Deliverables" value={values.deliverables.length ? `${values.deliverables.length}` : "None yet"} />
                 </dl>
                 {values.scopeSummary.trim() && (

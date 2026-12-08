@@ -28,11 +28,13 @@ import { Chip, ComingNote, READ_LABELS, SectionCard, dayLabel } from "./document
 export type DocumentPageProps = {
     projectId: string;
     projectName: string;
-    doc: { id: string; title: string; docType: DocType; visibility: "internal" | "client"; fromClient: boolean; mine: boolean };
+    doc: { id: string; title: string; docType: DocType; visibility: "internal" | "client" | "restricted"; fromClient: boolean; mine: boolean };
     versions: DocumentVersion[];
     read: { state: ReadState; reason: string | null };
     canWork: boolean;
     isPm: boolean;
+    /** Budget holders may restrict a document to budget holders (budget visibility). */
+    canRestrict?: boolean;
     canUpload: boolean;
     ai: { available: boolean; note?: string };
     preview: { kind: "pdf" | "image" | "text" | "none"; url: string | null; text: string | null };
@@ -132,6 +134,10 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                 <Chip className="bg-success-primary text-success-primary ring-success_subtle">
                                     <Eye className="size-3" /> Client visible
                                 </Chip>
+                            ) : p.doc.visibility === "restricted" ? (
+                                <Chip className="bg-warning-primary text-warning-primary ring-warning-200">
+                                    <Lock01 className="size-3" /> Budget holders only
+                                </Chip>
                             ) : (
                                 <Chip className="bg-secondary text-secondary ring-secondary">
                                     <Lock01 className="size-3" /> Internal only
@@ -190,7 +196,15 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                 />
                                 <div className="flex flex-col gap-1.5">
                                     <span className="text-sm font-medium text-secondary">Who can see it</span>
-                                    {p.isPm && !p.doc.fromClient ? (
+                                    {p.isPm && !p.doc.fromClient && p.doc.visibility === "restricted" ? (
+                                        p.canRestrict ? (
+                                            <Button size="sm" color="secondary" iconLeading={Lock01} isDisabled={pending} onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "internal"))}>
+                                                Lift the restriction
+                                            </Button>
+                                        ) : (
+                                            <p className="text-sm text-tertiary">Budget holders only.</p>
+                                        )
+                                    ) : p.isPm && !p.doc.fromClient ? (
                                         p.doc.visibility === "internal" ? (
                                             <Button size="sm" color="secondary" iconLeading={Eye} onClick={askShare} isDisabled={pending}>
                                                 Make client visible
@@ -205,7 +219,16 @@ export const DocumentPage = (p: DocumentPageProps) => {
                                             {p.doc.fromClient ? "The client gave this file, so it stays visible to them." : p.doc.visibility === "client" ? "Client visible." : "Internal only."}
                                         </p>
                                     )}
-                                    <p className="text-xs text-quaternary">Applies to every version.</p>
+                                    {p.isPm && p.canRestrict && !p.doc.fromClient && p.doc.visibility === "internal" && (
+                                        <Button size="sm" color="tertiary" iconLeading={Lock01} isDisabled={pending} onClick={() => run(() => setVisibilityAction(p.projectId, p.doc.id, "restricted"))}>
+                                            Restrict to budget holders
+                                        </Button>
+                                    )}
+                                    <p className="text-xs text-quaternary">
+                                        {p.doc.visibility === "restricted"
+                                            ? "Only the people who see this project's budget see this file. What Hourswise read from it stays with them too."
+                                            : "Applies to every version."}
+                                    </p>
                                 </div>
                                 {p.canWork && (
                                     <div className="flex flex-col gap-1.5">

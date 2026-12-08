@@ -190,6 +190,11 @@ export interface ProjectRepository {
     listByCompany(companyId: string): Promise<ProjectRecord[]>;
     listRows(companyId: string): Promise<ProjectListRow[]>;
     findById(projectId: string): Promise<ProjectRecord | null>;
+    /** Budget visibility (8 Dec 2026): the budget lives apart from the project and only its holders read or write it. */
+    saveBudget(projectId: string, companyId: string, budget: { amount: number | null; currency: string | null; note: string | null }, by: string): Promise<Result<null>>;
+    adoptReadingBudget(projectId: string): Promise<void>;
+    canSeeDraftBudget(companyId: string): Promise<boolean>;
+    setBudgetVisibility(projectId: string, rule: ProjectRecord["budgetVisibility"]): Promise<Result<null>>;
     create(input: NewProjectRecord): Promise<Result<{ id: string }>>;
     update(projectId: string, patch: Partial<Omit<NewProjectRecord, "companyId" | "createdBy">>): Promise<Result<null>>;
     setStatus(projectId: string, status: ProjectRecord["status"]): Promise<Result<null>>;
@@ -236,7 +241,7 @@ export interface DocumentRepository {
     ): Promise<Result<{ documentId: string; versionId: string }>>;
     addVersion(documentId: string, projectId: string, companyId: string, uploadedBy: string, file: StoredFile, note: string | null): Promise<Result<{ versionId: string; version: number }>>;
     setDetails(documentId: string, title: string | null, docType: DocType | null): Promise<DocAnswer>;
-    setVisibility(documentId: string, visibility: "internal" | "client"): Promise<DocAnswer>;
+    setVisibility(documentId: string, visibility: "internal" | "client" | "restricted"): Promise<DocAnswer>;
     remove(documentId: string): Promise<DocAnswer>;
     restore(documentId: string): Promise<DocAnswer>;
     canUpload(projectId: string): Promise<boolean>;

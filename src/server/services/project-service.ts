@@ -1,5 +1,5 @@
 import { type CompanyRecord, WorkspaceConfig } from "@/server/domain/company";
-import { type FillResult, type StoredReading, applyFill, fillFromReadings } from "@/server/domain/document-reading";
+import { type FillResult, type StoredReading, applyFill, fillFromReadings, withoutMoney } from "@/server/domain/document-reading";
 import {
     type CreateProjectInput,
     type ProjectDetails,
@@ -161,8 +161,24 @@ export class ProjectService {
     }
 
     /** Autosave: the steps call this as the PM types. */
-    saveDraft(draftId: string, step: SetupStep, values: SetupValues) {
+    async saveDraft(draftId: string, step: SetupStep, values: SetupValues, companyId?: string) {
+        // Someone who can't see budgets can't set one either (budget visibility).
+        if (companyId && !(await this.projects.canSeeDraftBudget(companyId))) values = { ...values, budgetAmount: "", budgetCurrency: "", budgetNote: "" };
         return this.projects.saveDraft(draftId, { step, values, title: titleOf(values) });
+    }
+
+    /** Whether the person setting up a project may see a budget before it exists. */
+    canSeeDraftBudget(companyId: string) {
+        return this.projects.canSeeDraftBudget(companyId);
+    }
+
+    /** Who sees this project's budget; null follows the workspace. */
+    async setBudgetVisibility(user: AuthUser, projectId: string, rule: ProjectRecord["budgetVisibility"]): Promise<Result<null>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const saved = await this.projects.setBudgetVisibility(projectId, rule);
+        if (saved.ok) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, { budgetVisibility: project.budgetVisibility }, { budgetVisibility: rule });
+        return saved;
     }
 
     async discardDraft(companyId: string, draftId: string): Promise<Result<null>> {
@@ -213,10 +229,11 @@ export class ProjectService {
         const failed = fresh.find((r) => !r.ok);
         if (failed && !failed.ok && fresh.every((r) => !r.ok)) return failed;
 
+        const seesBudget = await this.projects.canSeeDraftBudget(company.id);
         const readings: StoredReading[] = [
             ...draft.files.flatMap((f) => (previous.has(f.path) ? [previous.get(f.path)!] : [])),
             ...fresh.flatMap((r) => (r.ok ? [r.data] : [])),
-        ];
+        ].map((r) => (seesBudget || !r.reading ? r : { ...r, reading: withoutMoney(r.reading) }));
         const fill = fillFromReadings(readings, await this.clients.list(company.id));
         if (failed && !failed.ok) fill.problems.unshift(`Some documents weren't read: ${failed.error.message}`);
         const applied = fill.notProject ? { values: draft.values, filled: [] } : applyFill(draft.values, fill);
@@ -271,6 +288,9 @@ export class ProjectService {
         }
         const projectId = created.data.id;
         const project = { id: projectId, name: input.name };
+        // The budget lives apart from the project; only people who may see it write it (budget visibility).
+        if (input.budgetAmount !== null || input.budgetNote)
+            await this.projects.saveBudget(projectId, company.id, { amount: input.budgetAmount, currency: input.budgetCurrency, note: input.budgetNote }, user.id);
         await this.history.recordEvent({ companyId: company.id, projectId, changedBy: user.id }, "project", projectId, "created", input.name);
 
         const warnings: string[] = [];
@@ -279,6 +299,8 @@ export class ProjectService {
         const attached = await this.projects.attachDocuments(projectId, company.id, user.id, draft.files, visibility);
         if (!attached.ok) warnings.push(attached.error.message);
         else await this.readings.repository.linkReadings(draftId, projectId, new Map(attached.data.map((d) => [d.path, d.id])));
+        // A single budget in the documents is kept even when this PM can't see budgets (the COO still does).
+        if (draft.files.length) await this.projects.adoptReadingBudget(projectId);
 
         warnings.push(...(await this.addPeople(user, company, project, input)));
 
@@ -390,6 +412,7 @@ export class ProjectService {
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
         const amount = parseAmount(details.budgetAmount);
+        const budget = { amount: Number.isNaN(amount) ? null : amount, currency: amount === null || Number.isNaN(amount) ? null : details.budgetCurrency || null, note: details.budgetNote || null };
         const patch = {
             name: details.name,
             startDate: details.startDate,
@@ -398,13 +421,22 @@ export class ProjectService {
             clientTimezone: project.kind === "client" ? details.clientTimezone : null,
             scopeSummary: details.scopeSummary,
             deliverables: details.deliverables,
-            budgetAmount: Number.isNaN(amount) ? null : amount,
-            budgetCurrency: amount === null || Number.isNaN(amount) ? null : details.budgetCurrency,
-            budgetNote: details.budgetNote,
         };
         const updated = await this.projects.update(projectId, patch);
         if (!updated.ok) return updated;
-        await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, project as unknown as Record<string, unknown>, patch);
+        const before = { ...project } as unknown as Record<string, unknown>;
+        const after: Record<string, unknown> = { ...patch };
+        // Only people who see the budget change it. History notes that it changed, never the amounts, since more people read history.
+        if (project.canSeeBudget) {
+            const saved = await this.projects.saveBudget(projectId, project.companyId, budget, user.id);
+            if (!saved.ok) return saved;
+            const changed = budget.amount !== project.budgetAmount || (budget.amount !== null && budget.currency !== project.budgetCurrency) || (budget.note ?? null) !== (project.budgetNote ?? null);
+            if (changed) {
+                before.budget = "earlier budget";
+                after.budget = "changed";
+            }
+        }
+        await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, before, after);
         return ok(null);
     }
 }

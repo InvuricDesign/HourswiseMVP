@@ -15,7 +15,7 @@ const LIFECYCLE_REASONS: Record<string, string> = {
 };
 
 const PROJECT_COLUMNS =
-    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget, budget_amount, budget_currency, setup_marks, document_uploaders, plan_changes, archived_at, health_note, health_note_by, health_note_at, health_settings, source, created_at, updated_at";
+    "id, company_id, name, kind, status, description, client_name, client_org_id, start_date, end_date, timezone, client_timezone, scope_summary, deliverables, budget_visibility, setup_marks, document_uploaders, plan_changes, archived_at, health_note, health_note_by, health_note_at, health_settings, source, created_at, updated_at";
 
 type ProjectRow = {
     id: string;
@@ -32,9 +32,7 @@ type ProjectRow = {
     client_timezone: string | null;
     scope_summary: string | null;
     deliverables: unknown;
-    budget: string | null;
-    budget_amount: number | string | null;
-    budget_currency: string | null;
+    budget_visibility: ProjectRecord["budgetVisibility"];
     setup_marks: unknown;
     document_uploaders: ProjectRecord["documentUploaders"];
     plan_changes: ProjectRecord["planChanges"];
@@ -53,7 +51,10 @@ const marksOf = (v: unknown): SetupMarks => {
     return { no_documents: m.no_documents === true, no_checkins: m.no_checkins === true };
 };
 
-const toRecord = (r: ProjectRow): ProjectRecord => ({
+type BudgetRow = { amount: number | string | null; currency: string | null; note: string | null };
+
+/** The budget comes from project_budgets, which the database only returns to those who may see it. */
+const toRecord = (r: ProjectRow, budget: BudgetRow | null = null, canSeeBudget = false): ProjectRecord => ({
     id: r.id,
     companyId: r.company_id,
     name: r.name,
@@ -68,9 +69,11 @@ const toRecord = (r: ProjectRow): ProjectRecord => ({
     clientTimezone: r.client_timezone,
     scopeSummary: r.scope_summary,
     deliverables: Array.isArray(r.deliverables) ? (r.deliverables as unknown[]).filter((d): d is string => typeof d === "string") : [],
-    budgetAmount: r.budget_amount === null ? null : Number(r.budget_amount),
-    budgetCurrency: r.budget_currency,
-    budgetNote: r.budget,
+    budgetAmount: canSeeBudget && budget?.amount != null ? Number(budget.amount) : null,
+    budgetCurrency: canSeeBudget ? (budget?.currency ?? null) : null,
+    budgetNote: canSeeBudget ? (budget?.note ?? null) : null,
+    budgetVisibility: r.budget_visibility ?? null,
+    canSeeBudget,
     setupMarks: marksOf(r.setup_marks),
     documentUploaders: r.document_uploaders ?? null,
     planChanges: r.plan_changes ?? null,
@@ -94,9 +97,6 @@ const toRow = (p: Partial<Omit<NewProjectRecord, "companyId" | "createdBy">>) =>
     if (p.clientTimezone !== undefined) row.client_timezone = p.clientTimezone;
     if (p.scopeSummary !== undefined) row.scope_summary = p.scopeSummary;
     if (p.deliverables !== undefined) row.deliverables = p.deliverables;
-    if (p.budgetAmount !== undefined) row.budget_amount = p.budgetAmount;
-    if (p.budgetCurrency !== undefined) row.budget_currency = p.budgetCurrency;
-    if (p.budgetNote !== undefined) row.budget = p.budgetNote;
     if (p.source !== undefined) row.source = p.source;
     return row;
 };
@@ -133,7 +133,7 @@ export class SupabaseProjectRepository implements ProjectRepository {
 
     async listByCompany(companyId: string): Promise<ProjectRecord[]> {
         const { data, error } = await this.db.from("projects").select(PROJECT_COLUMNS).eq("company_id", companyId).order("updated_at", { ascending: false });
-        return error || !data ? [] : (data as ProjectRow[]).map(toRecord);
+        return error || !data ? [] : (data as ProjectRow[]).map((r) => toRecord(r));
     }
 
     async listRows(companyId: string): Promise<ProjectListRow[]> {
@@ -159,8 +159,43 @@ export class SupabaseProjectRepository implements ProjectRepository {
     }
 
     async findById(projectId: string): Promise<ProjectRecord | null> {
-        const { data, error } = await this.db.from("projects").select(PROJECT_COLUMNS).eq("id", projectId).maybeSingle();
-        return error || !data ? null : toRecord(data as ProjectRow);
+        const [row, budget, can] = await Promise.all([
+            this.db.from("projects").select(PROJECT_COLUMNS).eq("id", projectId).maybeSingle(),
+            this.db.from("project_budgets").select("amount, currency, note").eq("project_id", projectId).maybeSingle(),
+            this.db.rpc("can_see_budget", { p_project: projectId }),
+        ]);
+        return row.error || !row.data ? null : toRecord(row.data as ProjectRow, (budget.data as BudgetRow | null) ?? null, can.data === true);
+    }
+
+    /** Saves the budget when this person may; otherwise nothing is written and the database would refuse anyway. */
+    async saveBudget(projectId: string, companyId: string, b: { amount: number | null; currency: string | null; note: string | null }, by: string): Promise<Result<null>> {
+        const { data: can } = await this.db.rpc("can_see_budget", { p_project: projectId });
+        if (can !== true) return ok(null);
+        const empty = b.amount === null && !b.note;
+        const { error } = empty
+            ? await this.db.from("project_budgets").delete().eq("project_id", projectId)
+            : await this.db.from("project_budgets").upsert({ project_id: projectId, company_id: companyId, amount: b.amount, currency: b.amount === null ? null : b.currency, note: b.note, updated_by: by, updated_at: new Date().toISOString() });
+        return error ? fail("update_failed", "We couldn't save the budget. Please try again.") : ok(null);
+    }
+
+    /** A single budget read from the project's documents becomes its budget, even when the PM can't see it. */
+    async adoptReadingBudget(projectId: string): Promise<void> {
+        await this.db.rpc("adopt_reading_budget", { p_project: projectId });
+    }
+
+    async canSeeDraftBudget(companyId: string): Promise<boolean> {
+        const { data } = await this.db.rpc("can_see_draft_budget", { p_company: companyId });
+        return data === true;
+    }
+
+    async setBudgetVisibility(projectId: string, rule: ProjectRecord["budgetVisibility"]): Promise<Result<null>> {
+        const { data, error } = await this.db.rpc("set_budget_visibility", { p_project: projectId, p_rule: rule });
+        const r = data as { ok?: boolean; reason?: string } | null;
+        if (error || !r) return fail("error", "We couldn't save that. Please try again.");
+        if (r.ok) return ok(null);
+        return r.reason === "not_budget_holder"
+            ? fail("not_budget_holder", "Only people who already see the budget can change who sees it.")
+            : fail("not_pm", "Only the project's PM or an Admin can change this.");
     }
 
     async create(input: NewProjectRecord): Promise<Result<{ id: string }>> {

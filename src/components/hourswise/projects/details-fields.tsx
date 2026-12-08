@@ -60,7 +60,10 @@ export const DetailsFields = ({
     workingHours,
     otherProjectNames = [],
     clientName,
+    showBudget = true,
 }: {
+    /** False for people who don't see budgets (budget visibility): the section is left out and nothing is sent. */
+    showBudget?: boolean;
     values: DetailsValues;
     onChange: <K extends keyof DetailsValues>(key: K, value: DetailsValues[K]) => void;
     kind: "client" | "internal" | null;
@@ -196,7 +199,8 @@ export const DetailsFields = ({
                 </div>
             </Section>
 
-            <Section id="budget" title="Budget" description="Always internal only. Clients never see it.">
+            {showBudget && (
+            <Section id="budget" title="Budget" description="Only the people your workspace lets see budgets see it. Clients never do.">
                 {budgetChoices.length > 1 && (
                     <div className="flex flex-col gap-2 rounded-xl bg-warning-primary p-3.5 ring-1 ring-secondary ring-inset">
                         <p className="text-sm font-semibold text-primary">Your documents give {budgetChoices.length} different budgets. Choose one.</p>
@@ -245,6 +249,7 @@ export const DetailsFields = ({
                     maxLength={200}
                 />
             </Section>
+            )}
         </div>
     );
 };

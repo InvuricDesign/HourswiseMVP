@@ -171,6 +171,8 @@ export const governanceDefaultsSchema = z.object({
     escalationDays: z.number().int().min(1, "Use 1 to 30 working days.").max(30, "Use 1 to 30 working days."),
     /** M07.07.S2 client approval for plan changes; a project can override it. Older settings default to PM decides. */
     planChanges: z.enum(["pm_decides", "change_request", "inform_only"]).default("pm_decides"),
+    /** Who sees project budgets besides Admins and Leadership (Ankit, 8 Dec 2026). Projects can override it. */
+    budgetVisibility: z.enum(["admins", "pms", "team"]).default("admins"),
 });
 export const PLAN_CHANGE_OPTIONS = ["pm_decides", "change_request", "inform_only"] as const;
 export type PlanChangePolicy = (typeof PLAN_CHANGE_OPTIONS)[number];
@@ -228,6 +230,7 @@ export class WorkspaceConfig {
                       },
                       escalationDays: 3,
                       planChanges: "pm_decides",
+                      budgetVisibility: "admins",
                   },
             projects.success ? projects.data : { whoCanCreate: "all", creators: [], documentVisibility: "internal", uploaders: "pms_and_members" },
         );

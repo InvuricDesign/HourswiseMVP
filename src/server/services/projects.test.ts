@@ -256,8 +256,8 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
     const company = { id: "c1", name: "Invuric", role: "admin", timezone: "Asia/Kolkata" } as never;
     const files: StoredFile[] = [{ path: "c1/drafts/d1/x-SOW.pdf", fileName: "SOW.pdf", mimeType: "application/pdf", sizeBytes: 10 }];
 
-    const make = (opts: { room?: boolean; values?: object; nearMatch?: boolean; aiOk?: boolean } = {}) => {
-        const calls = { ai: 0, created: 0, addToProject: [] as string[], invites: [] as string[], clientInvites: [] as string[], draftDeleted: false, linked: false };
+    const make = (opts: { room?: boolean; values?: object; nearMatch?: boolean; aiOk?: boolean; seesBudget?: boolean; budget?: object } = {}) => {
+        const calls = { ai: 0, created: 0, addToProject: [] as string[], invites: [] as string[], clientInvites: [] as string[], draftDeleted: false, linked: false, budget: null as object | null, adopted: false };
         const readings: (StoredReading & { storagePath: string })[] = [];
         let draftValues: object = opts.values ?? {};
         const repo = {
@@ -280,6 +280,14 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
                 return ok({ id: "p-new" });
             },
             findById: async () => ({ id: "p-new", clientOrgId: ORG }),
+            saveBudget: async (_p: string, _c: string, b: object) => {
+                calls.budget = b;
+                return ok(null);
+            },
+            adoptReadingBudget: async () => {
+                calls.adopted = true;
+            },
+            canSeeDraftBudget: async () => opts.seesBudget ?? true,
             attachDocuments: async () => ok(files.map((f) => ({ path: f.path, id: "doc1" }))),
             linkReadings: async () => {
                 calls.linked = true;
@@ -291,7 +299,14 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
             status: async () => (opts.aiOk === false ? { available: false, reason: "disabled", message: "AI is off." } : { available: true }),
             askJSON: async () => {
                 calls.ai++;
-                return { ok: true, data: reading({ projectName: { value: "Flick Connect", where: "page 1", confidence: "high" } }), model: "m" };
+                return {
+                    ok: true,
+                    data: reading({
+                        projectName: { value: "Flick Connect", where: "page 1", confidence: "high" },
+                        ...(opts.budget ? { budgets: [{ amount: 48000, currency: "USD", asWritten: "$48,000", where: "page 4", confidence: "high" }], gaps: [{ type: "unclear", text: "Payment milestones are not stated", where: ["page 4"], importance: "important" }] } : {}),
+                    }),
+                    model: "m",
+                };
             },
         };
         const reader = { load: async (f: StoredFile) => ({ ok: true, doc: { name: f.fileName, kind: "text", text: "SOW text" } }) };
@@ -377,6 +392,23 @@ assert(overlap !== null && overlap.minutes === 270 && overlap.from === "13:30", 
 
     const keepSuggestion: FillResult | null = first.ok ? first.data.fill : null;
     assert(keepSuggestion !== null && keepSuggestion.suggestions.name?.source === "SOW.pdf, page 1", "the fill keeps where each suggestion came from");
+
+    /* --------------------------- Budget visibility (8 Dec 2026) --------------------------- */
+    const holder = make({ values: { name: "" }, budget: {} });
+    const seen = await holder.svc.fillFromDocuments(user, company, "d1");
+    assert(seen.ok && seen.data.values.budgetAmount === "48000", "someone who may see budgets gets the budget filled from the SOW");
+    const hidden = make({ values: { name: "" }, budget: {}, seesBudget: false });
+    const notSeen = await hidden.svc.fillFromDocuments(user, company, "d1");
+    assert(
+        notSeen.ok && notSeen.data.values.budgetAmount === "" && notSeen.data.fill.budgetChoices.length === 0 && !JSON.stringify(notSeen.data.fill).includes("48"),
+        "someone who may not see budgets never gets the budget or money gaps from the SOW, not even in the fill",
+    );
+    await hidden.svc.saveDraft("d1", "details", { ...(notSeen.ok ? notSeen.data.values : ({} as never)), budgetAmount: "99", budgetNote: "x" }, "c1");
+    const kept = await hidden.svc.draft("c1", "d1");
+    assert(kept?.values.budgetAmount === "" && kept?.values.budgetNote === "", "a budget typed by someone who may not see it is not kept in the draft");
+    const withDocs = make({ values: { ...full, budgetAmount: "48000", budgetCurrency: "USD" } });
+    await withDocs.svc.create(user, company, "d1");
+    assert(JSON.stringify(withDocs.calls.budget) === JSON.stringify({ amount: 48000, currency: "USD", note: null }) && withDocs.calls.adopted, "Create saves the budget apart from the project and keeps a single SOW budget for budget holders");
 
     console.log(failed ? `\n${failed} project checks failed` : "\nall project checks passed");
 })();

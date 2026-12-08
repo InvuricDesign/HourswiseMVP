@@ -28,6 +28,9 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
             otherProjectNames={rows.filter((r) => r.id !== p.id && !r.archivedAt).map((r) => r.name)}
             clientPeople={(team?.members ?? []).filter((m) => m.role === "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email }))}
             health={readHealthSettings(p.healthSettings)}
+            canSeeBudget={p.canSeeBudget}
+            budgetVisibility={p.budgetVisibility}
+            workspaceBudgetRule={config.governance.budgetVisibility}
             initial={{
                 name: p.name,
                 scopeSummary: p.scopeSummary ?? "",

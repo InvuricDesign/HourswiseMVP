@@ -289,6 +289,10 @@ const DocumentRowView = ({ data, d }: { data: DocumentsData; d: DocumentsData["d
                     <Chip className="bg-success-primary text-success-primary ring-success_subtle">
                         <Eye className="size-3" /> Client visible
                     </Chip>
+                ) : d.visibility === "restricted" ? (
+                    <Chip className="bg-warning-primary text-warning-primary ring-warning-200">
+                        <Lock01 className="size-3" /> Budget holders only
+                    </Chip>
                 ) : (
                     <Chip className="bg-secondary text-secondary ring-secondary">
                         <Lock01 className="size-3" /> Internal only

@@ -15,12 +15,13 @@ export default async function ProjectSetupPage({ params, searchParams }: { param
     const [{ draftId }, { step, skipped }] = await Promise.all([params, searchParams]);
     if (!UUID.test(draftId)) notFound();
     const { user, company, config, services } = await requireWorkspace();
-    const [draft, people, clients, ai, rows] = await Promise.all([
+    const [draft, people, clients, ai, rows, seesBudget] = await Promise.all([
         services.projects.draft(company.id, draftId),
         services.projects.setupPeople(company.id),
         services.clients.list(company.id),
         services.projects.aiStatus(company.id),
         services.projects.rows(company.id),
+        services.projects.canSeeDraftBudget(company.id),
     ]);
     if (!draft) notFound();
 
@@ -31,6 +32,7 @@ export default async function ProjectSetupPage({ params, searchParams }: { param
     return (
         <PageFrame title="New project" description="A few short steps. Skip what you don't know yet; it becomes a setup item on the project.">
             <ProjectSetup
+                showBudget={seesBudget}
                 draftId={draft.id}
                 initialStep={isSetupStep(step) ? step : draft.step}
                 initialValues={values}

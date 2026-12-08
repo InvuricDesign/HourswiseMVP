@@ -1,5 +1,5 @@
 import { WorkspaceConfig, type CompanyRecord } from "@/server/domain/company";
-import { type StoredReading, suggestDocType } from "@/server/domain/document-reading";
+import { type StoredReading, mentionsMoney, suggestDocType } from "@/server/domain/document-reading";
 import {
     COMPARE_SYSTEM,
     type Comparison,
@@ -177,7 +177,7 @@ export class DocumentService {
         return this.docs.audience(projectId);
     }
 
-    async setVisibility(user: AuthUser, documentId: string, visibility: "internal" | "client") {
+    async setVisibility(user: AuthUser, documentId: string, visibility: "internal" | "client" | "restricted") {
         return this.answered(user, await this.docs.setVisibility(documentId, visibility), documentId, "visibility", visibility);
     }
 
@@ -265,9 +265,10 @@ export class DocumentService {
     }
 
     async summary(projectId: string): Promise<ProjectSummary> {
-        const [{ docs, readings, current }, corrections] = await Promise.all([this.currentReadings(projectId), this.docs.corrections(projectId)]);
+        const [{ docs, readings, current }, corrections, project] = await Promise.all([this.currentReadings(projectId), this.docs.corrections(projectId), this.projects.findById(projectId)]);
         const usable = current.filter((c) => c.reading?.outcome === "read" && c.reading.reading).map((c) => ({ fileName: c.doc.title, reading: c.reading!.reading! }));
-        const parts = summaryParts(aiParts(usable), corrections);
+        // Budget and payment terms show only to people who see the budget (budget visibility).
+        const parts = summaryParts(aiParts(usable), corrections).filter((p) => p.part !== "budget" || project?.canSeeBudget);
         return {
             parts,
             readDocuments: current.filter((c) => c.reading).map((c) => ({ documentId: c.doc.id, title: c.doc.title, fileName: currentVersion(c.doc)?.fileName ?? c.doc.title, state: readStateOf(c.doc, readings).state })),
@@ -361,6 +362,8 @@ export class DocumentService {
         if (!answer) return fail("invalid", "Type the answer.");
         const project = await this.projects.findById(projectId);
         if (!project) return fail("not_found", "We couldn't find that project.");
+        if (!project.canSeeBudget && mentionsMoney(answer))
+            return fail("budget_only", "This answer mentions money, which only people who see the budget can record. Leave the amount out, or ask an Admin to record it.");
         let resolvedField: Gap["resolvedField"] = null;
         let requirementId: string | null = null;
 
@@ -501,7 +504,9 @@ export class DocumentService {
         );
         if (!answer.ok) return fail(answer.reason, answer.message);
         await this.docs.saveComparison(a.id, b.id, a.projectId, a.companyId, user.id, answer.data);
-        return ok({ comparison: answer.data, cached: false });
+        // Money differences are kept for budget holders; others never see them, even on the first run.
+        const seesBudget = (await this.projects.findById(a.projectId))?.canSeeBudget ?? false;
+        return ok({ comparison: seesBudget ? answer.data : { differences: answer.data.differences.filter((d) => d.area !== "budget") }, cached: false });
     }
 
     /** Text of a version for the side by side fallback (PDFs and images open in the browser instead). */
