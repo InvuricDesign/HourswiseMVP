@@ -16,7 +16,7 @@ export const LeaveWorkspace = ({
 }: {
     workspaceName: string;
     lastAdmin: boolean;
-    footprint: { projectId: string; projectName: string; role: string; onlyPm: boolean }[];
+    footprint: { projectId: string; projectName: string; role: string; onlyPm: boolean; openTasks?: number; openActions?: number }[];
     candidates: Record<string, { userId: string; name: string }[]>;
 }) => {
     const [picks, setPicks] = useState<Record<string, string>>({});
@@ -36,6 +36,8 @@ export const LeaveWorkspace = ({
                     {footprint.length === 0
                         ? "You're not on any project here."
                         : `You're on ${footprint.length} ${footprint.length === 1 ? "project" : "projects"}. You'll leave all of them.`}
+                    {footprint.some((f) => f.openTasks || f.openActions) &&
+                        " Your open tasks and actions become Unassigned, and the PM sees them in Needs your attention."}
                 </p>
             )}
             {error && <FormAlert>{error}</FormAlert>}

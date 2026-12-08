@@ -192,7 +192,7 @@ export class WorkloadService {
             out.push({
                 key: `unassigned:${projectId}`,
                 type: "unassigned",
-                title: `${list.length} task${list.length > 1 ? "s start" : " starts"} soon with no owner`,
+                title: `${list.length} task${list.length > 1 ? "s have" : " has"} no owner`,
                 detail:
                     list
                         .slice(0, 3)

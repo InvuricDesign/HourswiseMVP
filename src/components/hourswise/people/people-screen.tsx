@@ -517,13 +517,36 @@ const RemoveDialog = ({
     onClose: () => void;
     onDone: (text: string) => void;
 }) => {
-    const [footprint, setFootprint] = useState<{ projectId: string; projectName: string; role: string; onlyPm: boolean }[] | null>(null);
+    const [footprint, setFootprint] = useState<
+        | {
+              projectId: string;
+              projectName: string;
+              role: string;
+              onlyPm: boolean;
+              openTasks: number;
+              openActions: number;
+              owners: { userId: string; name: string }[];
+          }[]
+        | null
+    >(null);
     const [picks, setPicks] = useState<Record<string, string>>({});
+    const [owners, setOwners] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
 
     useEffect(() => {
-        if (preview) return setFootprint(member.projects.map((p) => ({ projectId: p.id, projectName: p.name, role: p.role, onlyPm: p.role === "pm" })));
+        if (preview)
+            return setFootprint(
+                member.projects.map((p, i) => ({
+                    projectId: p.id,
+                    projectName: p.name,
+                    role: p.role,
+                    onlyPm: p.role === "pm",
+                    openTasks: i === 0 ? 4 : 0,
+                    openActions: i === 0 ? 1 : 0,
+                    owners: candidates.slice(0, 3).map((c) => ({ userId: c.userId, name: c.name ?? c.email })),
+                })),
+            );
         let live = true;
         footprintAction(member.userId)
             .then((f) => live && setFootprint(f))
@@ -531,7 +554,7 @@ const RemoveDialog = ({
         return () => {
             live = false;
         };
-    }, [member, preview]);
+    }, [member, preview, candidates]);
 
     const lonely = (footprint ?? []).filter((f) => f.onlyPm);
     const ready = footprint !== null && lonely.every((f) => picks[f.projectId]);
@@ -556,7 +579,7 @@ const RemoveDialog = ({
                         onClick={() =>
                             !preview &&
                             start(async () => {
-                                const r = await removeMemberAction(member.userId, picks).catch(() => ({
+                                const r = await removeMemberAction(member.userId, picks, owners).catch(() => ({
                                     ok: false as const,
                                     message: "We couldn't reach Hourswise. Try again.",
                                 }));
@@ -579,7 +602,6 @@ const RemoveDialog = ({
                         {footprint.length === 0
                             ? "Not on any project."
                             : `On ${footprint.length} ${footprint.length === 1 ? "project" : "projects"}${led ? `, PM of ${led}` : ""}.`}{" "}
-                        Open tasks and actions are listed here once tasks have owners (Spec B).
                     </p>
                     {lonely.map((f) => (
                         <Select
@@ -591,6 +613,32 @@ const RemoveDialog = ({
                             hint={candidates.length === 0 ? "No one else can lead it yet. Invite someone first." : "A project always needs a PM."}
                         />
                     ))}
+                    {footprint
+                        .filter((f) => f.openTasks > 0 || f.openActions > 0)
+                        .map((f) => {
+                            const newPm = picks[f.projectId];
+                            const choices = [...f.owners];
+                            if (newPm && !choices.some((c) => c.userId === newPm)) {
+                                const c = candidates.find((x) => x.userId === newPm);
+                                if (c) choices.unshift({ userId: c.userId, name: c.name ?? c.email });
+                            }
+                            const count = [
+                                f.openTasks ? `${f.openTasks} open ${f.openTasks === 1 ? "task" : "tasks"}` : null,
+                                f.openActions ? `${f.openActions} ${f.openActions === 1 ? "action" : "actions"}` : null,
+                            ]
+                                .filter(Boolean)
+                                .join(", ");
+                            return (
+                                <Select
+                                    key={`o${f.projectId}`}
+                                    label={`${count} on ${f.projectName}: give them to`}
+                                    value={owners[f.projectId] ?? ""}
+                                    onChange={(v) => setOwners((x) => ({ ...x, [f.projectId]: v }))}
+                                    options={[{ value: "", label: "Leave unassigned" }, ...choices.map((c) => ({ value: c.userId, label: c.name }))]}
+                                    hint="Unassigned work shows in the PM's Needs your attention."
+                                />
+                            );
+                        })}
                 </>
             )}
         </Sheet>

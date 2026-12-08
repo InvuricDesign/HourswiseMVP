@@ -77,7 +77,7 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 - [x] M05.01.S2 tests: run the 10 mock SOWs through real AI on Ankit's Mac (`npm run ai-check -- --steps extract`) and confirm every PASS line (8 Dec 2026: first run 17 of 20; the reading prompt now shows the answer shape, long SOWs get room, dates written as words are understood; second run 20 of 20, PR #15).
 - [x] M05.00: the Health and Progress columns show real values (needs M05.05 health rules and M07 task status; today every project honestly shows Not enough data and "No baseline" or "Not tracked yet"). (verified at close out, 8 Dec 2026)
 - [x] M05.00 and M05.10: the Archived tab lists archived projects (the tab, its empty state and the archived_at field exist; Archive and Restore are built in M05.10). (verified at close out, 8 Dec 2026)
-- [ ] M05.03: the Check-ins setup item ticks when check-ins are turned on (Spec C, M09); today it can only be marked "Not using check-ins".
+- [x] M05.03: the Check-ins setup item ticks when check-ins are turned on (Spec C, M09); today it can only be marked "Not using check-ins". (close out fix, 8 Dec 2026)
 - [ ] M05.01 step 4: invites sent at Create arrive by email (needs real email; the invites are created and Copy invite link works from People and the project Team page).
 - [x] M05.01.S1 test 3 for real: with 2 active projects on Free, New project shows the limit message (Ankit's workspace is at 2 of 2 today, so it shows; creating a third needs Archive, M05.10, or a higher test limit). (verified at close out, 8 Dec 2026)
 
@@ -85,15 +85,15 @@ M03 is built. These need someone other than Ankit to accept an invite. Copy invi
 
 - [x] M04.05.S1: Given one Off track and three On track projects, when leadership opens Home, then the Off track project is first. (verified at close out, 8 Dec 2026)
 - [x] M04.05.S1: Given a project with no baseline, when shown, then its health is Not enough data. (The frame shows Not enough data for every project until M05.05 ships.) (verified at close out, 8 Dec 2026)
-- [ ] M04.03 Internal Leadership version: projects that turned red or amber appear in Needs your attention (needs health, M05.05).
-- [ ] M04.05: project cards show progress against the baseline (needs task statuses, M07).
+- [x] M04.03 Internal Leadership version: projects that turned red or amber appear in Needs your attention (needs health, M05.05). (close out fix, 8 Dec 2026)
+- [x] M04.05: project cards show progress against the baseline (needs task statuses, M07). (close out fix, 8 Dec 2026)
 
 ### M05.07 Project assistant
 
 Home's start box (M04.01) already answers from what Hourswise knows (status, dates, PM, next milestone, setup left) and says when no blockers are recorded; the assistant's full answers replace those cards.
 
 
-- [ ] M04.01.S1: Given "what's blocked on Flick Connect", when submitted, then a short answer lists blockers with links, using only data the person can see. (Also needs M10.)
+- [x] M04.01.S1: Given "what's blocked on Flick Connect", when submitted, then a short answer lists blockers with links, using only data the person can see. (Also needs M10.) (close out fix, 8 Dec 2026)
 - [x] M04.01.S1 test 2: a question about a project you are not on answers "I can't see a project called that." (The frame already refuses unknown projects for actions.) (verified at close out, 8 Dec 2026)
 
 ### M06.01 Upload documents
@@ -104,21 +104,21 @@ Home's start box (M04.01) already answers from what Hourswise knows (status, dat
 
 Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These are the follow ups in Home and People that use them, next in line.
 
-- [ ] M03.06.S1: Given a removed member with open tasks, when removal is confirmed with Leave unassigned, then those tasks show as Unassigned and appear in Needs your attention.
-- [ ] M03.07.S1 test 1: remove a Team Member with open tasks, reassign to another member: tasks move, history shows the change.
+- [x] M03.06.S1: Given a removed member with open tasks, when removal is confirmed with Leave unassigned, then those tasks show as Unassigned and appear in Needs your attention. (close out fix, 8 Dec 2026)
+- [x] M03.07.S1 test 1: remove a Team Member with open tasks, reassign to another member: tasks move, history shows the change. (close out fix, 8 Dec 2026)
 - [x] M04.03.S1: Unassigned tasks or actions appear as attention item type 7. (verified at close out, 8 Dec 2026)
 - [x] M04.04.S1: My work lists tasks assigned to the person (8 Dec 2026: plan items the person owns, across projects; Spec C adds check-ins, actions and approvals).
-- [ ] M04.03 Internal Leadership version: missed milestones (milestones have no done status until tasks have owners and statuses).
+- [x] M04.03 Internal Leadership version: missed milestones (milestones have no done status until tasks have owners and statuses). (close out fix, 8 Dec 2026)
 - [x] M04.04 PM version: My work's fourth group, Requests I'm chasing (needs client actions, Spec D). (verified at close out, 8 Dec 2026)
-- [ ] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs).
+- [x] M03.07: the Remove dialog lists open tasks and actions ("12 open tasks, 3 actions") and lets the Admin pick a new owner for each group (today it lists projects and asks for new PMs). (close out fix, 8 Dec 2026)
 
 ### Spec B part 2 (M06), built 9 Dec 2026: what can't pass yet
 
 - [x] M06.04 and M06.05 with real AI on Ankit's Mac (`npm run ai-check -- --steps extract`): the 32 page SOW is read without being cut off; the contradictory SOW gives a Conflicting gap per contradiction (dates, fees, deliverable count, Tally in and out of scope); the long messy SOW gives 10 requirements, not 20 (8 Dec 2026, second run).
 - [x] M06.04: Given a read SOW, when the PM drafts a plan, then no new document read happens (8 Dec 2026, M07.05: the draft uses the project summary; unit test and the AI check's plan step confirm one AI run and no file).
-- [ ] M06.05: the project overview's Needs attention shows the count of gaps that block start (the count exists; the overview is rebuilt in M05.05).
+- [x] M06.05: the project overview's Needs attention shows the count of gaps that block start (the count exists; the overview is rebuilt in M05.05). (close out fix, 8 Dec 2026)
 - [x] M06.07: a requirement with no task is listed as an outstanding planning item at approval (8 Dec 2026, M07.07).
-- [ ] M06.07: Delivered is set when all linked tasks are Done (task statuses exist since M07; the automatic update comes with progress, M08).
+- [x] M06.07: Delivered is set when all linked tasks are Done (task statuses exist since M07; the automatic update comes with progress, M08). (close out fix, 8 Dec 2026)
 - [x] M06.03: Given an internal document, when a client user opens Documents in the portal, then it is not listed and its link returns no file (the database already refuses it; the portal screen is Spec D, M14). (verified at close out, 8 Dec 2026)
 - [x] M06.01: client uploads through the portal are client visible and marked From client (Spec D, M14; the field and its rule exist). (verified at close out, 8 Dec 2026)
 - [x] M06.06: the client answers each question in the portal and the PM is notified (Spec D, M14). Copy for email works today. (verified at close out, 8 Dec 2026)
@@ -138,7 +138,7 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [x] M07.04 (answered by Ankit 8 Dec 2026): Team Members view the plan by default and can edit it only when given permission. Built: the "Can edit the plan" switch per person on the project's Team page. Baseline changes stay with PMs and Admins.
 - [ ] M05.07: the assistant's first words within 3 seconds (streaming). Today the whole answer arrives at once, usually in 3 to 8 seconds, with a "Looking through the project" line meanwhile.
 - [ ] M05.07: opening the assistant from the Home start box ("ask about Flick..."). Today it opens from Ask on every project page.
-- [ ] M05.07, M05.06: decision log entries, client actions and the risk register as sources (Spec C and D). Today: documents with page, plan items, open gaps, setup and health.
+- [x] M05.07, M05.06: decision log entries, client actions and the risk register as sources (Spec C and D). Today: documents with page, plan items, open gaps, setup and health. (close out fix, 8 Dec 2026)
 - [x] M05.08: Add as action item (8 Dec 2026: opens the Actions tab with the step filled in).
 
 ## Waiting on Spec C
@@ -149,10 +149,10 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [x] M05.05: health recalculated at least hourly in the background. Today it is worked out every time it is shown, so it is never older than the page. (verified at close out, 8 Dec 2026)
 
 - [x] M02.03.S1: Given new check-in defaults, when a PM creates a project, then its check-ins start with those settings. (verified at close out, 8 Dec 2026)
-- [ ] M04.02.S1: checklist item "Turn on daily check-ins" ticks itself.
-- [ ] M04.02 acceptance: Given all items done, when Home loads, then "You're all set" shows once and the card is gone afterwards (built and unit tested; can't complete for real until the check-ins item can tick).
+- [x] M04.02.S1: checklist item "Turn on daily check-ins" ticks itself. (close out fix, 8 Dec 2026)
+- [x] M04.02 acceptance: Given all items done, when Home loads, then "You're all set" shows once and the card is gone afterwards (built and unit tested; can't complete for real until the check-ins item can tick). (close out fix, 8 Dec 2026)
 - [x] M04.03.S1: check-ins missed today (type 5) and stale tasks (type 6) appear, ordered and grouped per project. (verified at close out, 8 Dec 2026)
-- [ ] M04.03.S1 Team Member version: check-in due today.
+- [x] M04.03.S1 Team Member version: check-in due today. (close out fix, 8 Dec 2026)
 - [x] M04.04.S1: Given a task set to Done inline, when saved, then the project's progress updates and the PM's feed shows it. (verified at close out, 8 Dec 2026)
 - [ ] M04.04.S1: Today's check-in opens in place.
 
@@ -161,9 +161,9 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [x] M05.05 test 2: Given a red blocker on a non critical task, then At risk; on the critical path, Off track (rules built and unit tested; blockers arrive with M10). (verified at close out, 8 Dec 2026)
 
 - [x] M04.03.S1: red blocker on my project (type 2) appears; given a blocker resolved inside the project, when Home refreshes, then its item is gone. (verified at close out, 8 Dec 2026)
-- [ ] M04.05: project cards count red items (shows 0 until risks and issues exist).
+- [x] M04.05: project cards count red items (shows 0 until risks and issues exist). (close out fix, 8 Dec 2026)
 - [x] M04.04.S1: Given Blocked chosen, when a reason is entered, then a blocker exists on that task and the PM sees it in Needs your attention. (verified at close out, 8 Dec 2026)
-- [ ] M04.03.S1 Team Member version: blockers I raised that are still open.
+- [x] M04.03.S1 Team Member version: blockers I raised that are still open. (close out fix, 8 Dec 2026)
 
 ## Waiting on Spec D
 
@@ -172,7 +172,7 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M08.05: the end of day summary also arrives in the PM's daily digest (M13.02). Today it shows on the Progress feed and as an in app notification.
 
 - [x] M02.04.S1: resolved by Ankit (8 Dec 2026): every project follows the workspace defaults unless its PM overrides a setting, so a changed default reaches projects that haven't overridden it.
-- [ ] M04.03.S1 Internal Leadership version: escalations sent to clients this week.
+- [x] M04.03.S1 Internal Leadership version: escalations sent to clients this week. (close out fix, 8 Dec 2026)
 
 ### M14 Client portal
 
@@ -202,7 +202,7 @@ Still open:
 - [ ] M13.02: reports shared this week in the client digest (M15.04).
 - [ ] M13.02: the AI end of day summary in the team digest (leadership digests include it today).
 - [ ] M13.03: overdue counts in Health, My work and the portal use the workspace calendar; the client's holidays are counted in the escalation prompt, the Escalate dialog and digests.
-- [ ] M13.03 Internal Leadership version of Needs your attention: escalations sent to clients this week (the leadership digest lists them today).
+- [x] M13.03 Internal Leadership version of Needs your attention: escalations sent to clients this week (the leadership digest lists them today). (close out fix, 8 Dec 2026)
 - [ ] M13.04: invite a contact as a client user straight from Stakeholders (today: from the Team page).
 - [ ] M13.05: replies to emails sent from Hourswise arrive in the PM's inbox only; receiving them into Hourswise comes with integrations (Spec E).
 - [ ] M13.06: calendar busy times (Decision: integrations, Spec E).

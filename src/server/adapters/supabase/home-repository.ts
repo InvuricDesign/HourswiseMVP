@@ -27,6 +27,7 @@ type Row = {
     health_settings: unknown;
     client_people: number | null;
     setup_marks: unknown;
+    check_ins_on?: boolean;
 };
 
 /** Home (Spec A, M04): one read of the visible projects, the checklist facts, and per person state. */
@@ -57,6 +58,7 @@ export class SupabaseHomeRepository implements HomeRepository {
             healthSettings: r.health_settings ?? {},
             clientPeople: Number(r.client_people) || 0,
             setupMarks: (r.setup_marks ?? {}) as HomeProject["setupMarks"],
+            checkInsOn: r.check_ins_on === true,
         }));
     }
 

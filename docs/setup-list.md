@@ -29,9 +29,9 @@ Items that now pass are ticked there with "verified at close out". What is left 
 | B6 | Project assistant streaming its first words within 3 seconds. | Streaming responses end to end (M05.07). |
 | B7 | Payments (later): a payment only changes which plan a workspace points to. | Payment provider (M19.04). |
 
-## C. Gaps found in the code at close out (built later than the screens that need them)
+## C. Gaps found in the code at close out: all fixed 8 December 2026
 
-These acceptance criteria were waiting on a later module. The module now exists, but the link back was never made. All are code only; Claude can fix them before human testing.
+These acceptance criteria were waiting on a later module that now exists; the links back are made (migration `20261224090000_close_out_gaps.sql`, unit tests in home and insights tests, `scripts/e2e/close-out-screens.mjs`, database check `supabase/checks/20261224090000_close_out_gaps.sql`). Handing tasks to a second person when removing someone is listed for human testing.
 
 | # | Gap | Spec |
 | --- | --- | --- |

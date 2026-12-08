@@ -70,6 +70,8 @@ export type HealthView = {
         daysAhead: number | null;
     };
     nextMilestones: NextMilestone[];
+    /** Red blockers open on the project (Home cards, M04.05). */
+    redItems?: number;
     computedAt: string;
 };
 
@@ -143,6 +145,7 @@ export function projectHealth(input: HealthInput): HealthView {
             startsIn,
             progress: { planned: null, actual: null, forecastEnd, baselineEnd: null, daysAhead: null },
             nextMilestones: nextMilestones(null),
+            redItems: (input.blockers ?? []).filter((b) => b.red).length,
             computedAt: now,
         };
     }
@@ -210,6 +213,7 @@ export function projectHealth(input: HealthInput): HealthView {
         startsIn,
         progress: { planned: plannedPct, actual: actualPct, forecastEnd, baselineEnd, daysAhead: slip === null ? null : -slip },
         nextMilestones: nextMilestones(input.baseline),
+        redItems: (input.blockers ?? []).filter((b) => b.red).length,
         computedAt: now,
     };
 }

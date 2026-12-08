@@ -309,6 +309,7 @@ export class SupabaseProjectRepository implements ProjectRepository {
             clientPeople: Number(d.client_people) || 0,
             hasBaseline: d.has_baseline === true,
             marks: marksOf(d.marks),
+            checkInsOn: d.check_ins_on === true,
         };
     }
 
