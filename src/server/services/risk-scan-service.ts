@@ -143,7 +143,7 @@ export class RiskScanService {
         // Nothing changed since the last scan: show it again, without AI (and without suggesting dismissed ones).
         if (last && last.factsHash === hash) return ok(this.view(last.suggestions, last.facts, last.createdAt, true));
         const res = await this.ai.askJSON(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "risk_scan", inputRef: `${projectId}:${hash}` },
+            { companyId: ctx.company.id, userId: ctx.user.id, feature: "risk_scan", inputRef: `${projectId}:${hash}`, projectId },
             {
                 system: SCAN_SYSTEM,
                 prompt: [

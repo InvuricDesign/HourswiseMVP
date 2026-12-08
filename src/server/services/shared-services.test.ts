@@ -37,8 +37,17 @@ const assert = (c: boolean, m: string) => {
 
 async function main() {
     /* ---------------- limits (domain) ---------------- */
-    assert(creditsFor(10_000, 0) === 1 && creditsFor(0, 2_500) === 1, "credits: output weighted 4 to 1");
-    assert(creditsFor(1234, 567) === 0.35, "credits rounded to 2 decimals: " + creditsFor(1234, 567));
+    const weights = { sizes: { small: 1, medium: 2, large: 5 }, default: "medium", features: { home_start_box: "small", plan_draft: "large" } };
+    assert(
+        creditsFor("home_start_box", "success", weights) === 1 && creditsFor("plan_draft", "success", weights) === 5,
+        "M19.01: credits by the feature's size",
+    );
+    assert(creditsFor("risk_scan", "success", weights) === 2, "M19.01: a feature without a size uses the default size");
+    assert(creditsFor("plan_draft", "partial", weights) === 5, "M19.01: a partial run costs the full amount");
+    assert(
+        creditsFor("plan_draft", "failed", weights) === 0 && creditsFor("plan_draft", "success", weights, true) === 0,
+        "M19.01: failed and complimentary runs cost nothing",
+    );
     const eff = effectiveLimits({ active_projects: 2, ai_credits_per_month: null }, { active_projects: 5, ai_credits_per_month: 100 });
     assert(eff.active_projects === 5 && eff.ai_credits_per_month === 100, "overrides apply on top of the plan");
     assert(effectiveLimits({ active_projects: 2 }, { active_projects: null }).active_projects === null, "an override can lift a limit");
@@ -56,7 +65,7 @@ async function main() {
         workspaceName: "Acme",
     };
     let usage: Record<string, number> = { active_projects: 2, ai_credits_per_month: 3 };
-    const limits = new LimitsService({ planFor: async () => plan, usage: async () => usage });
+    const limits = new LimitsService({ planFor: async () => plan, usage: async () => usage, creditSettings: async () => weights });
     const projects = await limits.check("c1", "active_projects");
     assert(!projects.allowed && projects.message?.includes("2 of 2") === true, "project limit reached shows message");
     assert((await limits.check("c1", "ai_credits_per_month", 0)).allowed, "credits left: allowed");
@@ -90,7 +99,7 @@ async function main() {
     const schema = z.object({ a: z.number() });
 
     const first = await ai.askJSON(ctx, { system: "", prompt: "", schema });
-    assert(first.ok && runs.length === 1 && runs[0].credits === 0.3 && runs[0].outcome === "success", "run recorded with credits: " + JSON.stringify(runs[0]));
+    assert(first.ok && runs.length === 1 && runs[0].credits === 5 && runs[0].outcome === "success", "run recorded with credits: " + JSON.stringify(runs[0]));
 
     const [x, y] = await Promise.all([ai.askJSON(ctx, { system: "", prompt: "", schema }), ai.askJSON(ctx, { system: "", prompt: "", schema })]);
     assert(calls === 2 && x.ok && !y.ok && !y.ok && y.reason === "busy", "same action clicked twice: one run");
@@ -103,6 +112,10 @@ async function main() {
     usage = { ...usage, ai_credits_per_month: 10 };
     const spent = await ai.askJSON(ctx, { system: "", prompt: "", schema });
     assert(!spent.ok && spent.reason === "out_of_credits" && calls === 2, "out of credits: no call made");
+    assert(
+        !spent.ok && spent.message.includes("10 of 10 AI credits") && spent.message.includes("continue manually"),
+        "M19.03 AC: the AI step shows the limit message and manual work goes on",
+    );
     const onboarding = await ai.askJSON({ ...ctx, companyId: null, complimentary: true, inputRef: null }, { system: "", prompt: "", schema });
     assert(onboarding.ok && runs.at(-1)?.complimentary === true, "complimentary onboarding AI still runs and is marked complimentary");
     usage = { ...usage, ai_credits_per_month: 3 };
@@ -110,7 +123,7 @@ async function main() {
     respond = () => ({ ok: false, reason: "cut_off", message: "cut", model: "m", usage: { inputTokens: 2000, outputTokens: 8000 } });
     const cut = await ai.askText({ ...ctx, inputRef: "p2" }, { system: "", prompt: "" });
     assert(!cut.ok && runs.at(-1)?.outcome === "partial" && runs.at(-1)?.reason === "cut_off", "failed run is logged with its reason");
-    assert(runs.at(-1)?.credits === 0 && runs.at(-1)?.outputTokens === 8000, "failed run costs no credits but keeps its real token count");
+    assert(runs.at(-1)?.credits === 5 && runs.at(-1)?.outputTokens === 8000, "M19.01: a partial run costs the full amount and keeps its real token count");
 
     configured = false;
     assert((await ai.status("c1")).available === false, "not configured: unavailable");

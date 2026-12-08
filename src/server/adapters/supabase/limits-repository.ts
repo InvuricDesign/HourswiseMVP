@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "server-only";
-import { effectiveLimits } from "@/server/domain/limits";
+import { type CreditSettings, effectiveLimits } from "@/server/domain/limits";
 import type { LimitsRepository, WorkspacePlan } from "@/server/ports";
 
 type Row = {
@@ -36,5 +36,11 @@ export class SupabaseLimitsRepository implements LimitsRepository {
         const { data, error } = await this.db.rpc("workspace_usage", { target_company: companyId });
         if (error || !data) return {};
         return Object.fromEntries(Object.entries(data as Record<string, unknown>).map(([k, v]) => [k, Number(v) || 0]));
+    }
+
+    async creditSettings(): Promise<CreditSettings | null> {
+        const { data } = await this.db.from("app_settings").select("value").eq("key", "ai_credits").maybeSingle();
+        const v = (data as { value: CreditSettings } | null)?.value;
+        return v && v.sizes && v.features ? v : null;
     }
 }

@@ -5,6 +5,7 @@ import { HomeScreen } from "@/components/hourswise/home/home-screen";
 import { WelcomeCard } from "@/components/hourswise/home/welcome-card";
 import { JoinRequestStatus } from "@/components/hourswise/onboarding/join-request-status";
 import { WelcomeFlow } from "@/components/hourswise/onboarding/welcome-flow";
+import { StaffAdmin } from "@/components/hourswise/plan/staff-admin";
 import { PortalWelcome } from "@/components/hourswise/portal/portal-first-visit";
 import { PortalShell } from "@/components/hourswise/portal/portal-kit";
 import { PortalHomeScreen, PortalProjectScreen, PortalSettingsScreen, type PortalTab } from "@/components/hourswise/portal/portal-screens";
@@ -13,6 +14,7 @@ import { countryOptions } from "@/lib/countries";
 import { workspaceDefaultsFor } from "@/lib/countries";
 import type { Invitation } from "@/server/domain/invitation";
 import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
+import { staffSample } from "../shell/billing-samples";
 import { portalClosureSample } from "../shell/closure-samples";
 import { portalQualitySample } from "../shell/quality-samples";
 import { portalReportsSample } from "../shell/report-samples";
@@ -212,6 +214,8 @@ export default async function DevOnboardingPage({ searchParams }: { searchParams
                 />,
                 screen === "portal-preview" ? { projectId: "#", name: "Charito Reyes" } : null,
             );
+        case "hourswise-admin":
+            return <StaffAdmin {...staffSample()} query="" selected="w1" history={[]} preview />;
         case "digest-unsubscribe":
             return <DigestUnsubscribe token="sample" valid preview />;
         case "portal-settings":

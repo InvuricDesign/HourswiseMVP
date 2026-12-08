@@ -183,7 +183,12 @@ export function DevShell({
         ),
         "new-project-limit": (
             <PageFrame title="New project">
-                <ProjectLimitScreen message="You're using 2 of 2 active projects on the Free plan." isAdmin admins={[]} />
+                <ProjectLimitScreen
+                    message="You're using 2 of 2 active projects on the Free plan. Archive or close a project to make room, or request an upgrade."
+                    isAdmin
+                    admins={[]}
+                    preview
+                />
             </PageFrame>
         ),
         ...Object.fromEntries(
@@ -631,6 +636,11 @@ export function DevShell({
         settings: (
             <PageFrame title="Settings" description="Workspace settings for Invuric Technologies. New projects start with these defaults.">
                 <SettingsScreen data={settings} initialTab={settingsTab} />
+            </PageFrame>
+        ),
+        "settings-near": (
+            <PageFrame title="Settings" description="Workspace settings for Invuric Technologies. New projects start with these defaults.">
+                <SettingsScreen data={settings} initialTab="plan" />
             </PageFrame>
         ),
         states: (

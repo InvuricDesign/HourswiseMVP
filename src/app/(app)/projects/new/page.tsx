@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function NewProjectPage({ searchParams }: { searchParams: Promise<Search> }) {
     const { mode, kind, name, client, brief, error } = await searchParams;
-    const { company, canCreateProjects, services } = await requireWorkspace();
+    const { company, canCreateProjects, isPm, services } = await requireWorkspace();
 
     // M02.06: a direct link explains who can create projects.
     if (!canCreateProjects) {
@@ -47,7 +47,12 @@ export default async function NewProjectPage({ searchParams }: { searchParams: P
         const admins = company.role === "admin" ? [] : (await services.workspaces.memberNames(company.id)).filter((m) => m.role === "admin").map((m) => m.name);
         return (
             <PageFrame title="New project">
-                <ProjectLimitScreen message={room.message ?? "Your workspace has reached its active project limit."} isAdmin={company.role === "admin"} admins={admins} />
+                <ProjectLimitScreen
+                    message={room.message ?? "Your workspace has reached its active project limit."}
+                    isAdmin={company.role === "admin"}
+                    canRequest={company.role === "admin" || isPm}
+                    admins={admins}
+                />
             </PageFrame>
         );
     }
@@ -55,7 +60,11 @@ export default async function NewProjectPage({ searchParams }: { searchParams: P
     // From the Home start box ("create a project for Flick website redesign") or a client page: straight into the steps, prefilled.
     if (mode === "manual" || client) {
         const clients = client ? await services.clients.list(company.id) : [];
-        const org = client ? (UUID.test(client) ? clients.find((c) => c.id === client) : clients.find((c) => c.name.toLowerCase() === client.trim().toLowerCase())) : undefined;
+        const org = client
+            ? UUID.test(client)
+                ? clients.find((c) => c.id === client)
+                : clients.find((c) => c.name.toLowerCase() === client.trim().toLowerCase())
+            : undefined;
         const typedClient = client && !org && !UUID.test(client) ? client.trim().slice(0, 160) : "";
         return (
             <PageFrame title="New project">

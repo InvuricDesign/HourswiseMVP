@@ -241,7 +241,7 @@ export class ReportService {
         if (!found.ok) return found;
         const r = found.data;
         const result = await this.ai.askJSON(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "report_narrative", inputRef: id },
+            { companyId: ctx.company.id, userId: ctx.user.id, feature: "report_narrative", inputRef: id, projectId: r.projectId },
             { system: NARRATIVE_SYSTEM, prompt: narrativePrompt(r.title, r.audience, r.sections), schema: narrativeSchema, maxTokens: 2500 },
         );
         if (!result.ok) return fail("ai_unavailable", `${result.message} You can write the paragraphs yourself.`);

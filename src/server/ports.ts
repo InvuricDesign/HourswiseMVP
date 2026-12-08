@@ -471,6 +471,8 @@ export type AIRunRecord = {
     durationMs: number;
     outcome: "success" | "partial" | "failed";
     reason: string | null;
+    /** The project the run was about, for usage by project (M19.02). */
+    projectId?: string | null;
 };
 
 export interface AIRunRepository {
@@ -491,6 +493,48 @@ export interface LimitsRepository {
     planFor(companyId: string): Promise<WorkspacePlan | null>;
     /** Current usage per limit key (active projects, AI credits this month, seats). */
     usage(companyId: string): Promise<Record<string, number>>;
+    /** AI credit weights (app settings); the database prices runs from the same settings. */
+    creditSettings?(): Promise<import("@/server/domain/limits").CreditSettings | null>;
+}
+
+/** Plan and usage view (M19.02). */
+export type AiUsage = {
+    periodStart: string;
+    nextReset: string;
+    periods: { start: string; end: string; credits: number }[];
+    byFeature: { feature: string; credits: number; runs: number }[];
+    byProject: { projectId: string | null; name: string | null; credits: number }[];
+};
+export type PlanChange = {
+    id: string;
+    oldPlan: string | null;
+    newPlan: string;
+    oldOverrides: Record<string, number | null>;
+    newOverrides: Record<string, number | null>;
+    reason: string;
+    by: string | null;
+    at: string;
+};
+export type StaffWorkspace = {
+    id: string;
+    name: string;
+    planKey: string;
+    overrides: Record<string, number | null>;
+    createdAt: string;
+    deleted: boolean;
+    usage: Record<string, number>;
+};
+
+/** Plans, usage history, upgrade requests and the Hourswise team's plan changes (M19). Limit checks stay in LimitsRepository. */
+export interface BillingRepository {
+    aiUsage(companyId: string): Promise<AiUsage | null>;
+    planChanges(companyId: string): Promise<PlanChange[]>;
+    lastUpgradeRequest(companyId: string): Promise<{ at: string; limitKey: string | null } | null>;
+    requestUpgrade(companyId: string, limitKey: string | null, note: string | null): Promise<Result<{ id: string }>>;
+    isStaff(): Promise<boolean>;
+    plans(): Promise<{ key: string; name: string; limits: Record<string, number | null> }[]>;
+    staffWorkspaces(query: string | null): Promise<StaffWorkspace[] | null>;
+    staffSetPlan(companyId: string, planKey: string, overrides: Record<string, number | null>, reason: string): Promise<Result<null>>;
 }
 
 export type NotificationInput = {

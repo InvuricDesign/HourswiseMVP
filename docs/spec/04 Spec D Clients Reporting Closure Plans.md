@@ -880,6 +880,19 @@ This module enforces the free tier and measures usage, built so that numbers and
 
 Not in the MVP. When added, a payment only changes which plan a workspace points to; limits, usage and enforcement stay as above.
 
+### M19 build notes (8 December 2026)
+
+How the build reads the spec where it was silent. Change any of these and the matching code changes too.
+
+- **Limit keys.** active_projects, ai_credits_per_month, internal_members, client_users, storage_gb, plus file_size_mb (the largest single file, from Spec B). The Free plan has 2 active projects and 50 MB per file; every other limit is open (no limit) until the numbers are set. Plans and overrides are data; no limit number is in the code.
+- **What counts.** Active projects are every project that isn't closed or deleted (archived and on hold count; drafts live elsewhere). Team members are active workspace members; client users are active client users across the workspace's clients; storage is every stored file in the workspace.
+- **AI credits.** Each AI feature has a size (small 1, medium 2, large 5) in a setting the Hourswise team owns; a feature without a size uses medium. The database prices every run from that setting: success and partial runs cost the full amount, failed and complimentary (onboarding) runs nothing. The period runs monthly from the day the workspace was created.
+- **Where limits are checked.** Projects before the form and in the database; people and client users on every invite; storage on every team upload (documents, quality, changes and setup; client uploads in the portal are not blocked); file size on documents; AI credits on every AI step. At 100% only new use is blocked; nothing already created is locked.
+- **Messages.** Every limit message says what the limit is, what is used, and the options: Request an upgrade, and for projects archive or close one. AI steps keep their manual route.
+- **Request an upgrade.** Admins and PMs, from Plan and usage, the limit screens and the Help menu. It saves the request with the workspace's usage, emails it to support@hourswise.com with the requester as reply to, and tells them someone will be in touch. Once a day per workspace and limit.
+- **Hourswise admin.** /hourswise-admin, for Hourswise staff accounts only (a list kept in the database; Ankit's account is the first). Staff find a workspace by name or a member's email, see its usage, change its plan and set overrides (a number, or no limit), with a reason. Every change is logged and shown to the workspace's Admins in Plan history.
+- **Plan and usage.** Admins see each limit with used and remaining, warnings at 80% and 100%, the next reset date, this period's AI credits by feature and by project, the last 3 periods, and plan history. Home shows the same warnings to Admins.
+
 ### M19 decisions needed
 
 All confirmed by Ankit on 7 December 2026.

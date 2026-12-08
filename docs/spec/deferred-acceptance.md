@@ -214,6 +214,16 @@ Built in Spec D Part 3 (8 Dec 2026). Still open:
 - [ ] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check (plan step 4).
 - [ ] M16 human testing with a real client account: reporting a defect from a demo and from a sign off, leaving feedback, approving and rejecting a sign off. The database refusals for non client users are checked; client accounts can't be created from here.
 
+### M19 Plans, usage and billing
+
+Built 8 Dec 2026. Still open:
+
+- [ ] M19.01: the Free plan's AI credits and storage numbers (open in the spec); set them in the plans data when decided.
+- [ ] M19.03: upgrade request emails reach support@hourswise.com once the Resend key is set; check a real one.
+- [ ] M19.01: client users uploading in the portal can't read the workspace's plan, so their uploads are never blocked by the storage limit (nothing is lost; the team's uploads are checked).
+- [ ] M19.04: payments (later). A payment only changes which plan a workspace points to.
+- [ ] M19 human testing: open /hourswise-admin with a staff account, give a workspace extra limits with a reason, and check the workspace's Plan history.
+
 ### M17 Closure and handover
 
 Built 8 Dec 2026. Still open:

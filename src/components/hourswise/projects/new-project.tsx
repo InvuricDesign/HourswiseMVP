@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Edit05, Lock01, Save01, Stars02 } from "@untitledui/icons";
 import { startFromDocumentsAction, startManualAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
+import { RequestUpgrade } from "@/components/hourswise/plan/request-upgrade";
 import { DocumentDropzone } from "@/components/hourswise/projects/document-dropzone";
 
 /* ------------------------------ Start: choose (M05.01 step 2) ------------------------------ */
@@ -82,23 +83,41 @@ export const NewProjectStart = ({
 
 /* ------------------------- At the limit, before any form (M05.01 step 1) ------------------------- */
 
-export const ProjectLimitScreen = ({ message, isAdmin, admins }: { message: string; isAdmin: boolean; admins: string[] }) => (
+export const ProjectLimitScreen = ({
+    message,
+    isAdmin,
+    admins,
+    canRequest = isAdmin,
+    preview = false,
+}: {
+    message: string;
+    isAdmin: boolean;
+    admins: string[];
+    /** Admins and PMs can Request an upgrade (M19.03). */
+    canRequest?: boolean;
+    preview?: boolean;
+}) => (
     <div className="mx-auto flex max-w-lg hw-rise flex-col items-center gap-4 py-16 text-center">
         <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-fg-brand-primary shadow-md ring-1 ring-secondary">
             <Lock01 className="size-6" />
         </span>
         <h2 className="font-display text-xl font-semibold text-primary">No room for another project</h2>
         <p className="text-md text-tertiary">
-            {message} Archive or close a project to make room
-            {isAdmin ? ", or upgrade your plan." : `, or ask ${admins.length ? admins.slice(0, 2).join(" or ") : "your Admin"} about upgrading.`}
+            {message}
+            {!canRequest && ` To upgrade, ask ${admins.length ? admins.slice(0, 2).join(" or ") : "your Admin"}.`}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
             <Button href="/projects" color="secondary">
                 Go to projects
             </Button>
-            {isAdmin && <Button href="/settings?tab=plan">See plan and usage</Button>}
+            {canRequest && <RequestUpgrade limitKey="active_projects" size="md" color="primary" preview={preview} />}
+            {isAdmin && (
+                <Button href="/settings?tab=plan" color="secondary">
+                    See plan and usage
+                </Button>
+            )}
         </div>
-        <p className="text-sm text-quaternary">Drafts don't count toward the limit, so any you have are safe.</p>
+        <p className="text-sm text-quaternary">Drafts don&apos;t count toward the limit, so any you have are safe.</p>
     </div>
 );
 

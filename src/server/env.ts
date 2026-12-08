@@ -44,6 +44,10 @@ export const serverEnv = {
     get checkInLinkSecret() {
         return process.env.CHECK_IN_LINK_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || null;
     },
+    /** Where Request an upgrade and Contact support go (decision 7 Dec 2026). */
+    get supportEmail() {
+        return process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@hourswise.com";
+    },
     /** Shared secret the scheduler sends to /api/jobs/run. */
     get jobsSecret() {
         return process.env.JOBS_SECRET || null;

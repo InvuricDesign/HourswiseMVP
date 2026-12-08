@@ -257,9 +257,7 @@ export class GovernanceService {
         private readonly repo: GovernanceRepository,
         private readonly facts: FactsDeps,
         private readonly projects: {
-            findById(
-                id: string,
-            ): Promise<{
+            findById(id: string): Promise<{
                 id: string;
                 name: string;
                 companyId: string;
@@ -654,6 +652,7 @@ export class GovernanceService {
                 userId: ctx.user.id,
                 feature: "message_draft",
                 inputRef: `${projectId}:${input.purpose}:${input.tone}:${input.toClient}`,
+                projectId,
             },
             {
                 system: DRAFT_SYSTEM,

@@ -219,9 +219,7 @@ export class ChangeService {
         private readonly planService: Pick<PlanService, "applyChange">,
         private readonly projects: Pick<ProjectRepository, "findById">,
         private readonly teams: {
-            team(
-                projectId: string,
-            ): Promise<{
+            team(projectId: string): Promise<{
                 members: { userId: string; name: string | null; email: string; role: "pm" | "member" | "client"; active: boolean; approver?: boolean }[];
             } | null>;
         },
@@ -656,7 +654,7 @@ export class ChangeService {
             .join("\n")
             .slice(0, 20000);
         const res = await this.ai.askJSON(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "change_impact", inputRef: `${id}:${cr.version}` },
+            { companyId: ctx.company.id, userId: ctx.user.id, feature: "change_impact", inputRef: `${id}:${cr.version}`, projectId: cr.projectId },
             {
                 system: IMPACT_SYSTEM,
                 prompt: [
@@ -773,7 +771,13 @@ export class ChangeService {
         const text = draftClientSummary({ title: cr.title, description: cr.description, reason: cr.reason, preview, cost });
         if (!opts.useAi) return ok({ text, ai: false });
         const res = await this.ai.askText(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "change_client_summary", inputRef: `${id}:${cr.version}:${opts.showCost}` },
+            {
+                companyId: ctx.company.id,
+                userId: ctx.user.id,
+                feature: "change_client_summary",
+                inputRef: `${id}:${cr.version}:${opts.showCost}`,
+                projectId: cr.projectId,
+            },
             { system: CLIENT_SUMMARY_SYSTEM, prompt: text, maxTokens: 800 },
         );
         if (!res.ok) return fail(res.reason, `${res.message} The summary below was drafted without AI.`);
@@ -1018,7 +1022,13 @@ export class ChangeService {
         let aiNote: string | null = null;
         if (useAi) {
             const res = await this.ai.askText(
-                { companyId: ctx.company.id, userId: ctx.user.id, feature: "change_broadcast", inputRef: `${id}:${cr.baselineVersion}` },
+                {
+                    companyId: ctx.company.id,
+                    userId: ctx.user.id,
+                    feature: "change_broadcast",
+                    inputRef: `${id}:${cr.baselineVersion}`,
+                    projectId: cr.projectId,
+                },
                 { system: BROADCAST_SYSTEM, prompt: message, maxTokens: 700 },
             );
             if (res.ok) message = res.data.trim().slice(0, 5000);

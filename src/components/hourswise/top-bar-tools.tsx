@@ -11,6 +11,7 @@ import {
 } from "react-aria-components";
 import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/modal";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { UpgradeSheet } from "@/components/hourswise/plan/request-upgrade";
 import { type ShellNotification, useShell } from "@/components/hourswise/shell-context";
 import { cx } from "@/utils/cx";
 
@@ -130,6 +131,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 const HelpMenu = () => {
     const shell = useShell()!;
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    const [upgradeOpen, setUpgradeOpen] = useState(false);
     const mail = (subject: string) =>
         shell.supportEmail ? `mailto:${shell.supportEmail}?subject=${encodeURIComponent(`${subject}: ${shell.workspaceName}`)}` : undefined;
 
@@ -143,17 +145,25 @@ const HelpMenu = () => {
                     <Dropdown.Menu
                         onAction={(key) => {
                             if (key === "shortcuts") setShortcutsOpen(true);
+                            if (key === "upgrade" && shell.canRequestUpgrade) setUpgradeOpen(true);
                         }}
-                        disabledKeys={shell.supportEmail ? [] : ["upgrade", "support"]}
+                        disabledKeys={shell.supportEmail ? [] : shell.canRequestUpgrade ? ["support"] : ["upgrade", "support"]}
                     >
                         <Dropdown.Item id="checklist" icon={BookOpen01} href={shell.hrefFor("/home?checklist=show")} label="Show getting started checklist" />
                         <Dropdown.Item id="shortcuts" icon={Keyboard01} label="Keyboard shortcuts" />
                         <Dropdown.Separator />
-                        <Dropdown.Item id="upgrade" icon={Rocket01} href={mail("Upgrade request")} label="Request an upgrade" />
+                        <Dropdown.Item
+                            id="upgrade"
+                            icon={Rocket01}
+                            href={shell.canRequestUpgrade ? undefined : mail("Upgrade request")}
+                            label="Request an upgrade"
+                        />
                         <Dropdown.Item id="support" icon={Mail01} href={mail("Support")} label="Contact support" />
                     </Dropdown.Menu>
                 </Dropdown.Popover>
             </Dropdown.Root>
+
+            <UpgradeSheet open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
 
             <ModalOverlay isOpen={shortcutsOpen} onOpenChange={setShortcutsOpen} isDismissable>
                 <Modal className="max-w-md">

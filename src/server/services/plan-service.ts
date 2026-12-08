@@ -737,7 +737,7 @@ export class PlanService {
             .join("\n\n");
 
         const result = await this.ai.askJSON(
-            { companyId: project.companyId, userId: ctx.user.id, feature: "plan_draft", inputRef: project.id },
+            { companyId: project.companyId, userId: ctx.user.id, feature: "plan_draft", inputRef: project.id, projectId: project.id },
             {
                 system: [
                     "You are an experienced delivery manager drafting a project plan for Hourswise, a tool for project managers. The PM reviews every item before it counts.",

@@ -470,7 +470,7 @@ export class QualityService {
         const linked = requirements.filter((r) => item.requirementIds.includes(r.id));
         if (!linked.length) return fail("no_requirements", "Link requirements to this deliverable first, or write the test cases yourself.");
         const result = await this.ai.askJSON(
-            { companyId: ctx.company.id, userId: ctx.user.id, feature: "test_cases", inputRef: planItemId },
+            { companyId: ctx.company.id, userId: ctx.user.id, feature: "test_cases", inputRef: planItemId, projectId },
             {
                 system: DRAFT_SYSTEM,
                 prompt: [`Deliverable: ${item.title}`, "Requirements:", ...linked.map((r) => `${r.code}: ${r.statement}`)].join("\n"),

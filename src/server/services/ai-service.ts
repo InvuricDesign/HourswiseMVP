@@ -13,6 +13,8 @@ export type AIContext = {
     inputRef?: string | null;
     /** Onboarding AI is free and never counts against credits. */
     complimentary?: boolean;
+    /** The project the run is about, for AI credits by project in Plan and usage (M19.02). */
+    projectId?: string | null;
 };
 
 export type AIStatus = { available: true } | { available: false; reason: AIUnavailableReason; message: string };
@@ -20,7 +22,7 @@ export type AIStatus = { available: true } | { available: false; reason: AIUnava
 const BLOCKED: Partial<Record<AIUnavailableReason, string>> = {
     not_configured: "AI isn't set up yet. You can continue manually.",
     disabled: "AI is switched off for this workspace. You can continue manually.",
-    out_of_credits: "Your workspace has used this month's AI credits. You can continue manually.",
+    out_of_credits: "Your workspace has used this period's AI credits. You can continue manually.",
     busy: "AI is already working on this. Wait for it to finish.",
 };
 
@@ -52,7 +54,7 @@ export class AIService {
         if (plan && !plan.aiEnabled) return blocked("disabled");
         if (!complimentary) {
             const credits = await this.limits.check(companyId, "ai_credits_per_month", 0);
-            if (!credits.allowed) return blocked("out_of_credits");
+            if (!credits.allowed) return { ...blocked("out_of_credits"), message: credits.message ?? BLOCKED.out_of_credits! };
         }
         return { available: true };
     }
@@ -87,7 +89,9 @@ export class AIService {
     private async record<T>(ctx: AIContext, result: AIResult<T>, durationMs: number) {
         const usage = result.usage ?? { inputTokens: 0, outputTokens: 0 };
         const complimentary = ctx.complimentary ?? false;
+        const outcome = result.ok ? "success" : usage.outputTokens > 0 ? "partial" : "failed";
         try {
+            const settings = await this.limits.creditSettings().catch(() => null);
             await this.runs.record({
                 companyId: ctx.companyId,
                 userId: ctx.userId,
@@ -96,12 +100,14 @@ export class AIService {
                 model: result.model ?? null,
                 inputTokens: usage.inputTokens,
                 outputTokens: usage.outputTokens,
-                // Decision 7 Dec 2026: a failed run never uses the workspace's allowance. Its tokens are still recorded (real cost).
-                credits: result.ok ? creditsFor(usage.inputTokens, usage.outputTokens) : 0,
+                // M19.01: credits by the feature's size (settings); a failed run costs nothing, a partial one the full amount.
+                // The database prices the run again from the same settings. Tokens are always recorded (real cost).
+                credits: creditsFor(ctx.feature, outcome, settings, complimentary),
                 complimentary,
                 durationMs,
-                outcome: result.ok ? "success" : usage.outputTokens > 0 ? "partial" : "failed",
+                outcome,
                 reason: result.ok ? null : result.reason,
+                projectId: ctx.projectId ?? null,
             });
         } catch {
             // Recording must never break the person's work.

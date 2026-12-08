@@ -126,7 +126,9 @@ export class CoordinationService {
             forProjects(
                 company: CompanyRecord,
                 projectIds: string[],
-            ): Promise<Map<string, { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] }; onlyBlocking: boolean }>>;
+            ): Promise<
+                Map<string, { threshold: number; holidays: string[]; escalateTo: { mode: "executives" | "chosen"; userIds: string[] }; onlyBlocking: boolean }>
+            >;
         } | null = null,
     ) {}
 
@@ -515,6 +517,7 @@ export class CoordinationService {
                 userId: ctx.user.id,
                 feature: "meeting_actions",
                 inputRef: `${projectId}:${(notes ?? input.file?.name ?? "").length}:${input.meetingDate}`,
+                projectId,
             },
             {
                 system: EXTRACT_SYSTEM,
@@ -944,12 +947,14 @@ export class CoordinationService {
             const names = new Map(people.map((x) => [x.userId, x.name]));
             for (const a of clientOverdue) {
                 // Only items holding up work prompt an escalation, unless the project says every overdue item does (Ankit, 8 Dec 2026).
-                const prompt = (!rule.onlyBlocking || !!a.riskId) && escalationPrompt(
-                    { id: a.id, dueDate: a.dueDate, status: a.status, escalatedAt: a.escalatedAt ?? null, round: a.escalationRound ?? 0 },
-                    today,
-                    cal,
-                    rule.threshold,
-                );
+                const prompt =
+                    (!rule.onlyBlocking || !!a.riskId) &&
+                    escalationPrompt(
+                        { id: a.id, dueDate: a.dueDate, status: a.status, escalatedAt: a.escalatedAt ?? null, round: a.escalationRound ?? 0 },
+                        today,
+                        cal,
+                        rule.threshold,
+                    );
                 if (prompt) {
                     const to =
                         rule.escalateTo.mode === "chosen" ? rule.escalateTo.userIds.map((id) => names.get(id)).filter(Boolean) : execs.map((x) => x.name);

@@ -704,7 +704,7 @@ export class CheckInJobs {
                 if (this.ai) {
                     const names = await this.repo.names(entries.map((e) => e.personId).filter((x): x is string => !!x));
                     const res = await this.ai.askJSON(
-                        { companyId: w.company.id, userId: null, feature: "end_of_day_summary", inputRef: `${p.id}:${local.day}` },
+                        { companyId: w.company.id, userId: null, feature: "end_of_day_summary", inputRef: `${p.id}:${local.day}`, projectId: p.id },
                         {
                             system: SUMMARY_SYSTEM,
                             prompt: `Project: ${p.name}\nDay: ${dateLabel(local.day)}\nFacts:\n${summaryFacts(entries, names)}`,

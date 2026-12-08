@@ -4,6 +4,7 @@ import { type Key, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/modal";
 import { Tabs } from "@/components/application/tabs/tabs";
 import { Button } from "@/components/base/buttons/button";
+import { PlanUsage } from "@/components/hourswise/plan/plan-usage";
 import {
     CompanyTab,
     type CompanyValues,
@@ -18,11 +19,11 @@ import {
     DangerTab,
     GovernanceTab,
     type GovernanceValues,
-    PlanTab,
     type ProjectPolicyValues,
     ProjectsTab,
 } from "@/components/hourswise/settings/settings-defaults";
 import { DirtyContext } from "@/components/hourswise/settings/settings-kit";
+import type { PlanUsageView } from "@/server/services/billing-service";
 
 /** Everything the Settings page needs, prepared on the server (WorkspaceAdminService.overview). */
 export type SettingsScreenData = {
@@ -34,7 +35,7 @@ export type SettingsScreenData = {
     projects: ProjectPolicyValues;
     members: { userId: string; name: string; role: string }[];
     ai: { enabled: boolean; usedCredits: number; limit: number | null; topFeatures: { feature: string; credits: number; runs: number }[] };
-    plan: { planName: string; items: { key: string; limit: number | null; used: number }[] } | null;
+    plan: PlanUsageView | null;
     options: { countries: { code: string; name: string }[]; industries: string[]; sizeBands: string[] };
 };
 
@@ -125,7 +126,7 @@ export const SettingsScreen = ({ data, initialTab }: { data: SettingsScreenData;
                         <ProjectsTab initial={data.projects} members={data.members} />
                     </Tabs.Panel>
                     <Tabs.Panel id="plan">
-                        <PlanTab plan={data.plan} />
+                        <PlanUsage view={data.plan} />
                     </Tabs.Panel>
                     <Tabs.Panel id="danger">
                         <DangerTab workspaceName={data.company.name} />
