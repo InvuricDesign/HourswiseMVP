@@ -49,7 +49,9 @@ export const ReportBody = ({ intro, summary, sections }: { intro: string | null;
                 {s.narrative && <p className="text-sm whitespace-pre-wrap text-secondary">{s.narrative}</p>}
                 {s.chart && <ProgressBars planned={s.chart.planned} actual={s.chart.actual} />}
                 <SectionLines lines={s.lines} />
-                <span className="text-xs text-quaternary">As of {asOf(s.asOf)}</span>
+                <span className="text-xs text-quaternary" suppressHydrationWarning>
+                    As of {asOf(s.asOf)}
+                </span>
             </section>
         ))}
     </div>

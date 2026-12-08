@@ -4,7 +4,10 @@ import type { CompanyRecord } from "@/server/domain/company";
 import {
     type Audience,
     type ReportFacts,
+    type ReportSection,
+    type ReportSectionKey,
     type ReportTemplate,
+    SECTION_KEYS,
     type SectionKey,
     type TemplateSection,
     buildSections,
@@ -198,12 +201,7 @@ export class ReportService {
 
     private async problems(ctx: Ctx, report: ReportRecord) {
         const facts = await this.factsFor(ctx, report.projectId, { start: report.periodStart, end: report.periodEnd });
-        const fresh = buildSections(
-            report.sections.map((s) => ({ key: s.key, on: true })),
-            facts,
-            report.audience,
-            { start: report.periodStart, end: report.periodEnd },
-        );
+        const fresh = buildSections(builtKeys(report.sections), facts, report.audience, { start: report.periodStart, end: report.periodEnd });
         return verifyProblems(report, fresh, facts);
     }
 
@@ -216,7 +214,7 @@ export class ReportService {
     }
 
     /** Edit a section's paragraph or the summary: what the PM writes is theirs, never marked AI drafted. */
-    async editText(ctx: Ctx, id: string, key: SectionKey | "summary" | "intro", text: string | null): Promise<Result<null>> {
+    async editText(ctx: Ctx, id: string, key: ReportSectionKey | "summary" | "intro", text: string | null): Promise<Result<null>> {
         const found = await this.draft(id);
         if (!found.ok) return found;
         const t = text?.trim() ? text.trim().slice(0, key === "summary" ? 4000 : 2000) : null;
@@ -227,7 +225,7 @@ export class ReportService {
     }
 
     /** Keep the AI drafted text as it is: it counts as reviewed. */
-    async keepAi(ctx: Ctx, id: string, key: SectionKey | "summary"): Promise<Result<null>> {
+    async keepAi(ctx: Ctx, id: string, key: ReportSectionKey | "summary"): Promise<Result<null>> {
         const found = await this.draft(id);
         if (!found.ok) return found;
         if (key === "summary") return this.repo.update(id, { summaryAi: false });
@@ -271,16 +269,15 @@ export class ReportService {
         if (!found.ok) return found;
         const r = found.data;
         const facts = await this.factsFor(ctx, r.projectId, { start: r.periodStart, end: r.periodEnd });
-        const fresh = buildSections(
-            r.sections.map((s) => ({ key: s.key, on: true })),
-            facts,
-            r.audience,
-            { start: r.periodStart, end: r.periodEnd },
-        );
-        const sections = fresh.map((s) => {
-            const old = r.sections.find((x) => x.key === s.key);
-            return { ...s, narrative: old?.narrative ?? null, narrativeAi: old?.narrativeAi ?? false };
-        });
+        const fresh = buildSections(builtKeys(r.sections), facts, r.audience, { start: r.periodStart, end: r.periodEnd });
+        const sections = [
+            ...fresh.map((s) => {
+                const old = r.sections.find((x) => x.key === s.key);
+                return { ...s, narrative: old?.narrative ?? null, narrativeAi: old?.narrativeAi ?? false };
+            }),
+            // Insights the PM added stay; adding one again brings its current numbers.
+            ...r.sections.filter((s) => s.key === "insights"),
+        ];
         return this.repo.update(id, { sections, generatedAt: new Date().toISOString(), accepted: [], verifiedAt: null, verifiedBy: null });
     }
 
@@ -310,6 +307,26 @@ export class ReportService {
                 found.data.title,
             );
         return r;
+    }
+
+    /** Add to report (M15.05): an insight joins the report's Insights section only when the PM chooses it. */
+    async addInsight(ctx: Ctx, id: string, insight: { key: string; title: string; lines: ReportSection["lines"] }): Promise<Result<null>> {
+        const found = await this.draft(id);
+        if (!found.ok) return found;
+        const r = found.data;
+        const existing = r.sections.find((s) => s.key === "insights");
+        // Adding the same insight again replaces it with the current numbers.
+        const others = existing ? removeInsightLines(existing.lines, insight.title) : [];
+        const section: ReportSection = {
+            key: "insights",
+            title: "Insights",
+            asOf: new Date().toISOString(),
+            lines: [...others, ...insight.lines],
+            narrative: existing?.narrative ?? null,
+            narrativeAi: existing?.narrativeAi ?? false,
+        };
+        const sections = existing ? r.sections.map((s) => (s.key === "insights" ? section : s)) : [...r.sections, section];
+        return this.repo.update(id, { sections });
     }
 
     async remove(ctx: Ctx, id: string): Promise<Result<{ projectId: string }>> {
@@ -460,5 +477,23 @@ export class ReportService {
         return this.repo.portalReports(projectId, as);
     }
 }
+
+/** The template sections a report was built from (insights are added by hand, never rebuilt). */
+const builtKeys = (sections: readonly ReportSection[]) =>
+    sections.filter((s) => (SECTION_KEYS as readonly string[]).includes(s.key)).map((s) => ({ key: s.key as (typeof SECTION_KEYS)[number], on: true }));
+
+/** An insight's lines: its headline line, then its evidence lines (which carry no title), until the next headline. */
+const removeInsightLines = (lines: ReportSection["lines"], title: string) => {
+    const out: ReportSection["lines"] = [];
+    let skipping = false;
+    for (const l of lines) {
+        const headline =
+            /^[A-Z][a-z ]+: /.test(l.text) &&
+            ["Recurring delays", "Estimate accuracy", "Scope growth", "Client responsiveness", "Update health"].some((t) => l.text.startsWith(`${t}: `));
+        if (headline) skipping = l.text.startsWith(`${title}: `);
+        if (!skipping) out.push(l);
+    }
+    return out;
+};
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

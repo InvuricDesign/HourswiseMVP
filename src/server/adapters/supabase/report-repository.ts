@@ -291,4 +291,83 @@ export class SupabaseReportRepository implements ReportRepository {
         const { data } = await this.db.rpc("portal_reports", { p_project: projectId, p_as: as });
         return (data as PortalReport[] | null) ?? [];
     }
+
+    async patternFacts(projectId: string, today: string) {
+        const since = new Date(Date.parse(`${today}T00:00:00Z`) - 28 * 86400000).toISOString().slice(0, 10);
+        const [items, first, updates, changes, actions, counts] = await Promise.all([
+            this.db.from("plan_items").select("id, parent_id, type, title, status").eq("project_id", projectId).is("review", null),
+            this.db.from("plan_baselines").select("approved_at, snapshot").eq("project_id", projectId).order("version").limit(1).maybeSingle(),
+            this.db
+                .from("task_updates")
+                .select("plan_item_id, status, created_at")
+                .eq("project_id", projectId)
+                .in("status", ["in_progress", "done"])
+                .order("created_at")
+                .limit(5000),
+            this.db
+                .from("change_requests")
+                .select("id, number, title, applied_at, end_effect_days, created_item_ids")
+                .eq("project_id", projectId)
+                .eq("status", "applied"),
+            this.db
+                .from("action_items")
+                .select("title, created_at, completed_at, responded_at, status")
+                .eq("project_id", projectId)
+                .eq("for_client", true)
+                .eq("status", "done"),
+            this.db.rpc("project_check_in_counts", { p_project: projectId, p_from: since }),
+        ]);
+        const startedOn: Record<string, string> = {};
+        const doneOn: Record<string, string> = {};
+        for (const u of (updates.data as Row[] | null) ?? []) {
+            const id = u.plan_item_id as string;
+            const day = (u.created_at as string).slice(0, 10);
+            if (u.status === "in_progress" && !startedOn[id]) startedOn[id] = day;
+            if (u.status === "done") doneOn[id] = day;
+        }
+        const baseline: Record<string, { startDate: string | null; endDate: string | null }> = {};
+        const snap = (first.data as Row | null)?.snapshot as { items?: { id: string; startDate?: string | null; endDate?: string | null }[] } | undefined;
+        for (const i of snap?.items ?? []) baseline[i.id] = { startDate: i.startDate ?? null, endDate: i.endDate ?? null };
+        const c = (counts.data as { total?: number; missed?: number } | null) ?? {};
+        return {
+            baselineAt: ((first.data as Row | null)?.approved_at as string | undefined) ?? null,
+            baseline,
+            items: ((items.data as Row[] | null) ?? []).map((i) => ({
+                id: i.id as string,
+                parentId: s(i.parent_id),
+                type: i.type as "task",
+                title: i.title as string,
+                status: i.status as string,
+            })),
+            startedOn,
+            doneOn,
+            changes: ((changes.data as Row[] | null) ?? [])
+                .filter((x) => x.applied_at)
+                .map((x) => ({
+                    id: x.id as string,
+                    number: x.number as number,
+                    title: x.title as string,
+                    appliedAt: x.applied_at as string,
+                    endDays: (x.end_effect_days as number | null) ?? null,
+                    added: ((x.created_item_ids as string[] | null) ?? []).length,
+                })),
+            clientAnswers: ((actions.data as Row[] | null) ?? [])
+                .map((a) => ({
+                    title: a.title as string,
+                    askedOn: (a.created_at as string).slice(0, 10),
+                    doneOn: ((a.responded_at ?? a.completed_at) as string | null)?.slice(0, 10) ?? "",
+                }))
+                .filter((a) => a.doneOn),
+            checkIns: { total: c.total ?? 0, missed: c.missed ?? 0 },
+        };
+    }
+
+    async wording(projectId: string, signature: string) {
+        const { data } = await this.db.from("insight_wordings").select("wording").eq("project_id", projectId).eq("signature", signature).maybeSingle();
+        return (data?.wording as Record<string, string> | undefined) ?? null;
+    }
+
+    async saveWording(projectId: string, companyId: string, signature: string, wording: Record<string, string>) {
+        await this.db.from("insight_wordings").insert({ project_id: projectId, company_id: companyId, signature, wording });
+    }
 }

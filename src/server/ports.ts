@@ -1500,6 +1500,10 @@ export interface ReportRepository {
     share(id: string, projectId: string, companyId: string, userId: string, recipients: ReportRecipient[]): Promise<Result<null>>;
     lastEnd(projectId: string, templateKey: string): Promise<string | null>;
     portalReports(projectId: string, as: string | null): Promise<PortalReport[]>;
+    /** History for insights (M15.05), without stale flags (they come from the check-in service). */
+    patternFacts(projectId: string, today: string): Promise<Omit<import("@/server/domain/patterns").PatternFacts, "today" | "staleItems">>;
+    wording(projectId: string, signature: string): Promise<Record<string, string> | null>;
+    saveWording(projectId: string, companyId: string, signature: string, wording: Record<string, string>): Promise<void>;
     facts(projectId: string, period: { start: string; end: string }): Promise<ReportRawFacts>;
 }
 

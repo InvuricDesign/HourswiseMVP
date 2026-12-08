@@ -90,8 +90,10 @@ export type ReportFacts = {
 };
 
 export type Line = { text: string; tone?: "good" | "warning" | "error"; note?: string };
+/** Insights join a report only when the PM adds them (M15.05), as one "insights" section. */
+export type ReportSectionKey = SectionKey | "insights";
 export type ReportSection = {
-    key: SectionKey;
+    key: ReportSectionKey;
     title: string;
     asOf: string;
     /** What the section says, already filtered for the audience; also what the PDF and the portal print. */
@@ -284,7 +286,7 @@ export const defaultPeriod = (key: TemplateKey, today: string, lastEnd: string |
 
 /* ------------------------------ Verify (M15.03) ------------------------------ */
 
-export type Problem = { key: string; kind: "stale" | "missed" | "ai" | "changed"; text: string; acceptable: boolean; section?: SectionKey };
+export type Problem = { key: string; kind: "stale" | "missed" | "ai" | "changed"; text: string; acceptable: boolean; section?: ReportSectionKey };
 
 const sig = (s: Pick<ReportSection, "lines" | "chart">) => JSON.stringify([s.lines, s.chart ?? null]);
 
@@ -362,12 +364,15 @@ export const narrativePrompt = (title: string, audience: Audience, sections: rea
     ].join("\n\n");
 
 /** AI paragraphs are kept only for sections in the report, trimmed; a bad part is dropped, not the whole draft. */
-export const checkNarrative = (raw: unknown, keys: readonly SectionKey[]): { summary: string | null; sections: Partial<Record<SectionKey, string>> } => {
+export const checkNarrative = (
+    raw: unknown,
+    keys: readonly ReportSectionKey[],
+): { summary: string | null; sections: Partial<Record<ReportSectionKey, string>> } => {
     const o = (raw ?? {}) as { summary?: unknown; sections?: unknown };
     const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().replace(/\s+\n/g, "\n").slice(0, max) : null);
-    const sections: Partial<Record<SectionKey, string>> = {};
+    const sections: Partial<Record<ReportSectionKey, string>> = {};
     for (const s of Array.isArray(o.sections) ? o.sections : []) {
-        const key = (s as { key?: unknown }).key as SectionKey;
+        const key = (s as { key?: unknown }).key as ReportSectionKey;
         const t = text((s as { text?: unknown }).text, 800);
         if (keys.includes(key) && t && !sections[key]) sections[key] = t;
     }

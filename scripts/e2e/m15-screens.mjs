@@ -79,6 +79,29 @@ check(await seen(page.getByText("Intro text")) && (await seen(page.getByText("Sh
 await go(shell + "reports-empty");
 check(await seen(page.getByText("No reports yet")), "workspace Reports has an empty state");
 
+// M15.05 insights.
+await go(shell + "project-insights");
+check(
+    (await page.getByRole("region", { name: "Recurring delays" }).count()) === 1 &&
+        (await page.getByRole("region", { name: "Estimate accuracy" }).count()) === 1 &&
+        (await page.getByRole("region", { name: "Scope growth" }).count()) === 1 &&
+        (await page.getByRole("region", { name: "Client responsiveness" }).count()) === 1 &&
+        (await page.getByRole("region", { name: "Update health" }).count()) === 1,
+    "M15.05: the five insights",
+);
+const delays = page.getByRole("region", { name: "Recurring delays" });
+check(await seen(delays.getByText(/Design: 6 of 10 finished late/)), "M15.05 AC: Recurring delays names Design");
+await delays.getByRole("button", { name: /Show the data/ }).click();
+check((await delays.getByRole("list", { name: /Data behind/ }).getByRole("link").count()) === 6, "with the tasks behind it, each linked");
+check(await seen(delays.getByRole("button", { name: "Add to report" })), "Add to report puts an insight into a chosen report");
+check(await seen(page.getByText("No insight is about an individual person")), "no insights about individual people");
+await go(shell + "project-insights-early");
+check(await seen(page.getByText("Not enough history yet")), "M15.05 AC: a young project shows the not enough history message");
+check(await seen(page.getByText("2 weeks since the baseline")), "and says what is missing");
+await go(shell + "reports-insights");
+check(await seen(page.getByRole("region", { name: "Flick Connect" }).getByText("worth a look")), "Leadership sees insights across all projects");
+check(await seen(page.getByText("Not enough history yet: Orbit rebrand")), "projects without enough history are named");
+
 // The client's side.
 await go(onboarding + "portal-project&tab=reports");
 check(await seen(page.getByRole("region", { name: "Reports" }).getByText("Weekly client status")), "M15.04 AC: Paul sees the shared report in the portal");

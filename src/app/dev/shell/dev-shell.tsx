@@ -37,6 +37,7 @@ import { ProjectUnavailable } from "@/components/hourswise/projects/project-unav
 import { ProjectsTable } from "@/components/hourswise/projects/projects-table";
 import { TeamScreen, type TeamScreenProps } from "@/components/hourswise/projects/team-screen";
 import { QualityScreen } from "@/components/hourswise/quality/quality-screen";
+import { InsightsAcross } from "@/components/hourswise/reports/insights-panel";
 import { ReportEditor } from "@/components/hourswise/reports/report-editor";
 import { ReportsScreen } from "@/components/hourswise/reports/reports-screen";
 import { WorkspaceReports } from "@/components/hourswise/reports/workspace-reports";
@@ -53,7 +54,7 @@ import { governanceSample, messagesSample, stakeholdersSample, windowSample } fr
 import { baselinesSample, myWorkGroupsSample, myWorkSample, planApproved, planDraft, planEmpty, planLarge, planMember, planNew } from "./plan-samples";
 import { P, documentPageSample, documentsSample, overviewExtras, projectDrafts, projectRows, sampleSetupItems, setupSample } from "./project-samples";
 import { qualitySample } from "./quality-samples";
-import { reportViewSample, reportsListSample, workspaceReportsSample, workspaceTemplatesSample } from "./report-samples";
+import { insightsAcrossSample, insightsSample, reportViewSample, reportsListSample, workspaceReportsSample, workspaceTemplatesSample } from "./report-samples";
 import { varianceSample, workloadSample } from "./workload-samples";
 
 export type DevSamples = {
@@ -580,7 +581,43 @@ export function DevShell({
                 <WorkspaceReports reports={[]} templates={workspaceTemplatesSample()} isAdmin tab="templates" preview />
             </PageFrame>
         ),
-        "project-reports": <ReportsScreen projectId={P.flick} projectName="Flick Connect" archived={false} data={reportsListSample()} preview />,
+        "project-reports": (
+            <ReportsScreen projectId={P.flick} projectName="Flick Connect" archived={false} data={reportsListSample()} insights={insightsSample()} preview />
+        ),
+        "project-insights": (
+            <ReportsScreen
+                projectId={P.flick}
+                projectName="Flick Connect"
+                archived={false}
+                data={reportsListSample()}
+                tab="insights"
+                insights={insightsSample()}
+                preview
+            />
+        ),
+        "project-insights-early": (
+            <ReportsScreen
+                projectId={P.flick}
+                projectName="Flick Connect"
+                archived={false}
+                data={reportsListSample()}
+                tab="insights"
+                insights={insightsSample(true)}
+                preview
+            />
+        ),
+        "reports-insights": (
+            <PageFrame title="Reports" hideHeading>
+                <WorkspaceReports
+                    reports={[]}
+                    templates={workspaceTemplatesSample()}
+                    isAdmin
+                    tab="insights"
+                    preview
+                    insights={<InsightsAcross rows={insightsAcrossSample()} preview />}
+                />
+            </PageFrame>
+        ),
         "project-reports-empty": <ReportsScreen projectId={P.flick} projectName="Flick Connect" archived={false} data={reportsListSample(true)} preview />,
         report: <ReportEditor projectId={P.flick} view={reportViewSample()} preview />,
         "report-shared": <ReportEditor projectId={P.flick} view={reportViewSample(true)} preview />,

@@ -548,6 +548,14 @@ How the build reads the spec where it was silent. Change any of these and the ma
 - **Versions.** A shared report is frozen. Make a new version copies it as a draft (version 2, 3 and so on) to refresh, edit and share again.
 - **AI.** Draft narrative writes the summary and one paragraph per section from that section's lines only (feature `report_narrative`). It never overwrites a paragraph the PM wrote.
 
+### M15 build notes, part 2: insights (8 December 2026)
+
+- **Where it lives.** An Insights tab on a project's Reports page (PMs, Admins and Leadership) and on the workspace Reports page (Admins and Leadership: every active project, the ones worth a look first).
+- **Enough history.** An approved baseline at least 4 weeks old and 20 completed tasks. Before that the tab says what is missing.
+- **How each is calculated.** Recurring delays: completed tasks and deliverables against their first baseline end, by phase; a phase shows when at least half of 3 or more items finished late. Estimate accuracy: working days from first In progress to Done against the working days planned in the first baseline. Scope growth: changes applied since the first baseline, items they added and how far they moved the end. Client responsiveness: working days from asking to done for completed client actions and approvals. Update health: share of tasks in progress with a stale flag, and check-ins missed on the project in the last 4 weeks. Each shows how it is calculated and the data behind it, linked.
+- **AI wording.** AI rewords the headlines once per set of facts (feature `insight_wording`) and the wording is kept, so the same facts are never paid for twice. A wording that drops or changes any number is thrown away and the calculated wording shows. The calculated wording is always one click away. Leadership's view across projects uses the calculated wording, to stay quick and free.
+- **Add to report.** The PM picks a draft report; the insight joins its Insights section (adding it again updates it; Refresh keeps it). A client report gets the headline only, never the task list behind it.
+
 ## M16 Quality and Testing
 
 This module covers journey stage 09 (testing and final review), which had no task flow in the original SOW. It keeps defects, test plans, evidence of completion and the client's sign off in one place, so "done" means proven done.
