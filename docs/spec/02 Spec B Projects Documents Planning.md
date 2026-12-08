@@ -891,7 +891,7 @@ Rules:
 
 ### M07 build notes (8 December 2026)
 
-- Who edits the plan follows the permissions table (Product Definition 5): the project's PMs and Admins; Team Members and Leadership view it. M07.04's story mentions Team Members editing in the List view, so this is asked of Ankit and listed in the deferred list.
+- Who edits the plan: the project's PMs and Admins. Team Members view it by default and can edit it only when given permission (Ankit, 8 Dec 2026). Leadership views it.
 - Shift dependents moves each flagged item, and everything that waits on it, later by the same number of working days, so a chain keeps its shape and its gaps.
 - An AI draft reads the project summary of the ticked documents, never the files. Budget and people parts are left out of what AI sees. A requirement code (R03) in an item's source links it to that requirement.
 - Draft items sit beside the plan, dashed, until Finish review. Keep or Remove is remembered per item; a phase decision covers its items; keeping an item keeps its phase.

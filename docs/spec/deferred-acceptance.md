@@ -131,7 +131,7 @@ Owners, Unassigned and milestone statuses exist since 8 Dec 2026 (M07). These ar
 - [ ] M07.07.S2: client users see the change in the portal timeline (Spec D, M14). They already get the notification.
 - [ ] M07.07.S1: Given Send to client with Approve, when the client approves in the portal, then the baseline shows "Approved by Paul, 9 Dec 2026" (Spec D, M14; the field exists on every baseline).
 - [ ] M07.03: the Gantt shows a client view in the portal itself (Spec D). The Client view switch on the plan already shows exactly what they will see.
-- [ ] Question for Ankit: can Team Members edit the plan? The permissions table (Product Definition 5) says View; M07.04's story says a Team Member can edit in the List view. Built as View until answered.
+- [ ] M07.04 (answered by Ankit 8 Dec 2026): Team Members view the plan by default and can edit it only when given permission. Built: view by default. To build: the permission itself (where it is granted to be confirmed).
 
 ## Waiting on Spec C
 
