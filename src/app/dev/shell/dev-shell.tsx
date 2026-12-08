@@ -17,7 +17,7 @@ import { GapsScreen } from "@/components/hourswise/coordination/gaps-screen";
 import { LogScreen } from "@/components/hourswise/coordination/log-screen";
 import { DocumentPage } from "@/components/hourswise/documents/document-page";
 import { DocumentsScreen } from "@/components/hourswise/documents/documents-screen";
-import { ClientsEmpty, IntegrationsCatalog, MyWorkEmpty, PeopleEmpty, ProjectsEmpty } from "@/components/hourswise/empty-screens";
+import { ClientsEmpty, MyWorkEmpty, PeopleEmpty, ProjectsEmpty } from "@/components/hourswise/empty-screens";
 import { CommunicationTabs } from "@/components/hourswise/governance/communication-tabs";
 import { GovernanceTab } from "@/components/hourswise/governance/governance-tab";
 import { MessagesTab } from "@/components/hourswise/governance/messages-tab";
@@ -632,7 +632,11 @@ export function DevShell({
         "project-reports-empty": <ReportsScreen projectId={P.flick} projectName="Flick Connect" archived={false} data={reportsListSample(true)} preview />,
         report: <ReportEditor projectId={P.flick} view={reportViewSample()} preview />,
         "report-shared": <ReportEditor projectId={P.flick} view={reportViewSample(true)} preview />,
-        integrations: <IntegrationsCatalog />,
+        integrations: (
+            <PageFrame title="Settings" description="Workspace settings for Invuric Technologies. New projects start with these defaults.">
+                <SettingsScreen data={settings} initialTab="integrations" />
+            </PageFrame>
+        ),
         settings: (
             <PageFrame title="Settings" description="Workspace settings for Invuric Technologies. New projects start with these defaults.">
                 <SettingsScreen data={settings} initialTab={settingsTab} />

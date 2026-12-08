@@ -214,6 +214,17 @@ Built in Spec D Part 3 (8 Dec 2026). Still open:
 - [ ] M16.04: AI drafted test cases checked on the mock SOWs in the live AI check (plan step 4).
 - [ ] M16 human testing with a real client account: reporting a defect from a demo and from a sign off, leaving feedback, approving and rejecting a sign off. The database refusals for non client users are checked; client accounts can't be created from here.
 
+### M18 Integrations (Spec E)
+
+Placeholders built 8 Dec 2026 (Settings, Integrations: every tool Coming soon). Still open, all needing an engineer:
+
+- [ ] M18.01: the Integrations Hub with real status, Sync now, Settings, Activity log and Disconnect; project level integrations for PMs.
+- [ ] M18.02: Jira connector (the connector framework is built once here), check-ins with Jira, conflicts.
+- [ ] M18.04: Slack and Microsoft Teams check-ins and notifications.
+- [ ] M18.05: Google and Microsoft calendars (free and busy) and files (Drive, OneDrive, SharePoint).
+- [ ] M18.03: Asana and Monday.
+- [ ] Each integration detailed in its own session before it is built (fields, edge cases, provider limits).
+
 ### M19 Plans, usage and billing
 
 Built 8 Dec 2026. Still open:
