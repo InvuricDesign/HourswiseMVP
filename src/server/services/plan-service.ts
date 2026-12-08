@@ -1,79 +1,147 @@
-import "server-only";
 import { z } from "zod";
-import { WEEKDAYS, WorkspaceSettings } from "@/server/domain/company";
-import { type Baseline, type PlanItem, type PlanItemType, PlanGraph, type PlanSnapshot, samePlan, WorkCalendar, fromDay, isScheduled, toDay } from "@/server/domain/plan";
+import { type CompanyRecord, type PlanChangePolicy, WEEKDAYS, WorkspaceConfig, WorkspaceSettings } from "@/server/domain/company";
+import type { PartValue, SummaryPartView } from "@/server/domain/documents";
+import {
+    type ApprovalCheck,
+    type BaselineRecord,
+    type PlanComparison,
+    type PlanDependency,
+    type PlanItem,
+    type PlanItemType,
+    type PlanSnapshot,
+    PlanGraph,
+    WorkCalendar,
+    baselineChanges,
+    comparePlans,
+    fromDay,
+    inPlan,
+    isScheduled,
+    samePlan,
+    toDay,
+} from "@/server/domain/plan";
 import type { ProjectRecord } from "@/server/domain/project";
 import type { AuthUser } from "@/server/domain/user";
-import type { NewPlanItem, PlanRepository, ProjectRepository } from "@/server/ports";
+import type { BaselineSummary, NewPlanItem, OwnerChoice, PlanDraft, PlanRepository, PlanRequirement, ProjectRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import { parseAIPlan } from "@/server/services/ai-plan-parser";
 import type { AIService } from "@/server/services/ai-service";
 import type { ChangeHistoryService } from "@/server/services/change-history-service";
-import type { DocumentReader } from "@/server/services/document-reader";
+import type { NotificationEvent, NotificationSender } from "@/server/services/notification-service";
 
-/** Everything the plan screen needs, computed on the server. */
-export type PlanView = {
-    project: Pick<ProjectRecord, "id" | "name" | "startDate" | "endDate" | "status">;
-    items: PlanItem[];
-    dependencies: { id: string; predecessorId: string; successorId: string }[];
-    phaseSpans: Record<string, { startDate: string | null; endDate: string | null }>;
-    critical: string[];
-    slack: Record<string, number>;
-    violations: { predecessorId: string; successorId: string }[];
-    span: { start: string | null; end: string | null };
-    workingDays: number[];
-    /** Company holidays (YYYY-MM-DD), shaded like days off on the chart. */
-    holidays: string[];
-    approvalProblems: string[];
-    baseline: Baseline | null;
-    /** An AI draft waiting for the PM to keep or discard it. */
-    draft: { assumptions: string[]; createdAt: string } | null;
-    /** True when there is a baseline and the plan has changed since it was approved. */
-    changedSinceBaseline: boolean;
-    aiAvailable: boolean;
-    /** Why AI is off, when it is (disabled, out_of_credits, not_configured). */
-    aiOffReason: string | null;
-};
+/* ----------------------------------- Inputs ----------------------------------- */
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date.");
 
 export const planItemInputSchema = z.object({
     type: z.enum(["phase", "milestone", "deliverable", "task"]),
     parentId: z.string().uuid().nullable().default(null),
     title: z.string().trim().min(1, "Give it a name.").max(200, "Use 200 characters or fewer."),
-    description: z.string().trim().max(2000).nullable().default(null),
-    ownerName: z.string().trim().max(120).nullable().default(null),
-    sourceRequirement: z.string().trim().max(300).nullable().default(null),
-    startDate: z
-        .string()
-        .regex(/^\d{4}-\d{2}-\d{2}$/)
-        .nullable()
-        .default(null),
-    endDate: z
-        .string()
-        .regex(/^\d{4}-\d{2}-\d{2}$/)
-        .nullable()
-        .default(null),
+    description: z.string().trim().max(4000).nullable().default(null),
+    ownerId: z.string().uuid().nullable().default(null),
+    startDate: isoDate.nullable().default(null),
+    endDate: isoDate.nullable().default(null),
+    status: z.enum(["not_started", "in_progress", "done", "blocked", "cancelled"]).default("not_started"),
+    priority: z.enum(["high", "normal", "low"]).default("normal"),
+    effortHours: z.number().min(0, "Use 0 or more hours.").max(10000, "Use 10,000 hours or fewer.").nullable().default(null),
+    clientVisible: z.boolean().optional(),
+    checklist: z.array(z.object({ text: z.string().trim().min(1).max(200), done: z.boolean() })).max(50).default([]),
+    requirementIds: z.array(z.string().uuid()).max(100).default([]),
+    /** Place it right after this item (inline add keeps the typing order). */
+    afterId: z.string().uuid().nullable().optional(),
 });
 export type PlanItemInput = z.infer<typeof planItemInputSchema>;
+export const planItemPatchSchema = planItemInputSchema.omit({ type: true, afterId: true }).partial();
+export type PlanItemPatch = z.infer<typeof planItemPatchSchema>;
 
-const aiPlanSchema = z.unknown().transform((raw, ctx) => {
-    const plan = parseAIPlan(raw);
-    if (!plan) {
-        ctx.addIssue({ code: "custom", message: "No usable plan items." });
-        return z.NEVER;
-    }
-    return plan;
+/** How the PM answered "this changes the agreed plan" (M07.07.S2). Undo is simply not saving. */
+export const decisionSchema = z.discriminatedUnion("kind", [
+    z.object({
+        kind: z.literal("apply_now"),
+        reason: z.string().trim().min(1, "Say why the plan changed.").max(2000),
+        agreedByUser: z.string().uuid().nullable().default(null),
+        agreedByName: z.string().trim().max(160).nullable().default(null),
+        agreedHow: z.enum(["email", "call", "meeting", "other"], { message: "Pick how it was agreed." }),
+        agreedOn: isoDate,
+        attachmentPath: z.string().max(500).nullable().default(null),
+    }),
+    z.object({ kind: z.literal("change_request") }),
+]);
+export type BaselineDecision = z.infer<typeof decisionSchema>;
+
+export const draftRequestSchema = z.object({
+    documentIds: z.array(z.string().uuid()).max(50).nullable(),
+    startDate: isoDate,
+    detail: z.enum(["milestones", "tasks"]),
+    mode: z.enum(["add", "replace"]),
 });
+export type DraftRequest = z.infer<typeof draftRequestSchema>;
+
+/** What a plan change needs from the PM before it is saved. */
+export type ChangeOutcome = { saved: true; flagged: number; message?: string; version?: number } | { saved: false; changes: string[]; policy: PlanChangePolicy };
+
+/** The project summary for chosen documents (DocumentService.summaryFor). */
+export interface PlanSources {
+    summaryFor(
+        projectId: string,
+        documentIds: readonly string[] | null,
+    ): Promise<{ parts: SummaryPartView[]; documents: { id: string; title: string; outcome: string | null }[]; chosenNotProject: boolean; readings: unknown[] }>;
+}
+
+/** Who gets told about a plan change: client users on the project (DocumentRepository.audience). */
+export interface PlanAudience {
+    audience(projectId: string): Promise<string[]>;
+}
+
+export interface PlanNotifier {
+    notify(from: NotificationSender, event: NotificationEvent): Promise<unknown>;
+}
+
+/* ------------------------------------ View ------------------------------------ */
+
+export type PlanView = {
+    project: Pick<ProjectRecord, "id" | "name" | "startDate" | "endDate" | "status" | "kind">;
+    /** Plan items and, while a draft is open, draft items (review "pending"). */
+    items: PlanItem[];
+    dependencies: { id: string; predecessorId: string; successorId: string; lagDays: number }[];
+    phaseSpans: Record<string, { startDate: string | null; endDate: string | null }>;
+    critical: string[];
+    slack: Record<string, number>;
+    flagged: string[];
+    violations: { predecessorId: string; successorId: string }[];
+    span: { start: string | null; end: string | null };
+    workingDays: number[];
+    holidays: string[];
+    check: ApprovalCheck;
+    baseline: (BaselineSummary & { bars: Record<string, { startDate: string; endDate: string }> }) | null;
+    baselineCount: number;
+    draft: (PlanDraft & { pending: number }) | null;
+    changedSinceBaseline: boolean;
+    planChanges: PlanChangePolicy;
+    owners: OwnerChoice[];
+    requirements: PlanRequirement[];
+    sources: { id: string; title: string; outcome: string | null }[];
+    canEdit: boolean;
+    aiAvailable: boolean;
+    aiOffReason: string | null;
+};
 
 const DEFAULT_DURATION: Record<Exclude<PlanItemType, "phase">, number> = { task: 4, deliverable: 4, milestone: 0 };
+const NOT_FOUND = "That item no longer exists. Refresh to see the latest plan.";
+const CR_COMING = "Change requests arrive with change control (Spec C). Choose Apply now if the client already agreed, or Undo.";
+const CR_ONLY = "This project sends every baseline change through a change request, which arrives with change control (Spec C). Undo for now, or ask an Admin to change the setting.";
 
-/** Project planning (W02 TF02): build, AI draft, dependencies, approve to baseline. */
+type Ctx = { user: AuthUser; company: CompanyRecord };
+
+/** Project planning (Spec B M07): build, dependencies, AI draft and review, approve, baselines and change control. */
 export class PlanService {
     constructor(
         private readonly plans: PlanRepository,
-        private readonly projects: ProjectRepository,
-        private readonly reader: DocumentReader,
+        private readonly projects: Pick<ProjectRepository, "findById" | "setStatus">,
+        private readonly sources: PlanSources,
         private readonly ai: AIService,
         private readonly history: ChangeHistoryService,
+        private readonly notifications: PlanNotifier,
+        private readonly audience: PlanAudience,
     ) {}
 
     /** Working days from the workspace settings, as 0 (Mon) to 6 (Sun), and the company's holidays (M02.02). */
@@ -84,338 +152,664 @@ export class PlanService {
         return { calendar: new WorkCalendar(days, list), workingDays: days, holidays: list };
     }
 
-    async view(projectId: string, workspaceSettings: unknown): Promise<PlanView | null> {
-        const project = await this.projects.findById(projectId);
+    private static policy(project: ProjectRecord, settings: unknown): PlanChangePolicy {
+        return project.planChanges ?? WorkspaceConfig.fromStored(settings).governance.planChanges ?? "pm_decides";
+    }
+
+    private sender({ user, company }: Ctx): NotificationSender {
+        return { companyId: company.id, workspaceName: company.name, replyTo: user.email, actorId: user.id };
+    }
+
+    async view(projectId: string, company: CompanyRecord): Promise<PlanView | null> {
+        const [project, canEdit] = await Promise.all([this.projects.findById(projectId), this.plans.canEdit(projectId)]);
         if (!project) return null;
-        const [snapshot, baseline, draft, ai] = await Promise.all([
+        const [snapshot, baseline, baselines, draft, ai, owners, requirements, summary] = await Promise.all([
             this.plans.load(projectId),
             this.plans.latestBaseline(projectId),
-            this.plans.findDraft(projectId),
+            this.plans.baselines(projectId),
+            canEdit ? this.plans.findDraft(projectId) : Promise.resolve(null),
             this.ai.status(project.companyId),
+            this.plans.ownerChoices(projectId),
+            this.plans.requirements(projectId),
+            canEdit ? this.sources.summaryFor(projectId, null) : Promise.resolve(null),
         ]);
-        const { calendar, workingDays, holidays } = PlanService.calendarFor(workspaceSettings);
-        const graph = new PlanGraph(snapshot.items, snapshot.dependencies, calendar);
+        const { calendar, workingDays, holidays } = PlanService.calendarFor(company.settings);
+        const plan = inPlan(snapshot);
+        const graph = new PlanGraph(plan.items, plan.dependencies, calendar);
         const analysis = graph.analyse();
         const phaseSpans: PlanView["phaseSpans"] = {};
-        snapshot.items.filter((i) => i.type === "phase").forEach((p) => (phaseSpans[p.id] = graph.phaseSpan(p.id)));
+        snapshot.items.filter((i) => i.type === "phase").forEach((p) => (phaseSpans[p.id] = new PlanGraph(snapshot.items, [], calendar).phaseSpan(p.id)));
+        const pending = snapshot.items.filter((i) => i.review === "pending" && i.type !== "phase").length;
+        const visible = canEdit ? snapshot : plan;
+        const bars: Record<string, { startDate: string; endDate: string }> = {};
+        baseline?.snapshot.items.forEach((i) => isScheduled(i) && (bars[i.id] = { startDate: i.startDate, endDate: i.endDate }));
         return {
-            project: { id: project.id, name: project.name, startDate: project.startDate, endDate: project.endDate, status: project.status },
-            items: snapshot.items,
-            dependencies: snapshot.dependencies,
+            project: { id: project.id, name: project.name, startDate: project.startDate, endDate: project.endDate, status: project.status, kind: project.kind },
+            items: visible.items,
+            dependencies: visible.dependencies.map((d) => ({ id: d.id, predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays ?? 0 })),
             phaseSpans,
             critical: [...analysis.critical],
             slack: Object.fromEntries(analysis.slack),
+            flagged: graph.flagged(),
             violations: analysis.violations.map((v) => ({ predecessorId: v.predecessorId, successorId: v.successorId })),
             span: { start: analysis.start, end: analysis.end },
             workingDays,
             holidays,
-            approvalProblems: graph.approvalProblems(),
-            baseline,
-            draft: draft ? { assumptions: draft.assumptions, createdAt: draft.createdAt } : null,
-            changedSinceBaseline: baseline ? !samePlan(snapshot, baseline.snapshot) : false,
+            check: graph.approvalCheck(project, requirements, pending),
+            baseline: baseline ? { ...baseline, snapshot: undefined, bars } as PlanView["baseline"] : null,
+            baselineCount: baselines.length,
+            draft: draft ? { ...draft, pending } : null,
+            changedSinceBaseline: baseline ? !samePlan(plan, inPlan(baseline.snapshot)) : false,
+            planChanges: PlanService.policy(project, company.settings),
+            owners,
+            requirements,
+            sources: summary?.documents ?? [],
+            canEdit,
             aiAvailable: ai.available,
             aiOffReason: ai.available ? null : ai.reason,
         };
     }
 
-    async addItem(projectId: string, companyId: string, input: PlanItemInput, settings: unknown): Promise<Result<{ id: string }>> {
-        const snapshot = await this.plans.load(projectId);
-        const parent = input.parentId ? snapshot.items.find((i) => i.id === input.parentId) : null;
-        if (input.type === "phase" && input.parentId) return fail("invalid", "Phases can't sit inside other items.");
-        if (input.parentId && parent?.type !== "phase") return fail("invalid", "Items can only be added inside a phase.");
+    /* --------------------------- Saving with change control --------------------------- */
 
+    /**
+     * Every plan change passes here. Before approval, or when the change is a free edit, it is
+     * saved at once. When it would change the agreed plan (M07.07.S2), nothing is saved until the
+     * PM chooses: Apply now (saved, baseline v+1 with the record, client users informed) or a
+     * change request (Spec C). Undo is simply not calling again.
+     */
+    private async commit(
+        ctx: Ctx,
+        project: ProjectRecord,
+        current: PlanSnapshot,
+        proposed: PlanSnapshot,
+        decision: BaselineDecision | null,
+        write: () => Promise<Result<unknown>>,
+    ): Promise<Result<ChangeOutcome>> {
+        const baseline = await this.plans.latestBaseline(project.id);
+        const { calendar } = PlanService.calendarFor(ctx.company.settings);
+        const changes = baseline ? baselineChanges(inPlan(current), inPlan(proposed), calendar) : [];
+        const policy = PlanService.policy(project, ctx.company.settings);
+        if (changes.length && !decision) return ok({ saved: false, changes, policy });
+        if (changes.length && decision?.kind === "change_request") return fail("change_request_coming", CR_COMING);
+        if (changes.length && policy === "change_request") return fail("change_request_only", CR_ONLY);
+
+        const written = await write();
+        if (!written.ok) return written as Result<never>;
+        const flagged = await this.flaggedCount(project.id, calendar);
+        if (!changes.length || decision?.kind !== "apply_now") return ok({ saved: true, flagged });
+
+        // Apply now: baseline v+1 with what changed, why, who agreed, how and when.
+        const after = inPlan(await this.plans.load(project.id));
+        const { kind: _k, ...record } = decision;
+        const saved = await this.plans.saveBaseline(project.id, "apply_now", after, { ...record, changes } satisfies Partial<BaselineRecord>);
+        if (!saved.ok) return fail(saved.error.code, `The change is saved, but the new baseline isn't: ${saved.error.message}`);
+        await this.history.recordEvent({ companyId: project.companyId, projectId: project.id, changedBy: ctx.user.id }, "plan", project.id, "baseline_changed", {
+            version: saved.data.version,
+            changes,
+            reason: record.reason,
+            agreedBy: record.agreedByName ?? record.agreedByUser,
+            agreedHow: record.agreedHow,
+            agreedOn: record.agreedOn,
+            applied: "Applied by PM, agreed outside Hourswise",
+        });
+        const clients = await this.audience.audience(project.id);
+        if (clients.length) {
+            await this.notifications.notify(this.sender(ctx), {
+                type: "plan_changed",
+                recipients: clients,
+                projectId: project.id,
+                title: `The plan for ${project.name} changed`,
+                body: `${changes.join(". ")}. ${record.reason}`,
+                link: `/projects/${project.id}/plan`,
+                reason: "you are a client contact on this project",
+                inApp: true,
+                email: true,
+            });
+        }
+        return ok({ saved: true, flagged, version: saved.data.version, message: `Saved as baseline v${saved.data.version}. ${clients.length ? "Client users on the project were informed." : "There are no client users on the project to inform yet."}` });
+    }
+
+    private async flaggedCount(projectId: string, calendar: WorkCalendar) {
+        const plan = inPlan(await this.plans.load(projectId));
+        return new PlanGraph(plan.items, plan.dependencies, calendar).flagged().length;
+    }
+
+    private async context(projectId: string) {
+        const [project, current] = await Promise.all([this.projects.findById(projectId), this.plans.load(projectId)]);
+        return project ? { project, current } : null;
+    }
+
+    /* ----------------------------------- Items ----------------------------------- */
+
+    async addItem(ctx: Ctx, projectId: string, input: PlanItemInput, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { id?: string }>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const parent = input.parentId ? current.items.find((i) => i.id === input.parentId) : null;
+        if (input.type === "phase" && input.parentId) return fail("invalid", "Phases can't sit inside other items.");
+        if (input.type !== "phase" && parent?.type !== "phase") return fail("invalid", "Put it inside a phase.");
+
+        const { calendar } = PlanService.calendarFor(ctx.company.settings);
         let { startDate, endDate } = input;
         if (input.type !== "phase" && (!startDate || !endDate)) {
-            // Sensible default: start after the last item in the same phase, on a working day.
-            const { calendar } = PlanService.calendarFor(settings);
-            const project = await this.projects.findById(projectId);
-            // Start after the last item in this phase; for a phase's first item, after the phases before it.
-            const siblings = snapshot.items.filter((i) => i.parentId === input.parentId && isScheduled(i));
-            const earlierPhases = new Set(snapshot.items.filter((i) => i.type === "phase" && parent && i.sortOrder < parent.sortOrder).map((i) => i.id));
-            const earlier = snapshot.items.filter((i) => i.parentId && earlierPhases.has(i.parentId) && isScheduled(i));
-            const before = siblings.length ? siblings : earlier;
-            const after = before.length ? Math.max(...before.map((i) => toDay(i.endDate!))) + 1 : project?.startDate ? toDay(project.startDate) : toDay(new Date().toISOString().slice(0, 10));
-            const start = calendar.nextWorkingDay(after);
+            // Start after the item it follows, or the last item in the phase, on a working day.
+            const after = input.afterId ? current.items.find((i) => i.id === input.afterId) : null;
+            const siblings = current.items.filter((i) => i.parentId === input.parentId && isScheduled(i));
+            const anchor = after && isScheduled(after) ? toDay(after.endDate) + 1 : siblings.length ? Math.max(...siblings.map((i) => toDay(i.endDate!))) + 1 : project.startDate ? toDay(project.startDate) : toDay(new Date().toISOString().slice(0, 10));
+            const start = calendar.nextWorkingDay(anchor);
             startDate = startDate ?? fromDay(start);
             endDate = endDate ?? fromDay(calendar.addWorkingDays(toDay(startDate), DEFAULT_DURATION[input.type]));
         }
+        if (input.type === "milestone") endDate = startDate;
         if (startDate && endDate && endDate < startDate) return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
 
-        const order = snapshot.items.reduce((m, i) => Math.max(m, i.sortOrder), 0) + 1;
-        const added = await this.plans.addItems(projectId, companyId, [
-            {
-                key: "new",
-                parentId: input.parentId,
-                type: input.type,
-                title: input.title,
-                description: input.description,
-                ownerName: input.ownerName,
-                sourceRequirement: input.sourceRequirement,
-                startDate: input.type === "phase" ? null : startDate,
-                endDate: input.type === "phase" ? null : endDate,
-                sortOrder: order,
-                createdByAi: false,
-            },
-        ]);
-        if (!added.ok) return added;
-        return ok({ id: added.data.get("new")! });
-    }
-
-    /** Saves changes; if dates moved, dependents are pushed later to keep the order of work. */
-    async updateItem(user: AuthUser, projectId: string, companyId: string, itemId: string, patch: Partial<PlanItemInput>, settings: unknown): Promise<Result<{ shifted: number }>> {
-        if (patch.startDate && patch.endDate && patch.endDate < patch.startDate) return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
-        const before = (await this.plans.load(projectId)).items.find((i) => i.id === itemId);
-        if (!before) return fail("not_found", "That item no longer exists. Refresh to see the latest plan.");
-        const changes: Partial<NewPlanItem> = {
-            ...(patch.title !== undefined && { title: patch.title }),
-            ...(patch.description !== undefined && { description: patch.description }),
-            ...(patch.ownerName !== undefined && { ownerName: patch.ownerName }),
-            ...(patch.sourceRequirement !== undefined && { sourceRequirement: patch.sourceRequirement }),
-            ...(patch.startDate !== undefined && { startDate: patch.startDate }),
-            ...(patch.endDate !== undefined && { endDate: patch.endDate }),
+        // Position: right after `afterId` (typing order), else at the end of its phase.
+        const sameLevel = current.items.filter((i) => i.parentId === input.parentId && (input.type === "phase") === (i.type === "phase")).sort((a, b) => a.sortOrder - b.sortOrder);
+        const afterIndex = input.afterId ? sameLevel.findIndex((i) => i.id === input.afterId) : -1;
+        const order = afterIndex >= 0 ? sameLevel[afterIndex].sortOrder + 1 : (sameLevel.at(-1)?.sortOrder ?? 0) + 1;
+        const bump = afterIndex >= 0 ? sameLevel.slice(afterIndex + 1).map((i, n) => ({ id: i.id, parentId: i.parentId, sortOrder: order + 1 + n })) : [];
+        const item: NewPlanItem = {
+            parentId: input.parentId,
+            type: input.type,
+            title: input.title,
+            description: input.description,
+            ownerId: input.type === "phase" ? null : input.ownerId,
+            ownerRole: null,
+            sourceRequirement: null,
+            startDate: input.type === "phase" ? null : startDate,
+            endDate: input.type === "phase" ? null : endDate,
+            sortOrder: order,
+            createdByAi: false,
+            status: input.status,
+            priority: input.priority,
+            effortHours: input.type === "task" ? input.effortHours : null,
+            clientVisible: input.clientVisible ?? input.type !== "task",
+            checklist: input.checklist,
+            basis: "manual",
+            review: null,
+            assumptionRefs: [],
+            requirementIds: input.type === "deliverable" || input.type === "task" ? input.requirementIds : [],
         };
-        const updated = await this.plans.updateItem(itemId, changes);
-        if (!updated.ok) return updated;
-        await this.history.recordPatch({ companyId, projectId, changedBy: user.id }, "plan_item", itemId, before as unknown as Record<string, unknown>, changes);
-        if (patch.startDate === undefined && patch.endDate === undefined) return ok({ shifted: 0 });
-        return this.shiftFrom(projectId, itemId, settings);
+        const proposed = { ...current, items: [...current.items, { ...item, id: "new" }] };
+        let newId: string | undefined;
+        const r = await this.commit(ctx, project, current, proposed, decision, async () => {
+            if (bump.length) await this.plans.moveItems(bump);
+            const added = await this.plans.addItems(projectId, project.companyId, [{ ...item, key: "new" }]);
+            if (!added.ok) return added;
+            newId = added.data.get("new");
+            if (item.ownerId && item.ownerId !== ctx.user.id) await this.notifyOwner(ctx, project, newId!, item.title, item.ownerId);
+            return ok(null);
+        });
+        return r.ok ? ok({ ...r.data, id: newId }) : r;
     }
 
-    async deleteItem(user: AuthUser, projectId: string, companyId: string, itemId: string): Promise<Result<null>> {
-        const before = (await this.plans.load(projectId)).items.find((i) => i.id === itemId);
-        const deleted = await this.plans.deleteItem(itemId);
-        if (deleted.ok && before) await this.history.recordEvent({ companyId, projectId, changedBy: user.id }, "plan_item", itemId, "deleted", { title: before.title, type: before.type });
-        return deleted;
+    async updateItem(ctx: Ctx, projectId: string, itemId: string, patch: PlanItemPatch, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const before = current.items.find((i) => i.id === itemId);
+        if (!before) return fail("not_found", NOT_FOUND);
+        const start = patch.startDate !== undefined ? patch.startDate : before.startDate;
+        let end = patch.endDate !== undefined ? patch.endDate : before.endDate;
+        if (before.type === "milestone") end = start;
+        // End before start: a field message, and the item keeps its dates (M07.01 edge case).
+        if (start && end && end < start) return fail("invalid", "The end date is before the start date.", { endDate: "The end date is before the start date." });
+        if (patch.ownerId && before.type === "phase") return fail("invalid", "Phases don't have owners. Assign the work inside them.");
+
+        const { requirementIds, ...fields } = patch;
+        const changes: Partial<NewPlanItem> = { ...fields };
+        if (before.type !== "phase" && (patch.startDate !== undefined || patch.endDate !== undefined)) Object.assign(changes, { startDate: start, endDate: end });
+        if (patch.ownerId !== undefined && patch.ownerId) changes.ownerRole = null;
+        if (before.type !== "task") delete changes.effortHours;
+        const after: PlanItem = { ...before, ...changes, requirementIds: requirementIds ?? before.requirementIds };
+        const proposed = { ...current, items: current.items.map((i) => (i.id === itemId ? after : i)) };
+
+        return this.commit(ctx, project, current, proposed, decision, async () => {
+            const saved = await this.plans.updateItem(itemId, changes);
+            if (!saved.ok) return saved;
+            if (requirementIds) {
+                const linked = await this.plans.setRequirementLinks(projectId, project.companyId, itemId, requirementIds);
+                if (!linked.ok) return linked;
+            }
+            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, before as unknown as Record<string, unknown>, { ...changes, ...(requirementIds && { requirementIds }) });
+            if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id) await this.notifyOwner(ctx, project, itemId, after.title, patch.ownerId);
+            return ok(null);
+        });
     }
 
-    async addDependency(projectId: string, companyId: string, predecessorId: string, successorId: string, settings: unknown): Promise<Result<{ shifted: number }>> {
-        const snapshot = await this.plans.load(projectId);
-        const graph = new PlanGraph(snapshot.items, snapshot.dependencies);
+    /** M07.06: a new owner sees the item in My work and gets a notification. */
+    private async notifyOwner(ctx: Ctx, project: ProjectRecord, itemId: string, title: string, ownerId: string) {
+        await this.notifications.notify(this.sender(ctx), {
+            type: "plan_assigned",
+            recipients: [ownerId],
+            projectId: project.id,
+            title: `${ctx.user.fullName ?? ctx.user.email} assigned you "${title}"`,
+            body: `On ${project.name}.`,
+            link: `/projects/${project.id}/plan?item=${itemId}`,
+            reason: "you were assigned work on this project",
+            inApp: true,
+            email: true,
+        });
+    }
+
+    /**
+     * Reorder within a phase or move to another phase (M07.01). The item keeps its dates.
+     * `index` is its new position among the target's children (phases: among phases).
+     */
+    async moveItem(ctx: Ctx, projectId: string, itemId: string, target: { parentId: string | null; index: number }): Promise<Result<ChangeOutcome>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const item = current.items.find((i) => i.id === itemId);
+        if (!item) return fail("not_found", NOT_FOUND);
+        const isPhase = item.type === "phase";
+        if (isPhase && target.parentId) return fail("invalid", "Phases can't sit inside other items.");
+        if (!isPhase && current.items.find((i) => i.id === target.parentId)?.type !== "phase") return fail("invalid", "Move it into a phase.");
+        const siblings = current.items.filter((i) => i.id !== itemId && i.parentId === target.parentId && (i.type === "phase") === isPhase).sort((a, b) => a.sortOrder - b.sortOrder);
+        siblings.splice(Math.max(0, Math.min(target.index, siblings.length)), 0, item);
+        const moves = siblings.map((i, n) => ({ id: i.id, parentId: target.parentId, sortOrder: n + 1 }));
+        const proposed = { ...current, items: current.items.map((i) => (i.id === itemId ? { ...i, parentId: target.parentId } : i)) };
+        return this.commit(ctx, project, current, proposed, null, async () => {
+            const r = await this.plans.moveItems(moves);
+            if (r.ok && item.parentId !== target.parentId) await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, { parentId: item.parentId }, { parentId: target.parentId });
+            return r;
+        });
+    }
+
+    /**
+     * Delete an item. A phase with items asks first (M07.01): move them to another phase,
+     * or delete them with it (`children: "delete"`).
+     */
+    async deleteItem(ctx: Ctx, projectId: string, itemId: string, children: { moveTo: string } | "delete" | null = null, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { childCount?: number }>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const item = current.items.find((i) => i.id === itemId);
+        if (!item) return ok({ saved: true, flagged: 0 });
+        const kids = current.items.filter((i) => i.parentId === itemId);
+        if (kids.length && !children) return fail("has_items", `${item.title} has ${kids.length} item${kids.length > 1 ? "s" : ""}. Move them to another phase, or delete them with it.`);
+        const moveTo = children && children !== "delete" ? current.items.find((i) => i.id === children.moveTo && i.type === "phase" && i.id !== itemId) : null;
+        if (children && children !== "delete" && !moveTo) return fail("invalid", "Pick another phase to move the items to.");
+        const gone = new Set([itemId, ...(children === "delete" ? kids.map((k) => k.id) : [])]);
+        const proposed = {
+            items: current.items.filter((i) => !gone.has(i.id)).map((i) => (moveTo && i.parentId === itemId ? { ...i, parentId: moveTo.id } : i)),
+            dependencies: current.dependencies.filter((d) => !gone.has(d.predecessorId) && !gone.has(d.successorId)),
+        };
+        return this.commit(ctx, project, current, proposed, decision, async () => {
+            if (moveTo) {
+                const last = current.items.filter((i) => i.parentId === moveTo.id).reduce((m, i) => Math.max(m, i.sortOrder), 0);
+                const moved = await this.plans.moveItems(kids.map((k, n) => ({ id: k.id, parentId: moveTo.id, sortOrder: last + n + 1 })));
+                if (!moved.ok) return moved;
+            }
+            const r = await this.plans.deleteItems([...gone]);
+            if (r.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, "deleted", { title: item.title, type: item.type, with: gone.size - 1 });
+            return r;
+        });
+    }
+
+    /* -------------------------------- Dependencies -------------------------------- */
+
+    async addDependency(ctx: Ctx, projectId: string, predecessorId: string, successorId: string, lagDays = 0): Promise<Result<ChangeOutcome>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const graph = new PlanGraph(current.items, current.dependencies);
         const pred = graph.get(predecessorId);
         const succ = graph.get(successorId);
         if (!pred || !succ) return fail("not_found", "We couldn't find one of those items.");
         if (pred.type === "phase" || succ.type === "phase") return fail("invalid", "Link tasks, milestones or deliverables, not whole phases.");
-        if (graph.wouldCreateCycle(predecessorId, successorId)) return fail("cycle", `That would create a loop: "${pred.title}" already depends on "${succ.title}".`);
-        const added = await this.plans.addDependency(projectId, companyId, predecessorId, successorId);
-        if (!added.ok) return added;
-        return this.shiftFrom(projectId, predecessorId, settings);
+        if (graph.wouldCreateCycle(predecessorId, successorId)) return fail("cycle", graph.loopMessage(predecessorId));
+        const lag = Math.max(0, Math.min(250, Math.round(lagDays)));
+        // A new link moves nothing (M07.02): a successor that now starts too early is flagged.
+        return this.commit(ctx, project, current, current, null, () => this.plans.addDependency(projectId, project.companyId, predecessorId, successorId, lag));
     }
 
-    removeDependency(predecessorId: string, successorId: string) {
+    async setLag(ctx: Ctx, projectId: string, predecessorId: string, successorId: string, lagDays: number): Promise<Result<ChangeOutcome>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const r = await this.plans.setLag(predecessorId, successorId, Math.max(0, Math.min(250, Math.round(lagDays))));
+        if (!r.ok) return r;
+        return ok({ saved: true, flagged: await this.flaggedCount(projectId, PlanService.calendarFor(ctx.company.settings).calendar) });
+    }
+
+    async removeDependency(_ctx: Ctx, projectId: string, predecessorId: string, successorId: string): Promise<Result<null>> {
+        if (!(await this.projects.findById(projectId))) return fail("not_found", "We couldn't find that project.");
         return this.plans.removeDependency(predecessorId, successorId);
     }
 
-    /** Moves every item that starts before its dependencies finish (one pass, topological order). */
-    async fixOrder(projectId: string, settings: unknown): Promise<Result<{ shifted: number }>> {
-        const snapshot = await this.plans.load(projectId);
-        const { calendar } = PlanService.calendarFor(settings);
-        const graph = new PlanGraph(snapshot.items, snapshot.dependencies, calendar);
-        const roots = snapshot.items.filter((i) => graph.predecessorsOf(i.id).size === 0).map((i) => i.id);
-        // A virtual pass from every root covers the whole graph; changes are merged by id.
-        const changes = new Map<string, { id: string; startDate: string; endDate: string }>();
-        let current = snapshot.items;
-        for (const root of roots) {
-            const g = new PlanGraph(current, snapshot.dependencies, calendar);
-            for (const c of g.shiftDependents(root)) {
-                changes.set(c.id, c);
-                current = current.map((i) => (i.id === c.id ? { ...i, startDate: c.startDate, endDate: c.endDate } : i));
-            }
-        }
-        if (changes.size === 0) return ok({ shifted: 0 });
-        const saved = await this.plans.updateDates([...changes.values()]);
-        return saved.ok ? ok({ shifted: changes.size }) : saved;
+    /** Shift dependents (M07.02): flagged items, and what depends on them, move later in one go. */
+    async shiftDependents(ctx: Ctx, projectId: string, fromId: string | null, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { shifted?: number }>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const { calendar } = PlanService.calendarFor(ctx.company.settings);
+        const plan = inPlan(current);
+        const changes = new PlanGraph(plan.items, plan.dependencies, calendar).shiftDependents(fromId ?? undefined);
+        if (!changes.length) return ok({ saved: true, flagged: 0, shifted: 0, message: "Everything already starts after the work it waits on." });
+        const byId = new Map(changes.map((c) => [c.id, c]));
+        const proposed = { ...current, items: current.items.map((i) => (byId.has(i.id) ? { ...i, ...byId.get(i.id)! } : i)) };
+        const r = await this.commit(ctx, project, current, proposed, decision, async () => {
+            const saved = await this.plans.updateDates(changes);
+            if (saved.ok) await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "dependents_shifted", { items: changes.length });
+            return saved;
+        });
+        if (!r.ok || !r.data.saved) return r;
+        return ok({ ...r.data, shifted: changes.length, message: r.data.message ?? `Moved ${changes.length} item${changes.length > 1 ? "s" : ""} later to keep the order of work.` });
     }
 
-    private async shiftFrom(projectId: string, itemId: string, settings: unknown): Promise<Result<{ shifted: number }>> {
-        const snapshot = await this.plans.load(projectId);
-        const { calendar } = PlanService.calendarFor(settings);
-        const changes = new PlanGraph(snapshot.items, snapshot.dependencies, calendar).shiftDependents(itemId);
-        if (changes.length === 0) return ok({ shifted: 0 });
-        const saved = await this.plans.updateDates(changes);
-        return saved.ok ? ok({ shifted: changes.length }) : saved;
-    }
+    /* ------------------------------ AI draft (M07.05) ------------------------------ */
 
     /**
-     * AI drafts a plan from whatever the project has: documents, scope, deliverables, or
-     * just its name. Items backed by the documents carry the requirement they deliver;
-     * everything else is marked as suggested. The result is a draft: the plan it replaced
-     * is kept so the PM can discard it, and nothing counts until the PM keeps it.
+     * Drafts a plan from what Hourswise already understood (the project summary of the chosen
+     * documents), never reading a document again. Draft items are saved beside the current plan
+     * with review "pending"; nothing joins the plan until the PM finishes the review.
      */
-    async generateWithAI(user: AuthUser, project: ProjectRecord, companyId: string, settings: unknown, note: string | null): Promise<Result<{ items: number; suggested: number; assumptions: string[] }>> {
-        const status = await this.ai.status(companyId);
-        if (!status.available) return fail("ai_unavailable", `${status.message.replace(/ You can continue manually\.$/, "")} Build the plan manually instead.`);
+    async draft(ctx: Ctx, projectId: string, request: DraftRequest, typical = false): Promise<Result<{ items: number; suggested: number; warnings: string[]; partial: string[] }>> {
+        const project = await this.projects.findById(projectId);
+        if (!project) return fail("not_found", "We couldn't find that project.");
+        const status = await this.ai.status(project.companyId);
+        if (!status.available) return fail("ai_unavailable", `${status.message.replace(/ You can continue manually\.$/, "")} Plan manually instead; nothing you typed is lost.`);
 
-        const files = await this.projects.listDocumentFiles(project.id);
-        const documents = files.length ? await this.reader.read(files) : [];
-        const hasDetails = Boolean(project.scopeSummary || project.deliverables.length || project.description);
-        const { calendar } = PlanService.calendarFor(settings);
-        const startDay = calendar.nextWorkingDay(project.startDate ? toDay(project.startDate) : toDay(new Date().toISOString().slice(0, 10)));
+        const summary = typical ? null : await this.sources.summaryFor(projectId, request.documentIds);
+        if (summary?.chosenNotProject) return fail("not_project", "These documents don't describe a project. Start from a typical plan, or plan manually?");
+        const grounded = Boolean(summary && summary.parts.some((p) => p.value));
+        const [requirements, owners] = await Promise.all([this.plans.requirements(projectId), this.plans.ownerChoices(projectId)]);
+        const { calendar, holidays } = PlanService.calendarFor(ctx.company.settings);
+        const startDay = calendar.nextWorkingDay(toDay(request.startDate));
         const endDay = project.endDate ? toDay(project.endDate) : null;
-        const available = endDay ? calendar.index(endDay) - calendar.index(startDay) : null;
-        const grounded = documents.length > 0 || hasDetails;
+        const available = endDay && endDay > startDay ? calendar.index(endDay) - calendar.index(startDay) + 1 : null;
+        const tasks = request.detail === "tasks";
 
-        const result = await this.ai.askJSON({ companyId, userId: user.id, feature: "plan_draft", inputRef: project.id }, {
-            system: [
-                "You are an experienced delivery manager drafting a project plan for Hourswise, a tool for project managers. A project manager will review and edit your draft.",
-                "Read the material and extract only what a plan needs: phases of work, the tasks and deliverables in each, milestones such as sign offs and launches, rough effort, and which work depends on which.",
-                "Ignore everything else in the documents, such as commercial terms, legal clauses, pricing, team bios and background.",
-                "Group work into 3 to 7 phases in delivery order. Keep it practical: about 4 to 8 items per phase and no more than 45 items in total. Merge tiny steps.",
-                "For each item set basis to document when the documents or project details call for it, and quote or name that requirement in sourceRequirement (under 20 words).",
-                "Where the material is silent but a real project of this kind would need the work (for example kickoff, QA, client review, launch), add it with basis suggested and no sourceRequirement.",
-                grounded ? "" : "There are no documents or project details, so propose a typical plan for a project like this one and mark every item as suggested.",
-                "Timing is in whole working days from the project start: startOffsetWorkdays (0 is the first day) and durationWorkdays (milestones are 0).",
-                available !== null && available > 0 ? `The whole plan must fit within ${available} working days.` : "Estimate realistic durations.",
-                "Give each item a short unique key like d1 or b4. dependsOn lists keys of items that must finish first. Only add real dependencies.",
-                "ownerRole is a role such as Designer or Developer, never a person's name.",
-                "assumptions lists up to 5 short plain sentences without dashes about what you assumed because the material didn't say, including which parts of the plan are suggested.",
-                "Think briefly. Spend most of your effort on the plan itself.",
-            ]
-                .filter(Boolean)
-                .join(" "),
-            prompt: [
-                `Project: ${project.name}`,
-                project.clientName ? `Client: ${project.clientName}` : "Internal project",
-                project.description ? `Description: ${project.description}` : "",
-                project.scopeSummary ? `Scope: ${project.scopeSummary}` : "",
-                project.deliverables.length ? `Deliverables: ${project.deliverables.join("; ")}` : "",
-                note ? `The project manager added: ${note}` : "",
-                'Return {"phases":[{"title":"","items":[{"key":"d1","type":"task","title":"","basis":"document","sourceRequirement":"","startOffsetWorkdays":0,"durationWorkdays":3,"ownerRole":"","dependsOn":[]}]}],"assumptions":[]}',
-            ]
-                .filter(Boolean)
-                .join("\n"),
-            documents,
-            schema: aiPlanSchema,
-            maxTokens: 32000,
-            timeoutMs: 300_000,
-        });
+        const asText = (v: PartValue | null) => (!v ? "" : v.kind === "text" ? v.text : v.items.map((i) => `- ${i.text}`).join("\n"));
+        const material = (summary?.parts ?? [])
+            .filter((p) => p.value && p.part !== "budget" && p.part !== "people")
+            .map((p) => `${p.part.toUpperCase()}${p.checkedByPm ? " (checked by the PM)" : ""}:\n${asText(p.value)}`)
+            .join("\n\n");
+
+        const result = await this.ai.askJSON(
+            { companyId: project.companyId, userId: ctx.user.id, feature: "plan_draft", inputRef: project.id },
+            {
+                system: [
+                    "You are an experienced delivery manager drafting a project plan for Hourswise, a tool for project managers. The PM reviews every item before it counts.",
+                    tasks
+                        ? "Group work into 3 to 7 phases in delivery order, with milestones, deliverables and tasks: about 4 to 8 items per phase and no more than 45 items in total. Merge tiny steps."
+                        : "Return only phases and milestones: 3 to 7 phases in delivery order, each with 1 to 3 milestones such as sign offs and launches. No tasks or deliverables.",
+                    grounded
+                        ? "Use the project summary. For each item that delivers something in it, set basis to document and put the requirement code (like R03) or the summary line in source (under 20 words). Where the summary is silent but a project like this needs the work (kickoff, QA, client review, launch), set basis to suggested and source to null."
+                        : "There is no project summary, so propose a typical plan for a project like this one. Every item has basis suggested and source null.",
+                    `The plan starts on ${fromDay(startDay)}, working day 0. Timing is in whole working days from that day: start (0 or more) and duration (milestones 0). Weekends and holidays are already excluded.`,
+                    available ? `The project has ${available} working days; fit the plan within them if you can.` : "Estimate realistic durations.",
+                    "Give each item a short unique key like d1. dependsOn lists keys of items that must finish first; only real dependencies.",
+                    "ownerRole is a role such as Designer or Developer, never a person's name.",
+                    "assumptions: up to 5 short plain sentences without dashes about what you assumed because the summary didn't say. Each item lists in assumptionRefs the positions (0 based) of the assumptions it depends on.",
+                    "Think briefly. Spend most of your effort on the plan.",
+                ].join(" "),
+                prompt: [
+                    `Project: ${project.name}`,
+                    project.kind === "internal" ? "Internal project" : project.clientName ? `Client: ${project.clientName}` : "",
+                    `Start date: ${fromDay(startDay)}${project.endDate ? `. Project end date: ${project.endDate}` : ""}`,
+                    owners.length ? `Team roles available: ${[...new Set(owners.map((o) => (o.role === "pm" ? "Project manager" : "Team member")))].join(", ")}` : "",
+                    requirements.length ? `REQUIREMENTS:\n${requirements.map((r) => `${r.code}: ${r.statement}`).join("\n")}` : "",
+                    material ? `PROJECT SUMMARY:\n${material}` : "",
+                    'Return {"phases":[{"title":"","items":[{"key":"d1","type":"task","title":"","basis":"document","source":"R03","start":0,"duration":3,"ownerRole":"","dependsOn":[],"assumptionRefs":[]}]}],"assumptions":[]}',
+                ]
+                    .filter(Boolean)
+                    .join("\n\n"),
+                schema: z.unknown(),
+                maxTokens: 24000,
+                timeoutMs: 240_000,
+            },
+        );
         if (!result.ok) return fail("ai_unavailable", result.message);
-        const plan = result.data;
+        const plan = parseAIPlan(result.data);
+        if (!plan) return fail("ai_unavailable", "AI returned something we couldn't use. You can retry or plan manually.");
 
-        // Turn working day offsets into dates on the workspace calendar.
+        // Build the draft items. Every date is worked out here from the confirmed start, so none can start before it.
+        const codes = new Map(requirements.map((r) => [r.code.toUpperCase(), r.id]));
         const items: (NewPlanItem & { key: string })[] = [];
         const keyOf = new Map<string, string>();
-        let order = 1;
+        const existing = await this.plans.load(projectId);
+        let order = existing.items.reduce((m, i) => Math.max(m, i.sortOrder), 0) + 1;
+        let lastEnd = startDay;
+        const partial: string[] = plan.dropped ? [`${plan.dropped} item${plan.dropped > 1 ? "s" : ""} came back without a name and ${plan.dropped > 1 ? "were" : "was"} left out.`] : [];
         plan.phases.forEach((phase, p) => {
             const phaseKey = `phase-${p}`;
-            items.push({ key: phaseKey, parentId: null, type: "phase", title: phase.title, description: null, ownerName: null, sourceRequirement: null, startDate: null, endDate: null, sortOrder: order++, createdByAi: true });
+            items.push({ ...draftItem("phase", phase.title, order++), key: phaseKey });
             for (const it of phase.items) {
+                if (!tasks && it.type !== "milestone") continue;
                 const key = `item-${it.key}`;
                 keyOf.set(it.key, key);
                 const start = calendar.addWorkingDays(startDay, it.startOffsetWorkdays);
-                const end = calendar.addWorkingDays(start, it.type === "milestone" ? 0 : Math.max(0, it.durationWorkdays - 1));
+                const end = it.type === "milestone" ? start : calendar.addWorkingDays(start, Math.max(0, it.durationWorkdays - 1));
+                lastEnd = Math.max(lastEnd, end);
+                // Without a summary nothing can come from documents, whatever AI says.
+                const source = grounded ? it.sourceRequirement : null;
+                const code = source?.match(/\bR\d{2,}\b/i)?.[0]?.toUpperCase();
                 items.push({
+                    ...draftItem(it.type, it.title, order++),
                     key,
                     parentId: phaseKey,
-                    type: it.type,
-                    title: it.title,
-                    description: null,
-                    ownerName: it.ownerRole,
-                    sourceRequirement: it.sourceRequirement,
+                    ownerRole: it.ownerRole,
+                    sourceRequirement: source,
                     startDate: fromDay(start),
                     endDate: fromDay(end),
-                    sortOrder: order++,
-                    createdByAi: true,
+                    basis: source ? "document" : "suggested",
+                    assumptionRefs: it.assumptionRefs.filter((n) => n >= 0 && n < plan.assumptions.length),
+                    requirementIds: code && codes.has(code) ? [codes.get(code)!] : [],
                 });
             }
         });
+        const work = items.filter((i) => i.type !== "phase");
+        if (!work.length) return fail("ai_unavailable", "AI returned no usable items. You can retry or plan manually.");
+        if (!grounded) plan.assumptions.unshift(typical || !summary ? "This is a typical plan for this kind of project. Every item is Suggested." : "Nothing in the chosen documents described the work, so every item is Suggested.");
+        const warnings: string[] = [];
+        if (endDay && lastEnd > endDay) {
+            const over = calendar.index(lastEnd) - calendar.index(endDay);
+            warnings.push(`This draft ends ${fromDay(lastEnd)}, ${over} working day${over > 1 ? "s" : ""} after the project end date.`);
+        }
 
-        // Keep the current plan so the PM can discard the draft and get it back.
-        const previous = await this.plans.load(project.id);
-        const assumptions = plan.dropped > 0 ? [...plan.assumptions, `${plan.dropped} item${plan.dropped > 1 ? "s" : ""} from AI had no name and ${plan.dropped > 1 ? "were" : "was"} left out.`] : plan.assumptions;
-        const drafted = await this.plans.saveDraft(project.id, companyId, user.id, previous, assumptions);
-        if (!drafted.ok) return drafted;
-
-        const cleared = await this.plans.clear(project.id);
-        if (!cleared.ok) return cleared;
-        const saved = await this.plans.addItems(project.id, companyId, items);
+        // Replace a previous draft that wasn't finished; the current plan stays untouched.
+        await this.plans.deleteItems(existing.items.filter((i) => i.review === "pending").map((i) => i.id));
+        const saved = await this.plans.addItems(projectId, project.companyId, items);
         if (!saved.ok) return saved;
         const ids = saved.data;
-
-        // Add dependencies, skipping any that would make a loop.
-        let graph = new PlanGraph((await this.plans.load(project.id)).items, []);
-        const links: [string, string][] = [];
-        for (const phase of plan.phases) {
+        const nodes = [...ids.values()].map((id) => ({ id }) as PlanItem);
+        const links: PlanDependency[] = [];
+        for (const phase of plan.phases)
             for (const it of phase.items) {
-                const succ = ids.get(keyOf.get(it.key)!);
+                const succ = ids.get(keyOf.get(it.key) ?? "");
                 for (const dep of it.dependsOn) {
                     const pred = ids.get(keyOf.get(dep) ?? "");
-                    if (!pred || !succ || graph.wouldCreateCycle(pred, succ)) continue;
-                    links.push([pred, succ]);
-                    graph = new PlanGraph(graph.items, [...graph.dependencies, { id: `${pred}:${succ}`, predecessorId: pred, successorId: succ }]);
+                    if (!pred || !succ || new PlanGraph(nodes, links).wouldCreateCycle(pred, succ)) continue;
+                    links.push({ id: `${pred}>${succ}`, predecessorId: pred, successorId: succ });
                 }
             }
-        }
-        await Promise.all(links.map(([pred, succ]) => this.plans.addDependency(project.id, companyId, pred, succ)));
-        await this.fixOrder(project.id, settings);
-
-        const work = items.filter((i) => i.type !== "phase");
-        return ok({ items: work.length, suggested: work.filter((i) => !i.sourceRequirement).length, assumptions });
+        await Promise.all(links.map((l) => this.plans.addDependency(projectId, project.companyId, l.predecessorId, l.successorId)));
+        const drafted = await this.plans.saveDraft(projectId, project.companyId, ctx.user.id, { assumptions: plan.assumptions.slice(0, 8), mode: request.mode, detail: request.detail, partial, warnings });
+        if (!drafted.ok) return drafted;
+        return ok({ items: work.length, suggested: work.filter((i) => i.basis === "suggested").length, warnings, partial });
     }
 
-    /** Keep the AI draft: it becomes the working plan. */
-    keepDraft(projectId: string) {
-        return this.plans.deleteDraft(projectId);
-    }
-
-    /** Discard the AI draft and bring back the plan it replaced. */
-    async discardDraft(projectId: string, companyId: string): Promise<Result<null>> {
+    /** Keep or Remove draft items (M07.05.S2). `null` clears the decision. */
+    async decide(projectId: string, itemIds: string[], decision: "keep" | "remove" | null): Promise<Result<null>> {
         const draft = await this.plans.findDraft(projectId);
-        if (!draft) return ok(null);
-        const restored = await this.restore(projectId, companyId, draft.previous);
-        if (!restored.ok) return restored;
-        return this.plans.deleteDraft(projectId);
+        if (!draft) return fail("no_draft", "There's no draft to review. Refresh to see the latest plan.");
+        const snapshot = await this.plans.load(projectId);
+        const pending = new Map(snapshot.items.filter((i) => i.review === "pending").map((i) => [i.id, i]));
+        const decisions = { ...draft.decisions };
+        for (const id of itemIds) {
+            if (!pending.has(id)) continue;
+            // A phase decision covers its items.
+            const targets = [id, ...(pending.get(id)!.type === "phase" ? [...pending.values()].filter((i) => i.parentId === id).map((i) => i.id) : [])];
+            for (const t of targets) decision ? (decisions[t] = decision) : delete decisions[t];
+            // Keeping an item keeps its phase.
+            const parent = pending.get(id)!.parentId;
+            if (decision === "keep" && parent && pending.has(parent)) decisions[parent] = "keep";
+        }
+        return this.plans.updateDraft(projectId, { decisions });
     }
 
-    /** Replaces the plan with a saved snapshot. Ids are new; structure, dates and links are the same. */
-    private async restore(projectId: string, companyId: string, snapshot: PlanSnapshot): Promise<Result<null>> {
-        const cleared = await this.plans.clear(projectId);
-        if (!cleared.ok) return cleared;
-        if (!snapshot.items.length) return ok(null);
-        const added = await this.plans.addItems(
-            projectId,
-            companyId,
-            snapshot.items.map(({ id, ...rest }) => ({ ...rest, key: id })),
-        );
-        if (!added.ok) return added;
-        const ids = added.data;
-        await Promise.all(
-            snapshot.dependencies
-                .filter((d) => ids.has(d.predecessorId) && ids.has(d.successorId))
-                .map((d) => this.plans.addDependency(projectId, companyId, ids.get(d.predecessorId)!, ids.get(d.successorId)!)),
-        );
-        return ok(null);
+    async keepAll(projectId: string): Promise<Result<null>> {
+        const snapshot = await this.plans.load(projectId);
+        return this.decide(projectId, snapshot.items.filter((i) => i.review === "pending").map((i) => i.id), "keep");
+    }
+
+    async markAssumption(projectId: string, index: number, state: "accepted" | "wrong" | null): Promise<Result<null>> {
+        const draft = await this.plans.findDraft(projectId);
+        if (!draft) return fail("no_draft", "There's no draft to review.");
+        const assumptionStates = { ...draft.assumptionStates };
+        state ? (assumptionStates[String(index)] = state) : delete assumptionStates[String(index)];
+        return this.plans.updateDraft(projectId, { assumptionStates });
+    }
+
+    /** What Finish review would do, for its confirmation. */
+    async reviewCounts(projectId: string) {
+        const [draft, snapshot] = await Promise.all([this.plans.findDraft(projectId), this.plans.load(projectId)]);
+        const pending = snapshot.items.filter((i) => i.review === "pending" && i.type !== "phase");
+        const kept = pending.filter((i) => draft?.decisions[i.id] === "keep").length;
+        return { kept, discarded: pending.length - kept, replaced: draft?.mode === "replace" ? snapshot.items.filter((i) => i.review === null && i.type !== "phase").length : 0 };
+    }
+
+    /**
+     * Finish review: kept items join the plan; removed and unreviewed items are discarded.
+     * In Replace mode the previous plan is removed. A plan with a baseline goes through change control.
+     */
+    async finishReview(ctx: Ctx, projectId: string, decision: BaselineDecision | null = null): Promise<Result<ChangeOutcome & { kept?: number; discarded?: number }>> {
+        const found = await this.context(projectId);
+        const draft = await this.plans.findDraft(projectId);
+        if (!found || !draft) return fail("no_draft", "There's no draft to review. Refresh to see the latest plan.");
+        const { project, current } = found;
+        const pending = current.items.filter((i) => i.review === "pending");
+        const keep = new Set(pending.filter((i) => draft.decisions[i.id] === "keep").map((i) => i.id));
+        // A kept item needs its phase.
+        pending.forEach((i) => keep.has(i.id) && i.parentId && pending.some((p) => p.id === i.parentId) && keep.add(i.parentId));
+        const discard = pending.filter((i) => !keep.has(i.id)).map((i) => i.id);
+        const replaced = draft.mode === "replace" ? current.items.filter((i) => i.review === null).map((i) => i.id) : [];
+        const gone = new Set([...discard, ...replaced]);
+        const proposed: PlanSnapshot = {
+            items: current.items.filter((i) => !gone.has(i.id)).map((i) => (keep.has(i.id) ? { ...i, review: null } : i)),
+            dependencies: current.dependencies.filter((d) => !gone.has(d.predecessorId) && !gone.has(d.successorId)),
+        };
+        const keptWork = [...keep].filter((id) => pending.find((p) => p.id === id)?.type !== "phase").length;
+        const r = await this.commit(ctx, project, current, proposed, decision, async () => {
+            const deleted = await this.plans.deleteItems([...gone]);
+            if (!deleted.ok) return deleted;
+            const results = await Promise.all([...keep].map((id) => this.plans.updateItem(id, { review: null })));
+            if (results.some((x) => !x.ok)) return fail("save_failed", "We couldn't save the review. Please try again.");
+            await this.plans.deleteDraft(projectId);
+            await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id, viaAi: true }, "plan", projectId, "draft_reviewed", { kept: keptWork, discarded: discard.length, replaced: replaced.length });
+            return ok(null);
+        });
+        if (!r.ok || !r.data.saved) return r;
+        return ok({ ...r.data, kept: keptWork, discarded: pending.filter((i) => i.type !== "phase" && !keep.has(i.id)).length });
+    }
+
+    /** Throw the whole draft away; the plan is as it was. */
+    async discardDraft(projectId: string): Promise<Result<null>> {
+        const snapshot = await this.plans.load(projectId);
+        const r = await this.plans.deleteItems(snapshot.items.filter((i) => i.review === "pending").map((i) => i.id));
+        return r.ok ? this.plans.deleteDraft(projectId) : r;
     }
 
     /** Adds several phases at once, in the order given, after any existing ones. */
-    async addPhases(projectId: string, companyId: string, titles: string[]): Promise<Result<{ ids: string[] }>> {
+    async addPhases(ctx: Ctx, projectId: string, titles: string[]): Promise<Result<{ ids: string[] }>> {
         const clean = [...new Set(titles.map((t) => t.trim()).filter(Boolean))].slice(0, 15).map((t) => t.slice(0, 200));
         if (!clean.length) return fail("invalid", "Add at least one phase.");
-        const snapshot = await this.plans.load(projectId);
-        let order = snapshot.items.reduce((m, i) => Math.max(m, i.sortOrder), 0);
-        const added = await this.plans.addItems(
-            projectId,
-            companyId,
-            clean.map((title, n) => ({ key: `phase-${n}`, parentId: null, type: "phase" as const, title, description: null, ownerName: null, sourceRequirement: null, startDate: null, endDate: null, sortOrder: ++order, createdByAi: false })),
-        );
-        if (!added.ok) return added;
-        return ok({ ids: clean.map((_, n) => added.data.get(`phase-${n}`)!) });
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        let order = found.current.items.reduce((m, i) => Math.max(m, i.sortOrder), 0);
+        const items = clean.map((title, n) => ({ ...draftItem("phase", title, ++order), review: null, createdByAi: false, basis: "manual" as const, key: `phase-${n}` }));
+        const proposed = { ...found.current, items: [...found.current.items, ...items.map((i) => ({ ...i, id: i.key }))] };
+        let ids: string[] = [];
+        const r = await this.commit(ctx, found.project, found.current, proposed, null, async () => {
+            const added = await this.plans.addItems(projectId, found.project.companyId, items);
+            if (added.ok) ids = clean.map((_, n) => added.data.get(`phase-${n}`)!);
+            return added;
+        });
+        if (!r.ok) return r;
+        if (!r.data.saved) return fail("needs_decision", "Adding phases changes the agreed plan. Add them one at a time to choose how to handle it.");
+        return ok({ ids });
     }
 
-    async clear(projectId: string) {
-        return this.plans.clear(projectId);
-    }
+    /* ------------------------- Approval and baselines (M07.07, M07.08) ------------------------- */
 
-    /** Approve the plan: saved as the baseline that later progress is compared against. */
-    async approve(user: AuthUser, projectId: string, companyId: string, settings: unknown): Promise<Result<{ version: number }>> {
-        const snapshot = await this.plans.load(projectId);
-        const { calendar } = PlanService.calendarFor(settings);
-        const problems = new PlanGraph(snapshot.items, snapshot.dependencies, calendar).approvalProblems();
-        if (problems.length) return fail("not_ready", problems.join(" "));
-        const saved = await this.plans.saveBaseline(projectId, companyId, user.id, snapshot);
+    async approve(ctx: Ctx, projectId: string): Promise<Result<{ version: number; outstanding: number }>> {
+        const found = await this.context(projectId);
+        if (!found) return fail("not_found", "We couldn't find that project.");
+        const { project, current } = found;
+        const { calendar } = PlanService.calendarFor(ctx.company.settings);
+        const plan = inPlan(current);
+        const pending = current.items.filter((i) => i.review === "pending" && i.type !== "phase").length;
+        const check = new PlanGraph(plan.items, plan.dependencies, calendar).approvalCheck(project, await this.plans.requirements(projectId), pending);
+        if (check.mustFix.length) return fail("not_ready", check.mustFix.map((m) => m.text).join(" "));
+        if (await this.plans.latestBaseline(projectId)) return fail("approved", "The plan is already approved. Changes to the agreed plan are saved as new baselines when you make them.");
+        const saved = await this.plans.saveBaseline(projectId, "approval", plan);
         if (!saved.ok) return saved;
-        await this.plans.deleteDraft(projectId); // approving an AI draft keeps it
-        await this.projects.setStatus(projectId, "active");
-        await this.history.recordEvent({ companyId, projectId, changedBy: user.id }, "plan", projectId, "approved", { version: saved.data.version });
-        return saved;
+        if (project.status !== "active") await this.projects.setStatus(projectId, "active");
+        await this.history.recordEvent({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan", projectId, "approved", { version: saved.data.version, outstanding: check.outstanding.map((o) => o.text) });
+        return ok({ version: saved.data.version, outstanding: check.outstanding.length });
     }
+
+    /** Outstanding planning items for the project overview (M07.07.S1), worked out from the plan as it is now. */
+    async outstanding(projectId: string, settings: unknown): Promise<{ approved: boolean; items: ApprovalCheck["outstanding"] } | null> {
+        const found = await this.context(projectId);
+        if (!found) return null;
+        const baseline = await this.plans.latestBaseline(projectId);
+        const { calendar } = PlanService.calendarFor(settings);
+        const plan = inPlan(found.current);
+        const pending = found.current.items.filter((i) => i.review === "pending" && i.type !== "phase").length;
+        return { approved: Boolean(baseline), items: new PlanGraph(plan.items, plan.dependencies, calendar).approvalCheck(found.project, await this.plans.requirements(projectId), pending).outstanding };
+    }
+
+    /** My work (M07.06 acceptance): what a person owns across their projects. */
+    assignedTo(userId: string, companyId: string) {
+        return this.plans.assignedTo(userId, companyId);
+    }
+
+    baselines(projectId: string) {
+        return this.plans.baselines(projectId);
+    }
+
+    /** Compare two versions (M07.08); version 0 means the plan as it is now. */
+    async compare(projectId: string, from: number, to: number, settings: unknown): Promise<Result<PlanComparison & { from: number; to: number }>> {
+        const load = async (v: number) => (v === 0 ? inPlan(await this.plans.load(projectId)) : ((await this.plans.baseline(projectId, v))?.snapshot ?? null));
+        const [a, b] = await Promise.all([load(from), load(to)]);
+        if (!a || !b) return fail("not_found", "We couldn't find that version.");
+        return ok({ ...comparePlans(a, b, PlanService.calendarFor(settings).calendar), from, to });
+    }
+
+    /** Bars of one version, to show under the current plan. */
+    async versionBars(projectId: string, version: number) {
+        const b = await this.plans.baseline(projectId, version);
+        if (!b) return null;
+        const bars: Record<string, { startDate: string; endDate: string }> = {};
+        b.snapshot.items.forEach((i) => isScheduled(i) && (bars[i.id] = { startDate: i.startDate, endDate: i.endDate }));
+        return bars;
+    }
+}
+
+function draftItem(type: PlanItemType, title: string, sortOrder: number): NewPlanItem {
+    return {
+        parentId: null,
+        type,
+        title,
+        description: null,
+        ownerId: null,
+        ownerRole: null,
+        sourceRequirement: null,
+        startDate: null,
+        endDate: null,
+        sortOrder,
+        createdByAi: true,
+        status: "not_started",
+        priority: "normal",
+        effortHours: null,
+        clientVisible: type !== "task",
+        checklist: [],
+        basis: "suggested",
+        review: "pending",
+        assumptionRefs: [],
+        requirementIds: [],
+    };
 }

@@ -15,11 +15,11 @@ export default async function ProjectPage({
     searchParams,
 }: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ created?: string; updated?: string; warn?: string }>;
+    searchParams: Promise<{ created?: string; updated?: string; warn?: string; approved?: string }>;
 }) {
-    const [{ id }, { created, updated, warn }] = await Promise.all([params, searchParams]);
+    const [{ id }, { created, updated, warn, approved }] = await Promise.all([params, searchParams]);
     const { company, services } = await requireWorkspace();
-    const [overview, view] = await Promise.all([services.projects.overview(id), services.plans.view(id, company.settings)]);
+    const [overview, view] = await Promise.all([services.projects.overview(id), services.plans.view(id, company)]);
     if (!overview) notFound();
 
     return (
@@ -28,17 +28,18 @@ export default async function ProjectPage({
             setupItems={overview.setup}
             contacts={overview.contacts}
             documents={overview.documents}
-            banner={created ? "created" : updated ? "updated" : null}
+            banner={created ? "created" : approved ? "approved" : updated ? "updated" : null}
             warning={warn ?? null}
             plan={{
-                itemCount: view?.items.filter((i) => i.type !== "phase").length ?? 0,
+                itemCount: view?.items.filter((i) => i.type !== "phase" && i.review === null).length ?? 0,
                 phases: (view?.items ?? [])
-                    .filter((i) => i.type === "phase")
+                    .filter((i) => i.type === "phase" && i.review === null)
                     .map((p) => ({ id: p.id, title: p.title, startDate: view!.phaseSpans[p.id]?.startDate ?? null, endDate: view!.phaseSpans[p.id]?.endDate ?? null })),
                 start: view?.span.start ?? null,
                 end: view?.span.end ?? null,
                 criticalCount: view?.critical.length ?? 0,
                 baseline: view?.baseline ? { version: view.baseline.version, approvedAt: view.baseline.approvedAt } : null,
+                outstanding: view?.baseline ? view.check.outstanding : [],
             }}
         />
     );

@@ -28,6 +28,8 @@ export type ProjectRecord = {
     setupMarks: SetupMarks;
     /** Who may upload documents on this project; null follows the workspace default (M06.01). */
     documentUploaders: "pms_and_members" | "pms_only" | null;
+    /** M07.07.S2 override of the workspace's plan change setting; null inherits it. */
+    planChanges: "pm_decides" | "change_request" | "inform_only" | null;
     archivedAt: string | null;
     source: "manual" | "documents";
     createdAt: string;
@@ -36,7 +38,7 @@ export type ProjectRecord = {
 
 export type SetupMarks = { no_documents?: boolean; no_checkins?: boolean };
 
-export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders"> & {
+export type NewProjectRecord = Omit<ProjectRecord, "id" | "status" | "createdAt" | "updatedAt" | "clientName" | "setupMarks" | "archivedAt" | "documentUploaders" | "planChanges"> & {
     createdBy: string;
 };
 

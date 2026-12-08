@@ -15,6 +15,8 @@ export type AIPlanItem = {
     /** The requirement in the documents this item delivers. Null when AI suggested it. */
     sourceRequirement: string | null;
     dependsOn: string[];
+    /** Positions of the assumptions this item depends on (M07.05.S2: a wrong one flags the item). */
+    assumptionRefs: number[];
 };
 
 export type AIPlan = { phases: { title: string; items: AIPlanItem[] }[]; assumptions: string[]; dropped: number };
@@ -72,6 +74,7 @@ export function parseAIPlan(raw: unknown): AIPlan | null {
                 ownerRole: text(o.ownerRole ?? o.owner, 80),
                 sourceRequirement: source ?? (basis === "document" ? "From the project documents" : null),
                 dependsOn: (Array.isArray(o.dependsOn) ? o.dependsOn : []).map((d) => String(d)).slice(0, 15),
+                assumptionRefs: (Array.isArray(o.assumptionRefs) ? o.assumptionRefs : []).map((n) => whole(n, -1, 50, -1)).filter((n) => n >= 0).slice(0, 8),
             });
         });
         return [{ title, items }];

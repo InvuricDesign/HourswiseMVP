@@ -5,21 +5,24 @@ import { requireWorkspace } from "@/server/session";
 
 export const metadata: Metadata = { title: "Plan" };
 
-export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id } = await params;
+/** Plan (Spec B M07): Gantt and List views, AI draft and review, approval and change control. */
+export default async function PlanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ item?: string }> }) {
+    const [{ id }, { item }] = await Promise.all([params, searchParams]);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
     const { company, services } = await requireWorkspace();
-    const [view, overview] = await Promise.all([services.plans.view(id, company.settings), services.projects.overview(id)]);
-    if (!view || !overview) notFound();
+    const [view, versions, team, documents] = await Promise.all([services.plans.view(id, company), services.plans.baselines(id), services.people.team(id), services.projects.overview(id)]);
+    if (!view || !documents) notFound();
 
-    const p = overview.project;
     return (
         <PlanScreen
             isAdmin={company.role === "admin"}
+            initialItem={item && view.items.some((i) => i.id === item) ? item : null}
             data={{
                 ...view,
-                baseline: view.baseline ? { version: view.baseline.version, approvedAt: view.baseline.approvedAt, approvedByName: view.baseline.approvedByName } : null,
-                hasDocuments: overview.documents.length > 0,
-                hasScope: Boolean(p.scopeSummary || p.deliverables.length || p.description),
+                baseline: view.baseline ? { version: view.baseline.version, approvedAt: view.baseline.approvedAt, approvedByName: view.baseline.approvedByName, kind: view.baseline.kind, bars: view.baseline.bars } : null,
+                versions: versions.map((v) => ({ version: v.version, approvedAt: v.approvedAt })).reverse(),
+                clientPeople: (team?.members ?? []).filter((m) => m.role === "client" && m.active).map((m) => ({ userId: m.userId, name: m.name ?? m.email })),
+                hasDocuments: documents.documents.length > 0,
             }}
         />
     );

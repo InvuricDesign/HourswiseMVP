@@ -39,6 +39,7 @@ src/
                        M05 (Spec B part 1): projects (list with Active, Drafts, Archived tabs), projects/new (start, limit screen),
                        projects/new/[draftId]?step=client|details|documents|people|review (steps, autosaved to a draft)
                        M06: projects/[id]/documents?tab=files|summary|requirements|gaps and projects/[id]/documents/[docId] (preview, versions, What changed)
+                       M07: projects/[id]/plan (Gantt and List, ?item= opens an item), projects/[id]/plan/baselines; my-work lists owned plan items
     api/jobs/run/      scheduled jobs (grouped email today), protected by JOBS_SECRET; instrumentation.ts calls it every 2 min in dev
     auth/              email link and sign in callback, /auth/oauth/[provider] starts Microsoft or Google
     dev/               design review gallery, development only (/dev/shell, /dev/onboarding)
@@ -61,7 +62,7 @@ src/
     adapters/supabase/ Supabase implementations of the ports
     adapters/anthropic/ Claude implementation of AIProvider
     adapters/web/      reads public websites for Fill from website (private and local addresses refused)
-    adapters/memory/   email queue fallback when there is no service role key (sends at once, keeps nothing)
+    adapters/memory/   email queue fallback when there is no service role key (sends at once, keeps nothing); plan store for tests and the AI check
     adapters/email/    Resend sender (RESEND_API_KEY) and a log sender for development (emails recorded as "logged")
     container.ts       composition root: the one place implementations are chosen (per request)
     session.ts         requireWorkspace / requireVerifiedUser helpers for pages and actions
@@ -93,6 +94,14 @@ supabase/migrations/   SQL schema, applied to the Supabase project in order
   `DocumentService` builds the project summary from current readings plus `summary_corrections` (a correction keeps what AI said, so a
   contradicting re read shows both), imports AI gaps and requirements as Suggested, and drafts client questions (rule based without AI).
   File types and the 50 MB ceiling live in `src/lib/files.ts`; the plan's `file_size_mb` is checked by the limits service.
+- Plan (M07): `domain/plan.ts` holds `PlanGraph` (lag aware finish to start links, `flagged`, `shiftDependents`, critical path,
+  `approvalCheck` with Must fix and Outstanding) and `comparePlans` / `baselineChanges`. AI draft items live in `plan_items` with
+  `review = 'pending'` beside the plan (`inPlan` leaves them out) until `finishReview`. Every plan change goes through
+  `PlanService.commit`: after approval, a change to a milestone, a deliverable's end, the plan's end, or a phase, milestone or
+  deliverable added or removed returns `needsDecision` and saves nothing until Apply now (baseline v+1 with its record, client
+  users notified) or a change request (Spec C). Dependents are never moved automatically. Baselines are written only by
+  `save_baseline` (PM or Admin). Owners are project members (`check_plan_owner` trigger); PMs and Admins edit the plan, others view.
+  The AI draft reads `DocumentService.summaryFor` (the summary of ticked documents), never the files.
 - Rich text (scope summary) is Markdown, rendered by `components/hourswise/markdown.tsx` as React elements (never HTML strings).
 - Needs your attention (M04.03): each item has a stable key and a level; `arrangeAttention` orders by type and hides snoozed or
   dismissed items unless the level rose. New item types from later modules are added in `HomeService.view` and nowhere else.
@@ -155,9 +164,9 @@ npm install
 npm run dev     # http://localhost:3000
 npm run build   # type check and production build
 npm test        # domain and shared service checks (no network)
-npm run ai-check -- --steps extract   # real AI on the mock SOWs (needs ANTHROPIC_API_KEY; run on Ankit's Mac; prints PASS or FAIL per expected behaviour)
+npm run ai-check -- --steps extract,plan   # real AI on the mock SOWs (needs ANTHROPIC_API_KEY; run on Ankit's Mac; prints PASS or FAIL per expected behaviour)
 ```
 
-Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`. M05: `/dev/shell?section=projects|projects-drafts|projects-archived|projects-member|projects-empty|new-project|new-project-limit|setup-client|setup-details|setup-documents|setup-people|setup-review|project`. M06: `/dev/shell?section=documents|documents-summary|documents-requirements|documents-gaps|documents-empty|document`.
+Design review gallery (dev only, links stay inside the gallery): `/dev/shell?section=home|my-work|projects|clients|people|reports|settings|integrations|states`, add `&collapsed=1` for the collapsed sidebar. Onboarding screens: `/dev/onboarding?screen=welcome|details|duplicate|how|join-pending|join-declined|invite|invite-signup|invite-wrong|invite-expired|invite-revoked|client-invite|home-welcome|portal-welcome|portal-home|deleted-admin|deleted-member|deleted-late`. Settings tabs: `/dev/shell?section=settings&tab=company|working-time|check-ins|governance|ai|projects|plan|danger`. M03: `/dev/shell?section=people|people-empty|clients|client|team|leave` (sample data, nothing is sent). M04: `/dev/shell?section=home|home-admin|home-member|home-leadership|home-empty`. M05: `/dev/shell?section=projects|projects-drafts|projects-archived|projects-member|projects-empty|new-project|new-project-limit|setup-client|setup-details|setup-documents|setup-people|setup-review|project`. M06: `/dev/shell?section=documents|documents-summary|documents-requirements|documents-gaps|documents-empty|document`. M07: `/dev/shell?section=plan|plan-list|plan-new|plan-draft|plan-empty|plan-member|plan-apply-now|plan-300|baselines|my-work|my-work-empty`.
 
-Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs`, `m04-screens.mjs`, `m05-screens.mjs` and `m06-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).
+Browser checks: `node scripts/e2e/m01-screens.mjs`, `m02-screens.mjs`, `m03-screens.mjs`, `m04-screens.mjs`, `m05-screens.mjs`, `m06-screens.mjs` and `m07-screens.mjs` with the dev server on port 3100. Database checks live in `supabase/checks/` (each rolls itself back).

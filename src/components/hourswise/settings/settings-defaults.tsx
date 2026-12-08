@@ -10,6 +10,7 @@ import {
     saveProjectPolicyAction,
     setAiAction,
 } from "@/app/(app)/settings/actions";
+import { PLAN_CHANGE_LABELS } from "@/server/domain/company";
 import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/modal";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
@@ -138,6 +139,7 @@ type Digest = { mode: "off" | "daily" | "weekly"; day: string };
 export type GovernanceValues = {
     digests: { teamMembers: Digest; clientProjectMembers: Digest; leadership: Digest; clientExecutives: Digest };
     escalationDays: number;
+    planChanges: "pm_decides" | "change_request" | "inform_only";
 };
 
 const AUDIENCES: { key: keyof GovernanceValues["digests"]; label: string; hint?: string }[] = [
@@ -200,6 +202,15 @@ export const GovernanceTab = ({ initial }: { initial: GovernanceValues }) => {
                     value={String(v.escalationDays)}
                     onChange={(e) => form.set((x) => ({ ...x, escalationDays: Number(e.target.value) }))}
                     options={[1, 2, 3, 4, 5, 7, 10, 15].map((d) => ({ value: String(d), label: `${d} working ${d === 1 ? "day" : "days"}` }))}
+                />
+            </div>
+            <div className="max-w-md">
+                <NativeSelect
+                    label="Client approval for plan changes"
+                    hint={PLAN_CHANGE_LABELS[v.planChanges ?? "pm_decides"].hint + " PMs can override it per project."}
+                    value={v.planChanges ?? "pm_decides"}
+                    onChange={(e) => form.set((x) => ({ ...x, planChanges: e.target.value as GovernanceValues["planChanges"] }))}
+                    options={(Object.keys(PLAN_CHANGE_LABELS) as GovernanceValues["planChanges"][]).map((k) => ({ value: k, label: PLAN_CHANGE_LABELS[k].label }))}
                 />
             </div>
             <SaveBar dirty={form.dirty} pending={form.pending} outcome={form.outcome} onSave={form.submit} onReset={form.reset} />
