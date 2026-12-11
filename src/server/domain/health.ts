@@ -26,7 +26,7 @@ export type HealthSettings = {
     /** A task still Not started this many working days after its start is flagged (Spec C M08.06). */
     notStartedDays: number;
 };
-export const DEFAULT_HEALTH_SETTINGS: HealthSettings = {
+const DEFAULT_HEALTH_SETTINGS: HealthSettings = {
     endSlipDays: 10,
     progressGapPoints: 10,
     stalePercent: 25,
@@ -48,9 +48,9 @@ export function readHealthSettings(raw: unknown): HealthSettings {
     };
 }
 
-export type HealthReason = { text: string; itemId: string | null; level: "off_track" | "at_risk" };
-export type MilestoneState = "on_time" | "at_risk" | "late";
-export type NextMilestone = { id: string; title: string; date: string; ownerId: string | null; state: MilestoneState; baselineDate: string | null };
+type HealthReason = { text: string; itemId: string | null; level: "off_track" | "at_risk" };
+type MilestoneState = "on_time" | "at_risk" | "late";
+type NextMilestone = { id: string; title: string; date: string; ownerId: string | null; state: MilestoneState; baselineDate: string | null };
 
 export type HealthView = {
     level: HealthLevel;
@@ -75,7 +75,7 @@ export type HealthView = {
     computedAt: string;
 };
 
-export type HealthInput = {
+type HealthInput = {
     project: { startDate: string | null; endDate: string | null };
     /** The plan as it is now (draft items left out). */
     plan: PlanSnapshot;

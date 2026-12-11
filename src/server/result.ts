@@ -2,7 +2,7 @@
  * Every service returns a Result instead of throwing, so screens can always show
  * a clear message and a way to retry (an SOW requirement for every flow).
  */
-export type ServiceError = {
+type ServiceError = {
     /** Stable code the UI can switch on. */
     code: string;
     /** Plain language message that is safe to show to the user. */

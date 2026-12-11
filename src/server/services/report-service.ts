@@ -8,7 +8,6 @@ import {
     type ReportSectionKey,
     type ReportTemplate,
     SECTION_KEYS,
-    type SectionKey,
     type TemplateSection,
     buildSections,
     checkNarrative,
@@ -33,7 +32,7 @@ type Notifier = { notify(from: NotificationSender, event: NotificationEvent): Pr
 type Person = { userId: string; name: string; email: string | null };
 
 /** What ReportService needs from other services, wired in container.ts. */
-export type ReportHooks = {
+type ReportHooks = {
     project(projectId: string): Promise<{ id: string; name: string; archivedAt: string | null } | null>;
     canManage(projectId: string): Promise<boolean>;
     /** Health, quality per deliverable and the stale item count, from their own services. */
@@ -47,7 +46,7 @@ const FROZEN = "This report was shared, so it can't change. Make a new version t
 const PM_ONLY = "Only the project's PM or an Admin can do that.";
 const iso = /^\d{4}-\d{2}-\d{2}$/;
 
-export const narrativeSchema = z.object({ summary: z.string().nullish(), sections: z.array(z.object({ key: z.string(), text: z.string() })).max(20) });
+const narrativeSchema = z.object({ summary: z.string().nullish(), sections: z.array(z.object({ key: z.string(), text: z.string() })).max(20) });
 const NARRATIVE_SYSTEM = [
     "You write short report paragraphs for a project manager to review.",
     "Write one summary paragraph for the top, then one paragraph per section, using only the lines given for that section.",

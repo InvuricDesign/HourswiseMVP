@@ -435,7 +435,7 @@ export interface DocumentStorage {
 
 export type AIUnavailableReason =
     "not_configured" | "disabled" | "out_of_credits" | "timeout" | "rate_limited" | "invalid_output" | "cut_off" | "busy" | "error";
-export type AIUsage = { inputTokens: number; outputTokens: number };
+type AIUsage = { inputTokens: number; outputTokens: number };
 export type AIResult<T> =
     { ok: true; data: T; model: string; usage?: AIUsage } | { ok: false; reason: AIUnavailableReason; message: string; usage?: AIUsage; model?: string };
 

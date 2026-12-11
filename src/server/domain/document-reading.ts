@@ -90,7 +90,7 @@ const isoDate = z.preprocess((v) => normaliseDate(v) ?? v, z.string().regex(/^\d
 /** "where" for gaps: a list of places; a single place is accepted too. */
 const places = z.preprocess((v) => (typeof v === "string" ? [v] : v), z.unknown());
 
-export const DOCUMENT_KINDS = ["sow", "prd", "proposal", "contract", "brief", "meeting_notes", "other"] as const;
+const DOCUMENT_KINDS = ["sow", "prd", "proposal", "contract", "brief", "meeting_notes", "other"] as const;
 export const GAP_TYPES = ["missing", "unclear", "conflicting", "assumption"] as const;
 export const GAP_IMPORTANCE = ["blocks_start", "important", "minor"] as const;
 

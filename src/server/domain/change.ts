@@ -20,11 +20,11 @@ import {
 
 /* --------------------------------- Lifecycle --------------------------------- */
 
-export const CHANGE_TYPES = ["scope", "schedule", "cost", "people"] as const;
+const CHANGE_TYPES = ["scope", "schedule", "cost", "people"] as const;
 export type ChangeType = (typeof CHANGE_TYPES)[number];
 export const CHANGE_TYPE_LABELS: Record<ChangeType, string> = { scope: "Scope", schedule: "Schedule", cost: "Cost", people: "People" };
 
-export const CHANGE_STATUSES = [
+const CHANGE_STATUSES = [
     "captured",
     "assessed",
     "proceeding",
@@ -50,7 +50,7 @@ export const CHANGE_STATUS_LABELS: Record<ChangeStatus, string> = {
     applied: "Applied",
 };
 /** Open requests still need something from someone. */
-export const isOpenChange = (s: ChangeStatus) => !["rejected", "applied"].includes(s);
+const isOpenChange = (s: ChangeStatus) => !["rejected", "applied"].includes(s);
 
 export type ChangeSource = "manual" | "plan" | "document" | "meeting" | "portal";
 
@@ -120,7 +120,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date.");
 const ref = z.string().min(1).max(80);
 
 /** One proposed plan change. New items are named by a key until they exist. */
-export const changeOpSchema = z.discriminatedUnion("op", [
+const changeOpSchema = z.discriminatedUnion("op", [
     z.object({
         op: z.literal("add"),
         key: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -466,7 +466,7 @@ export function draftClientSummary(input: {
 export const formatMoney = (amount: number, currency: string | null) =>
     `${amount > 0 ? "+" : amount < 0 ? "-" : ""}${currency ? `${currency} ` : ""}${Math.abs(amount).toLocaleString("en-GB", { maximumFractionDigits: 2 })}`;
 
-export type PersonChange = { itemId: string; title: string; kind: "new" | "moved" | "removed"; from: string | null; to: string | null };
+type PersonChange = { itemId: string; title: string; kind: "new" | "moved" | "removed"; from: string | null; to: string | null };
 
 /**
  * Each internal person's own part of an applied change (M11.06): their tasks that were added,
@@ -522,7 +522,7 @@ export function draftBroadcast(input: {
 
 /* ------------------------------------ Log ------------------------------------ */
 
-export type ChangeLogRow = {
+type ChangeLogRow = {
     code: string;
     title: string;
     requestedBy: string;

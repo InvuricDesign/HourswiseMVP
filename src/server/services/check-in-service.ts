@@ -81,7 +81,7 @@ export class CheckInLinks {
 
 /* ======================================= Views ======================================= */
 
-export type CheckInTaskView = {
+type CheckInTaskView = {
     id: string;
     title: string;
     type: string;
@@ -359,7 +359,7 @@ export class CheckInService {
     /* ------------------------------ Responses and reminders (M08.04) ------------------------------ */
 
     async responses(company: CompanyRecord, projectId: string, day: string | null): Promise<ResponsesView> {
-        const today = todayIn(company.timezone ?? null);
+        const today = todayIn(company.timezone ?? null, this.now());
         const d = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : today;
         const list = await this.repo.forProject(projectId, d);
         const names = await this.repo.names(list.map((r) => r.checkIn.userId));
@@ -407,7 +407,7 @@ export class CheckInService {
 
     /** Remind all pending: one more reminder each, never more than 2 per check-in (M08.04). */
     async remindPending(ctx: Ctx, projectId: string): Promise<Result<{ sent: number }>> {
-        const today = todayIn(ctx.company.timezone ?? null);
+        const today = todayIn(ctx.company.timezone ?? null, this.now());
         const list = (await this.repo.forProject(projectId, today)).filter((r) => r.checkIn.status === "pending" && !r.checkIn.closedAt);
         if (!list.length) return fail("none", "Everyone has answered.");
         let sent = 0;
@@ -487,7 +487,7 @@ export class CheckInService {
         filter: { personId?: string | null; types?: FeedType[]; from?: string | null; to?: string | null },
         isPm: boolean,
     ): Promise<FeedView> {
-        const today = todayIn(company.timezone ?? null);
+        const today = todayIn(company.timezone ?? null, this.now());
         const to = filter.to && /^\d{4}-\d{2}-\d{2}$/.test(filter.to) && filter.to <= today ? filter.to : today;
         const from = filter.from && /^\d{4}-\d{2}-\d{2}$/.test(filter.from) && filter.from <= to ? filter.from : addDays(to, -6);
         const span = toDay(to) - toDay(from);

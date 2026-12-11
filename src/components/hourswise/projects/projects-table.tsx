@@ -35,7 +35,7 @@ export type ProjectRowView = {
     daysAhead?: number | null;
 };
 
-export type DeletedRowView = { id: string; name: string; clientName: string | null; deletedAt: string; deletedByName: string | null };
+type DeletedRowView = { id: string; name: string; clientName: string | null; deletedAt: string; deletedByName: string | null };
 
 /** Admins restore a deleted project within 30 days (M05.10). */
 const RecentlyDeleted = ({ rows, preview }: { rows: DeletedRowView[]; preview?: boolean }) => {
@@ -182,7 +182,17 @@ export const ProjectsTable = ({
     );
 };
 
-const ProjectList = ({ projects, archived, canCreate, hrefFor }: { projects: ProjectRowView[]; archived: boolean; canCreate: boolean; hrefFor: (h: string) => string }) => {
+const ProjectList = ({
+    projects,
+    archived,
+    canCreate,
+    hrefFor,
+}: {
+    projects: ProjectRowView[];
+    archived: boolean;
+    canCreate: boolean;
+    hrefFor: (h: string) => string;
+}) => {
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("all");
     const [client, setClient] = useState("all");
@@ -279,11 +289,21 @@ const ProjectList = ({ projects, archived, canCreate, hrefFor }: { projects: Pro
     return (
         <div className="flex flex-col gap-4">
             <div className="flex hw-rise flex-wrap items-center gap-3">
-                <Input aria-label="Search projects" icon={SearchLg} value={search} onChange={setSearch} placeholder="Search by name or client" className="w-full sm:w-72" />
+                <Input
+                    aria-label="Search projects"
+                    icon={SearchLg}
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Search by name or client"
+                    className="w-full sm:w-72"
+                />
                 <Select
                     value={status}
                     onChange={setStatus}
-                    options={[{ value: "all", label: "Any status" }, ...[...new Set(rows.map((r) => STATUS[r.status] ?? r.status))].map((s) => ({ value: s, label: s }))]}
+                    options={[
+                        { value: "all", label: "Any status" },
+                        ...[...new Set(rows.map((r) => STATUS[r.status] ?? r.status))].map((s) => ({ value: s, label: s })),
+                    ]}
                     className="sm:w-40"
                 />
                 <Select
@@ -292,7 +312,12 @@ const ProjectList = ({ projects, archived, canCreate, hrefFor }: { projects: Pro
                     options={[{ value: "all", label: "Any client" }, { value: "internal", label: "Internal" }, ...clients.map((c) => ({ value: c, label: c }))]}
                     className="sm:w-44"
                 />
-                <Select value={pm} onChange={setPm} options={[{ value: "all", label: "Any PM" }, ...pms.map(([id, name]) => ({ value: id, label: name }))]} className="sm:w-44" />
+                <Select
+                    value={pm}
+                    onChange={setPm}
+                    options={[{ value: "all", label: "Any PM" }, ...pms.map(([id, name]) => ({ value: id, label: name }))]}
+                    className="sm:w-44"
+                />
                 <Select
                     value={health}
                     onChange={setHealth}
@@ -331,7 +356,9 @@ const ProjectList = ({ projects, archived, canCreate, hrefFor }: { projects: Pro
                                         </span>
                                     </a>
                                 </td>
-                                <td className="px-4 py-3.5 text-secondary">{p.pmNames.length ? p.pmNames.join(", ") : <span className="text-quaternary">No PM</span>}</td>
+                                <td className="px-4 py-3.5 text-secondary">
+                                    {p.pmNames.length ? p.pmNames.join(", ") : <span className="text-quaternary">No PM</span>}
+                                </td>
                                 <td className="px-4 py-3.5">
                                     <span className="inline-flex items-center gap-1.5 text-secondary">
                                         <span className={cx("size-2 rounded-full", HEALTH[p.health].dot)} /> {HEALTH[p.health].label}
@@ -384,7 +411,9 @@ const DraftList = ({ drafts, hrefFor, preview }: { drafts: DraftRowView[]; hrefF
                 <Edit05 className="size-5" />
             </span>
             <p className="font-display text-md font-semibold text-primary">No drafts</p>
-            <p className="max-w-sm text-sm text-tertiary">A project you start and don't finish is saved here as you type. Only you see your drafts, for 30 days.</p>
+            <p className="max-w-sm text-sm text-tertiary">
+                A project you start and don't finish is saved here as you type. Only you see your drafts, for 30 days.
+            </p>
         </div>
     ) : (
         <div className="flex flex-col gap-3">
@@ -398,7 +427,7 @@ const DraftList = ({ drafts, hrefFor, preview }: { drafts: DraftRowView[]; hrefF
                         <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-primary">{d.title ?? "Untitled project"}</p>
                             <p className="text-xs text-tertiary">
-                                Saved {ago(d.updatedAt)}  ·  Last step: {STEP_LABELS[d.step]}
+                                Saved {ago(d.updatedAt)} · Last step: {STEP_LABELS[d.step]}
                             </p>
                         </div>
                         <form action={preview ? undefined : discardDraftAction.bind(null, d.id)}>

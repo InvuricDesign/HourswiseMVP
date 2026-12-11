@@ -246,7 +246,7 @@ const DefectsTab = ({ view, onNew, onOpen, preview }: { view: QualityView; onNew
 
 /* ------------------------------ New and edit ------------------------------ */
 
-export const DefectForm = ({
+const DefectForm = ({
     projectId,
     view,
     initial,

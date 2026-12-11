@@ -32,7 +32,7 @@ export const DEFAULT_HOURS_PER_DAY = 8;
 /* ------------------------------------ Weeks ------------------------------------ */
 
 /** The Monday of the week a date falls in. */
-export const mondayOf = (day: string) => fromDay(toDay(day) - weekdayOf(toDay(day)));
+const mondayOf = (day: string) => fromDay(toDay(day) - weekdayOf(toDay(day)));
 
 export function weekStarts(today: string, count: number): string[] {
     const first = mondayOf(today);
@@ -47,10 +47,10 @@ export const weekLabel = (monday: string) =>
 
 /* ------------------------------------ Load ------------------------------------ */
 
-export type LoadLevel = "available" | "partly" | "busy" | "leave";
+type LoadLevel = "available" | "partly" | "busy" | "leave";
 export const LOAD_LABELS: Record<LoadLevel, string> = { available: "Available", partly: "Partly busy", busy: "Busy", leave: "On leave" };
 
-export type CellTask = { id: string; projectId: string; projectName: string; title: string; hours: number; estimated: boolean };
+type CellTask = { id: string; projectId: string; projectName: string; title: string; hours: number; estimated: boolean };
 
 export type WeekCell = {
     weekStart: string;
@@ -169,11 +169,11 @@ export function workload(input: {
 
 /* ------------------------------------ Forecast (M12.04) ------------------------------------ */
 
-export type RoleWeek = { weekStart: string; needed: number; available: number; short: number; overloaded: string[] };
+type RoleWeek = { weekStart: string; needed: number; available: number; short: number; overloaded: string[] };
 export type RoleSummary = { roleTitle: string; weeks: RoleWeek[] };
 export type ForecastFlag = { kind: "person_over" | "role_short" | "unowned"; text: string; weekStart: string | null; itemId?: string; projectId?: string };
 
-export const NO_ROLE = "No role title";
+const NO_ROLE = "No role title";
 
 /** Hours needed against hours available per role title per week, with the people over 100% named. */
 export function roleSummary(rows: readonly WorkloadRow[]): RoleSummary[] {
@@ -374,7 +374,7 @@ export const fixChoiceSchema = z.object({ picks: z.array(z.object({ candidate: z
 
 /* ------------------------------------ Variance (M08.07) ------------------------------------ */
 
-export type ProgressUpdate = { itemId: string; status: string; percent: number | null; at: string };
+type ProgressUpdate = { itemId: string; status: string; percent: number | null; at: string };
 export type VariancePoint = { day: string; planned: number; actual: number | null };
 export type Slip = { id: string; title: string; type: string; ownerId: string | null; baselineDate: string; currentDate: string; daysLate: number };
 

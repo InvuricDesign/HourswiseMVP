@@ -91,7 +91,7 @@ export async function loadDigestFacts(
 ): Promise<DigestProject[]> {
     if (!projects.length) return [];
     const ids = projects.map((p) => p.id);
-    const today = todayIn(company.timezone);
+    const today = todayIn(company.timezone, now);
     const since = new Date(now - WEEK_MS).toISOString();
     const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
     const [plans, health, blockers, actions, changes, escalations, statuses, summaries, holidays] = await Promise.all([
@@ -224,7 +224,7 @@ const recipientSchema = z.object({
     name: z.string().max(160),
     email: z.string().email().nullable(),
 });
-export const messageSchema = z.object({
+const messageSchema = z.object({
     purpose: z.enum(PURPOSES),
     subject: z.string().trim().min(1, "Add a subject.").max(200),
     body: z.string().trim().min(1, "Write the message.").max(20000),
@@ -237,7 +237,7 @@ export const messageSchema = z.object({
         .default(null),
     aiDrafted: z.boolean().default(false),
 });
-export const stakeholderSchema = z.object({
+const stakeholderSchema = z.object({
     name: z.string().trim().min(1, "Add a name.").max(160),
     email: z.string().trim().email("Use a real email address.").max(254).nullable(),
     organisation: z.string().trim().max(160).nullable(),
@@ -426,7 +426,7 @@ export class GovernanceService {
             [{ ...project, statusHidden: project.clientStatusHidden, escalation: { days: g.escalationDays, onlyBlocking: g.escalateOnlyBlocking } }],
             this.now(),
         );
-        const today = todayIn(company.timezone ?? null);
+        const today = todayIn(company.timezone ?? null, this.now());
         const digest = buildFor(audience, userId, [facts], today, company.name, false);
         const body = renderDigest(digest, { siteUrl: "", unsubscribeUrl: "#", reason: "you are on this project" });
         return ok({ digest, html: wrapEmail(company.name, body.html) });
@@ -436,7 +436,7 @@ export class GovernanceService {
 
     /** The Escalate dialog, filled in: who (preselected per governance) and the template message. */
     async escalationDraft(ctx: Ctx, target: { actionId?: string; riskId?: string }): Promise<Result<EscalationDraft>> {
-        const today = todayIn(ctx.company.timezone ?? null);
+        const today = todayIn(ctx.company.timezone ?? null, this.now());
         const pm = nameOf(ctx.user);
         if (target.actionId) {
             const a = await this.actions.action(target.actionId);
@@ -644,7 +644,7 @@ export class GovernanceService {
             [{ ...project, statusHidden: project.clientStatusHidden }],
             this.now(),
         );
-        const today = todayIn(ctx.company.timezone ?? null);
+        const today = todayIn(ctx.company.timezone ?? null, this.now());
         const rule = ruleDraft(facts, input.purpose, input.tone, input.toClient, nameOf(ctx.user), today);
         if (!input.useAi) return ok({ ...rule, ai: false });
         const res = await this.ai.askText(
@@ -722,7 +722,7 @@ export class GovernanceService {
             recipients,
             channel: m.channel,
             delivery,
-            occurredOn: m.occurredOn ?? todayIn(ctx.company.timezone ?? null),
+            occurredOn: m.occurredOn ?? todayIn(ctx.company.timezone ?? null, this.now()),
             aiDrafted: m.aiDrafted,
             logEntryId: null,
             createdBy: ctx.user.id,
@@ -809,7 +809,7 @@ export class GovernanceService {
     ): Promise<Result<{ slots: MeetingSlot[]; names: string[] }>> {
         if (!input.userIds.length && !input.stakeholderIds.length) return fail("invalid", "Pick who should attend.");
         if (input.to < input.from) return fail("invalid", "The end of the range is before its start.");
-        const today = todayIn(ctx.company.timezone ?? null);
+        const today = todayIn(ctx.company.timezone ?? null, this.now());
         const [people, contacts] = await Promise.all([this.people(projectId), this.repo.stakeholders(projectId)]);
         const attendees = await this.attendees(ctx.company, projectId, people, contacts, input, today);
         const slots = meetingSlots({ attendees, minutes: input.minutes, from: input.from, to: input.to, now: this.now() });
@@ -824,7 +824,7 @@ export class GovernanceService {
     ): Promise<Result<{ logEntryId: string | null; sent: number; failed: number }>> {
         if (!(await this.plans.canApprove(projectId))) return fail("not_pm", PM_ONLY);
         if (!input.title.trim()) return fail("invalid", "Give the meeting a title.");
-        const today = todayIn(ctx.company.timezone ?? null);
+        const today = todayIn(ctx.company.timezone ?? null, this.now());
         const [people, contacts, project] = await Promise.all([this.people(projectId), this.repo.stakeholders(projectId), this.project(projectId)]);
         const attendees = await this.attendees(ctx.company, projectId, people, contacts, input, today);
         const end = input.start + input.minutes * 60_000;
@@ -915,7 +915,7 @@ export class GovernanceService {
             clientZone: client.zone,
             viewerZone,
             hours: config.workTime.workingHours,
-            days: communicationWindow({ today: todayIn(viewerZone ?? company.timezone ?? null), viewerZone, team, client }),
+            days: communicationWindow({ today: todayIn(viewerZone ?? company.timezone ?? null, this.now()), viewerZone, team, client }),
         };
     }
 }

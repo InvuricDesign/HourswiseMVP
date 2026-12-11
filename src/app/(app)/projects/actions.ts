@@ -4,19 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/lib/form-state";
 import type { FillResult } from "@/server/domain/document-reading";
-import { type SetupKey, type SetupStep, type SetupValues, emptySetupValues, isSetupStep, projectDetailsSchema, readSetupValues } from "@/server/domain/project";
+import { type SetupKey, type SetupStep, type SetupValues, emptySetupValues, isSetupStep, readSetupValues } from "@/server/domain/project";
 import type { StoredFile } from "@/server/ports";
 import { requireWorkspace } from "@/server/session";
 
 /** Server actions for the Projects list and step by step creation (Spec B, M05.00 to M05.04). */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const fieldErrorsOf = (issues: { path: PropertyKey[]; message: string }[]) => {
-    const out: Record<string, string> = {};
-    for (const i of issues) out[String(i.path[0] ?? "form")] ??= i.message;
-    return out;
-};
 
 const filesIn = (form: FormData) => form.getAll("documents").filter((f): f is File => f instanceof File && f.size > 0);
 const publicFile = (f: StoredFile) => ({ path: f.path, fileName: f.fileName, sizeBytes: f.sizeBytes });
@@ -56,7 +50,7 @@ export async function startFromDocumentsAction(_prev: FormState, form: FormData)
     redirect(`/projects/new/${draft.data.id}?${params.toString()}`);
 }
 
-export type SaveDraftResult = { ok: true; savedAt: string } | { ok: false; message: string };
+type SaveDraftResult = { ok: true; savedAt: string } | { ok: false; message: string };
 
 /** Autosave while the PM types. */
 export async function saveDraftAction(draftId: string, step: SetupStep, values: SetupValues): Promise<SaveDraftResult> {
@@ -66,7 +60,7 @@ export async function saveDraftAction(draftId: string, step: SetupStep, values: 
     return saved.ok ? { ok: true, savedAt: new Date().toISOString() } : { ok: false, message: saved.error.message };
 }
 
-export type DraftFilesResult = { files: { path: string; fileName: string; sizeBytes: number }[]; errors: string[] };
+type DraftFilesResult = { files: { path: string; fileName: string; sizeBytes: number }[]; errors: string[] };
 
 export async function uploadDraftFilesAction(draftId: string, form: FormData): Promise<DraftFilesResult> {
     const { company, services } = await requireWorkspace();
@@ -84,7 +78,7 @@ export async function removeDraftFileAction(draftId: string, path: string): Prom
     return { files: (draft?.files ?? []).map(publicFile), errors: removed.ok ? [] : [removed.error.message] };
 }
 
-export type FillActionResult = { ok: true; fill: FillResult; values: SetupValues; filled: string[] } | { ok: false; reason: string; message: string };
+type FillActionResult = { ok: true; fill: FillResult; values: SetupValues; filled: string[] } | { ok: false; reason: string; message: string };
 
 /** Fill details from these documents (M05.01.S2): offered, never automatic. */
 export async function fillDraftAction(draftId: string, values: SetupValues): Promise<FillActionResult> {
@@ -138,4 +132,3 @@ export async function markSetupAction(projectId: string, key: SetupKey, on: bool
     if (r.ok) revalidatePath(`/projects/${projectId}`);
     return r.ok ? { ok: true } : { ok: false, message: r.error.message };
 }
-

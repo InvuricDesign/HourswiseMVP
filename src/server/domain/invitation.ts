@@ -1,6 +1,6 @@
 /** Invitations and join requests (Spec A, M01.06 and M01.09). */
 
-export type InvitationStatus = "sent" | "accepted" | "declined" | "expired" | "revoked" | "removed" | "not_found" | "workspace_gone";
+type InvitationStatus = "sent" | "accepted" | "declined" | "expired" | "revoked" | "removed" | "not_found" | "workspace_gone";
 
 export type Invitation = {
     status: InvitationStatus;

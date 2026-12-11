@@ -5,7 +5,7 @@ import type { ReportSection } from "@/server/domain/reports";
  * A shared report as a PDF (M15.04 step 2: external contacts get it by email). Built in code with pdf-lib, no
  * browser, so it runs on any backend. Plain layout: title, period, summary, then each section's lines.
  */
-export type PdfReport = {
+type PdfReport = {
     workspace: string;
     project: string;
     title: string;

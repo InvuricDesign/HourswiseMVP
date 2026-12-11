@@ -9,7 +9,7 @@ import { requireWorkspace } from "@/server/session";
 
 /** People page actions (Spec A, M03.01, M03.02, M03.07). The database checks every permission again. */
 
-export type ActionResult = { ok: true; message?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
+type ActionResult = { ok: true; message?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const answer = (r: { ok: true } | { ok: false; error: { message: string; fieldErrors?: Record<string, string> } }, message?: string): ActionResult =>

@@ -34,7 +34,7 @@ import type { DocumentReader } from "@/server/services/document-reader";
 import type { LimitsService } from "@/server/services/limits-service";
 import type { ReadingService } from "@/server/services/reading-service";
 
-export type DocumentsView = {
+type DocumentsView = {
     documents: (ProjectDocument & { read: { state: ReturnType<typeof readStateOf>["state"]; reason: string | null } })[];
     deleted: ProjectDocument[];
     canUpload: boolean;

@@ -34,8 +34,8 @@ import { cx } from "@/utils/cx";
  * renders it correctly on the next visit (no flicker).
  */
 
-export type ShellUser = { fullName: string | null; email: string };
-export type ShellCompany = {
+type ShellUser = { fullName: string | null; email: string };
+type ShellCompany = {
     name: string;
     role: "admin" | "member" | "leadership";
     logoUrl?: string | null;
@@ -45,8 +45,8 @@ export type ShellCompany = {
 };
 
 /** Every workspace and client portal the person belongs to (M01.03.S3). */
-export type ShellMembership = { id: string; name: string; kind: "internal" | "client"; detail: string; unread: number; current: boolean };
-export type ShellProject = { id: string; name: string };
+type ShellMembership = { id: string; name: string; kind: "internal" | "client"; detail: string; unread: number; current: boolean };
+type ShellProject = { id: string; name: string };
 
 /** "pm" is a Team Member who leads at least one project. */
 type Audience = ShellCompany["role"] | "pm";
@@ -57,7 +57,7 @@ type NavItem = { label: string; href: string; icon: FC<{ className?: string }>; 
  * live under Settings once built. Team Members are workspace "member"s who manage no project;
  * a member who is PM of a project also sees Clients, People and Reports (Spec A M03).
  */
-export const companyNav: NavItem[] = [
+const companyNav: NavItem[] = [
     { label: "Home", href: "/home", icon: Home03, roles: ["admin", "member", "pm", "leadership"] },
     { label: "My work", href: "/my-work", icon: CheckDone01, roles: ["admin", "member", "pm"] },
     { label: "Projects", href: "/projects", icon: Folder, roles: ["admin", "member", "pm", "leadership"] },
@@ -68,11 +68,11 @@ export const companyNav: NavItem[] = [
 
 const footerNav: NavItem[] = [{ label: "Settings", href: "/settings", icon: Settings01, roles: ["admin"] }];
 
-export const audienceOf = (company: Pick<ShellCompany, "role" | "isPm">): Audience => (company.role === "member" && company.isPm ? "pm" : company.role);
+const audienceOf = (company: Pick<ShellCompany, "role" | "isPm">): Audience => (company.role === "member" && company.isPm ? "pm" : company.role);
 
-export const navFor = (items: NavItem[], company: Pick<ShellCompany, "role" | "isPm">) => items.filter((i) => i.roles.includes(audienceOf(company)));
+const navFor = (items: NavItem[], company: Pick<ShellCompany, "role" | "isPm">) => items.filter((i) => i.roles.includes(audienceOf(company)));
 
-export const initialsOf = (name: string | null, email: string) => {
+const initialsOf = (name: string | null, email: string) => {
     const source = name?.trim() || email;
     const parts = source.split(/[\s@._-]+/).filter(Boolean);
     return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";

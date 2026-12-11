@@ -9,8 +9,8 @@ import { Sheet } from "@/components/hourswise/people/people-kit";
 import { SEVERITIES, SEVERITY_LABELS, type Severity, WAITING_ON, WAITING_ON_LABELS, type WaitingOn } from "@/server/domain/risk";
 import { cx } from "@/utils/cx";
 
-export type ProgressStatus = "not_started" | "in_progress" | "done" | "blocked" | "cancelled";
-export const STATUS_LABELS: Record<ProgressStatus, string> = {
+type ProgressStatus = "not_started" | "in_progress" | "done" | "blocked" | "cancelled";
+const STATUS_LABELS: Record<ProgressStatus, string> = {
     not_started: "Not started",
     in_progress: "In progress",
     done: "Done",
@@ -154,7 +154,7 @@ export const ProgressControl = ({
 };
 
 /** "What is blocking it?" (M08.01, M10.01). The blocker is raised with the task linked. */
-export const BlockedDialog = ({
+const BlockedDialog = ({
     open,
     title,
     members,

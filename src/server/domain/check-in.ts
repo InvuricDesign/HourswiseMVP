@@ -14,7 +14,7 @@ import { WorkCalendar, fromDay, toDay, weekdayOf } from "@/server/domain/plan";
 
 /* ------------------------------------ Time zones ------------------------------------ */
 
-export type LocalClock = { day: string; minutes: number };
+type LocalClock = { day: string; minutes: number };
 
 /** The date and minute of the day an instant shows on a wall clock in a zone (UTC when the zone is unknown). */
 export function localClock(at: number, timeZone: string | null): LocalClock {
@@ -125,7 +125,7 @@ export type PlannedCheckIn = {
 const weekdayIndex = (key: (typeof WEEKDAYS)[number]) => WEEKDAYS.indexOf(key);
 
 /** The tasks a check-in lists: in progress or blocked, due within 3 working days, or overdue (M08.03). */
-export function checkInTasks<T extends CheckInTaskInput>(items: readonly T[], userId: string, today: string, cal: WorkCalendar): T[] {
+function checkInTasks<T extends CheckInTaskInput>(items: readonly T[], userId: string, today: string, cal: WorkCalendar): T[] {
     const t = toDay(today);
     let horizon = t;
     for (let n = 0; n < 3;) {
@@ -214,7 +214,7 @@ export function dueCheckIns(input: {
 export type CheckInStatus = "pending" | "submitted" | "missed";
 export const MAX_REMINDERS = 2;
 
-export type CheckInState = {
+type CheckInState = {
     id: string;
     status: CheckInStatus;
     sentAt: string;
@@ -293,7 +293,7 @@ export function checkAnswer(a: CheckInAnswer, allowed: { projects: ReadonlySet<s
 
 /* ------------------------------------ Stale tasks ------------------------------------ */
 
-export type StaleSettings = { staleDays: number; notStartedDays: number };
+type StaleSettings = { staleDays: number; notStartedDays: number };
 export const DEFAULT_STALE_SETTINGS: StaleSettings = { staleDays: 3, notStartedDays: 1 };
 
 export type StaleFlag = { itemId: string; kind: "stale" | "not_started"; days: number };

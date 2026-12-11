@@ -33,7 +33,7 @@ export type LogEntry = {
     links: { planItemIds: string[]; riskIds: string[]; documentIds: string[]; changeRequestIds?: string[] };
 };
 
-export const ACTION_STATUSES = ["open", "waiting", "done", "cancelled"] as const;
+const ACTION_STATUSES = ["open", "waiting", "done", "cancelled"] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
 export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = { open: "Open", waiting: "Waiting for confirmation", done: "Done", cancelled: "Cancelled" };
 
@@ -308,7 +308,7 @@ export function boardOrder(board: Record<BoardColumn, BoardCard[]>): Map<string,
 
 /* ------------------------------------ Coordination gaps (M09.05) ------------------------------------ */
 
-export type GapKind = "no_owner" | "owner_gone" | "stalled_handoff" | "unanswered_question" | "decision_without_action" | "overloaded_owner";
+type GapKind = "no_owner" | "owner_gone" | "stalled_handoff" | "unanswered_question" | "decision_without_action" | "overloaded_owner";
 export const GAP_LABELS: Record<GapKind, string> = {
     no_owner: "No owner",
     owner_gone: "Owner gone",
@@ -318,7 +318,7 @@ export const GAP_LABELS: Record<GapKind, string> = {
     overloaded_owner: "Overloaded owner",
 };
 
-export type GapFix =
+type GapFix =
     | { kind: "assign"; itemKind: "task" | "action"; itemId: string }
     | { kind: "reassign"; itemKind: "task" | "action"; itemId: string }
     | { kind: "nudge"; itemId: string }
@@ -327,7 +327,7 @@ export type GapFix =
 
 export type Gap = { key: string; kind: GapKind; text: string; detail: string | null; since: string; fix: GapFix };
 
-export type GapInput = {
+type GapInput = {
     today: string;
     cal: WorkCalendar;
     items: readonly Pick<PlanItem, "id" | "title" | "type" | "status" | "ownerId" | "startDate" | "endDate" | "review">[];
@@ -469,8 +469,8 @@ export function coordinationGaps(g: GapInput): Gap[] {
 
 /* ------------------------------------ My work groups (M04.04 with M09.04) ------------------------------------ */
 
-export type WorkRow = { kind: "task" | "action"; id: string; projectId: string; dueDate: string | null; status: string; inProgress?: boolean };
-export type WorkGroups<T> = { today: T[]; upcoming: T[]; waiting: T[]; later: T[] };
+type WorkRow = { kind: "task" | "action"; id: string; projectId: string; dueDate: string | null; status: string; inProgress?: boolean };
+type WorkGroups<T> = { today: T[]; upcoming: T[]; waiting: T[]; later: T[] };
 
 /**
  * My work's groups (Spec A M04.04): Today (due, overdue or in progress), Upcoming (next 7 working days),

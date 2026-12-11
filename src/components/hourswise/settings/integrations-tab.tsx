@@ -4,7 +4,7 @@ type Tool = { name: string; monogram: string; does: string; who: string };
 type Wave = { order: number; title: string; tools: Tool[] };
 
 /** Spec E (M18), in its build order. Nothing here connects yet; the page shows what is coming and where it will live. */
-export const INTEGRATION_WAVES: Wave[] = [
+const INTEGRATION_WAVES: Wave[] = [
     {
         order: 1,
         title: "Task tracking: first",

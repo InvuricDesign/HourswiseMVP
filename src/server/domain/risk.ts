@@ -65,7 +65,7 @@ export type RiskItem = {
 };
 
 /** The 3 by 3 grid (M10.02): High and High is Critical; any High with a Medium is High; and so on. */
-export const RATINGS = ["low", "medium", "high", "critical"] as const;
+const RATINGS = ["low", "medium", "high", "critical"] as const;
 export type Rating = (typeof RATINGS)[number];
 const RANK: Record<Level, number> = { low: 1, medium: 2, high: 3 };
 export function riskRating(likelihood: Level, impact: Level): Rating {

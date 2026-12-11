@@ -64,7 +64,7 @@ export type RegisterView = {
     redAfterDays: number;
 };
 
-export type RiskInput = {
+type RiskInput = {
     type: RiskType;
     title: string;
     description?: string | null;
@@ -296,13 +296,13 @@ export class RiskService {
 }
 
 /** Project setting: a blocker turns red after this many working days open (M10.02, default 2). */
-export function redDays(healthSettings: unknown): number {
+function redDays(healthSettings: unknown): number {
     return readHealthSettings(healthSettings).redBlockerDays;
 }
 
 /* =============================== Progress (M08.01) =============================== */
 
-export type BlockedInput = { reason: string; waitingOn: WaitingOn; waitingOnText?: string | null; waitingOnUserId?: string | null; severity?: Severity };
+type BlockedInput = { reason: string; waitingOn: WaitingOn; waitingOnText?: string | null; waitingOnUserId?: string | null; severity?: Severity };
 
 const PROGRESS_REASONS: Record<string, string> = {
     not_owner: "Only the task's owner or the project's PM can update its progress.",

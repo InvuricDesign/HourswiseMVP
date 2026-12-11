@@ -8,7 +8,7 @@ import { WorkCalendar, toDay } from "@/server/domain/plan";
  * PM's screens and the portal.
  */
 
-export const CLIENT_KINDS = ["task", "upload", "information", "acknowledge", "approve"] as const;
+const CLIENT_KINDS = ["task", "upload", "information", "acknowledge", "approve"] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 export const CLIENT_KIND_LABELS: Record<ClientKind, string> = {
     task: "Do something",

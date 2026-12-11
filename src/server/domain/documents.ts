@@ -88,7 +88,7 @@ export const SUMMARY_LABELS: Record<SummaryPart, string> = {
     exclusions: "Exclusions",
 };
 
-export type Sourced = { text: string; source: string };
+type Sourced = { text: string; source: string };
 export type PartValue = { kind: "text"; text: string; source: string } | { kind: "list"; items: Sourced[] };
 
 export type SummaryCorrection = { part: SummaryPart; value: PartValue; aiValue: PartValue | null; correctedAt: string; correctedBy: string | null };
@@ -161,7 +161,7 @@ export function summaryParts(ai: Record<SummaryPart, PartValue | null>, correcti
 
 /* --------------------------------- Gaps (M06.05) --------------------------------- */
 
-export type GapStatus = "suggested" | "open" | "resolved" | "dismissed";
+type GapStatus = "suggested" | "open" | "resolved" | "dismissed";
 export type Gap = {
     id: string;
     type: (typeof GAP_TYPES)[number];
@@ -297,7 +297,7 @@ export function coverage(reqs: readonly Pick<Requirement, "id" | "suggested" | "
 
 /* --------------------------------- What changed (M06.02) --------------------------------- */
 
-export const COMPARE_AREAS = ["scope", "dates", "budget", "deliverables", "requirements"] as const;
+const COMPARE_AREAS = ["scope", "dates", "budget", "deliverables", "requirements"] as const;
 export const comparisonSchema = z.object({
     differences: z
         .array(

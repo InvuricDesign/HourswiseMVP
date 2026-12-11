@@ -49,9 +49,9 @@ import { cx } from "@/utils/cx";
  * draft (M05.04), so the PM can leave and continue from Projects, Drafts.
  */
 
-export type SetupFile = { path: string; fileName: string; sizeBytes: number };
-export type SetupPerson = { userId: string; name: string | null; email: string; role: string };
-export type SetupClientPerson = SetupPerson & { orgId: string };
+type SetupFile = { path: string; fileName: string; sizeBytes: number };
+type SetupPerson = { userId: string; name: string | null; email: string; role: string };
+type SetupClientPerson = SetupPerson & { orgId: string };
 
 type Props = {
     /** False when the workspace keeps budgets from this person (budget visibility). Defaults to shown. */
@@ -75,7 +75,18 @@ type Props = {
 };
 
 const ACCEPTED = ".pdf,.doc,.docx,.txt,.md";
-const DETAIL_KEYS = ["name", "scopeSummary", "startDate", "endDate", "timezone", "clientTimezone", "budgetAmount", "budgetCurrency", "budgetNote", "deliverables"] as const;
+const DETAIL_KEYS = [
+    "name",
+    "scopeSummary",
+    "startDate",
+    "endDate",
+    "timezone",
+    "clientTimezone",
+    "budgetAmount",
+    "budgetCurrency",
+    "budgetNote",
+    "deliverables",
+] as const;
 
 const formatDay = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -113,12 +124,9 @@ export const ProjectSetup = (props: Props) => {
         return () => clearTimeout(t);
     }, [draftId, step, values, preview]);
 
-    const set = useCallback(
-        <K extends keyof SetupValues>(key: K, value: SetupValues[K], touchKey: string = key) => {
-            setValues((v) => ({ ...v, [key]: value, touched: v.touched.includes(touchKey) ? v.touched : [...v.touched, touchKey] }));
-        },
-        [],
-    );
+    const set = useCallback(<K extends keyof SetupValues>(key: K, value: SetupValues[K], touchKey: string = key) => {
+        setValues((v) => ({ ...v, [key]: value, touched: v.touched.includes(touchKey) ? v.touched : [...v.touched, touchKey] }));
+    }, []);
 
     const problems = useMemo(() => setupProblems(values), [values]);
     const errorsFor = (s: SetupStep) => Object.fromEntries(problems.filter((p) => p.step === s).map((p) => [p.field, p.message]));
@@ -126,7 +134,11 @@ export const ProjectSetup = (props: Props) => {
         const all = errorsFor(s);
         // Show date and number mistakes at once; "required" messages only after Continue or on Review.
         if (showProblems) return all;
-        return Object.fromEntries(Object.entries(all).filter(([field]) => ["endDate", "startDate", "budgetAmount", "budgetCurrency"].includes(field) && (field !== "budgetCurrency" || values.budgetAmount)));
+        return Object.fromEntries(
+            Object.entries(all).filter(
+                ([field]) => ["endDate", "startDate", "budgetAmount", "budgetCurrency"].includes(field) && (field !== "budgetCurrency" || values.budgetAmount),
+            ),
+        );
     };
 
     const goto = (s: SetupStep) => {
@@ -162,9 +174,7 @@ export const ProjectSetup = (props: Props) => {
             {props.notice && <FormAlert tone="info">{props.notice}</FormAlert>}
 
             <div key={step} className="hw-rise">
-                {step === "client" && (
-                    <ClientStep values={values} set={set} clients={clients} errors={showProblems ? errorsFor("client") : {}} fill={fill} />
-                )}
+                {step === "client" && <ClientStep values={values} set={set} clients={clients} errors={showProblems ? errorsFor("client") : {}} fill={fill} />}
                 {step === "details" && (
                     <DetailsFields
                         values={values}
@@ -264,14 +274,20 @@ const StepBar = ({ step, onGo, problemSteps }: { step: SetupStep; onGo: (s: Setu
                     onClick={() => onGo(s)}
                     aria-current={current ? "step" : undefined}
                     className={cx(
-                        "flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-sm font-semibold ring-1 transition ring-inset outline-focus-ring focus-visible:outline-2",
-                        current ? "bg-primary text-primary shadow-xs ring-secondary" : "text-tertiary ring-transparent hover:bg-primary_hover hover:text-secondary",
+                        "flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-sm font-semibold ring-1 outline-focus-ring transition ring-inset focus-visible:outline-2",
+                        current
+                            ? "bg-primary text-primary shadow-xs ring-secondary"
+                            : "text-tertiary ring-transparent hover:bg-primary_hover hover:text-secondary",
                     )}
                 >
                     <span
                         className={cx(
                             "flex size-6 items-center justify-center rounded-full text-xs",
-                            current ? "bg-brand-solid text-white" : problemSteps.has(s) ? "bg-error-solid text-white" : "bg-secondary text-tertiary ring-1 ring-secondary",
+                            current
+                                ? "bg-brand-solid text-white"
+                                : problemSteps.has(s)
+                                  ? "bg-error-solid text-white"
+                                  : "bg-secondary text-tertiary ring-1 ring-secondary",
                         )}
                     >
                         {problemSteps.has(s) && !current ? "!" : i + 1}
@@ -336,7 +352,10 @@ const ClientStep = ({
     return (
         <div className="flex max-w-3xl flex-col gap-8">
             <div>
-                <StepIntro title="Who is this project for?" description="Choose the type now. Only the name, the type and the client are required to create the project." />
+                <StepIntro
+                    title="Who is this project for?"
+                    description="Choose the type now. Only the name, the type and the client are required to create the project."
+                />
                 <div role="radiogroup" aria-label="Project type" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {kinds.map((o) => {
                         const selected = values.kind === o.value;
@@ -348,11 +367,16 @@ const ClientStep = ({
                                 aria-checked={selected}
                                 onClick={() => set("kind", o.value)}
                                 className={cx(
-                                    "flex items-start gap-3 rounded-xl p-4 text-left ring-1 transition ring-inset outline-focus-ring focus-visible:outline-2",
+                                    "flex items-start gap-3 rounded-xl p-4 text-left ring-1 outline-focus-ring transition ring-inset focus-visible:outline-2",
                                     selected ? "bg-brand-primary/40 ring-2 ring-brand" : "ring-secondary hover:bg-primary_hover",
                                 )}
                             >
-                                <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-lg", selected ? "bg-brand-solid text-white" : "bg-secondary text-fg-quaternary")}>
+                                <span
+                                    className={cx(
+                                        "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                                        selected ? "bg-brand-solid text-white" : "bg-secondary text-fg-quaternary",
+                                    )}
+                                >
                                     <o.icon className="size-5" />
                                 </span>
                                 <span>
@@ -373,7 +397,8 @@ const ClientStep = ({
                         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-secondary p-3.5 text-sm ring-1 ring-secondary ring-inset">
                             <Stars02 className="size-4 text-brand-secondary" />
                             <span className="flex-1 text-secondary">
-                                Your documents name <span className="font-semibold text-primary">{suggestedNew.newName}</span> ({suggestedNew.source}). It isn't one of your clients yet.
+                                Your documents name <span className="font-semibold text-primary">{suggestedNew.newName}</span> ({suggestedNew.source}). It isn't
+                                one of your clients yet.
                             </span>
                             <Button
                                 size="sm"
@@ -411,7 +436,9 @@ const ClientStep = ({
                                                 }}
                                                 className={cx(
                                                     "flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ring-1 transition ring-inset",
-                                                    selected ? "bg-brand-primary/40 font-semibold text-primary ring-2 ring-brand" : "text-secondary ring-secondary hover:bg-primary_hover",
+                                                    selected
+                                                        ? "bg-brand-primary/40 font-semibold text-primary ring-2 ring-brand"
+                                                        : "text-secondary ring-secondary hover:bg-primary_hover",
                                                 )}
                                             >
                                                 <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-secondary font-display text-xs font-semibold text-secondary ring-1 ring-secondary">
@@ -479,7 +506,13 @@ const ClientStep = ({
                                 label="Website"
                                 icon={Globe01}
                                 value={values.newClient?.website ?? ""}
-                                onChange={(v) => set("newClient", { name: values.newClient?.name ?? "", website: v, confirmedNew: values.newClient?.confirmedNew ?? false }, "client")}
+                                onChange={(v) =>
+                                    set(
+                                        "newClient",
+                                        { name: values.newClient?.name ?? "", website: v, confirmedNew: values.newClient?.confirmedNew ?? false },
+                                        "client",
+                                    )
+                                }
                                 placeholder="flick.io"
                                 hint="Optional. Used to check client emails later."
                             />
@@ -607,7 +640,15 @@ const DocumentsStep = ({
                     <p className="text-sm font-semibold text-primary">Drop files here, or browse</p>
                     <p className="text-sm text-tertiary">PDF, Word or text, up to 20 MB each.</p>
                 </div>
-                <input ref={input} type="file" multiple accept={ACCEPTED} className="sr-only" onChange={(e) => upload(e.target.files)} aria-label="Choose documents" />
+                <input
+                    ref={input}
+                    type="file"
+                    multiple
+                    accept={ACCEPTED}
+                    className="sr-only"
+                    onChange={(e) => upload(e.target.files)}
+                    aria-label="Choose documents"
+                />
                 <Button size="sm" color="secondary" onClick={() => input.current?.click()} isDisabled={uploading}>
                     {uploading ? <InlineSpinner label="Uploading" /> : "Browse files"}
                 </Button>
@@ -653,17 +694,22 @@ const DocumentsStep = ({
                             <div className="min-w-0 flex-1">
                                 <p className="font-display text-md font-semibold text-primary">Fill details from these documents</p>
                                 <p className="text-sm text-tertiary">
-                                    Each document is read once. Hourswise suggests the details with where it found them; anything you typed stays as you typed it.
+                                    Each document is read once. Hourswise suggests the details with where it found them; anything you typed stays as you typed
+                                    it.
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 onClick={runFill}
                                 disabled={reading || uploading}
-                                className="hw-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
+                                className="inline-flex items-center gap-2 rounded-lg hw-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
                             >
                                 {reading ? <InlineSpinner label="Reading" /> : <Stars02 className="size-4" />}
-                                {reading ? `Reading ${files.length === 1 ? "your document" : `${files.length} documents`}…` : fill ? "Read again" : "Fill details"}
+                                {reading
+                                    ? `Reading ${files.length === 1 ? "your document" : `${files.length} documents`}…`
+                                    : fill
+                                      ? "Read again"
+                                      : "Fill details"}
                             </button>
                         </div>
                         {reading && <p className="text-sm text-tertiary">Most documents take under 30 seconds. You can keep working on other steps.</p>}
@@ -737,7 +783,8 @@ const FillSummary = ({ fill, filled, onGoDetails }: { fill: FillResult; filled: 
             )}
             {fill.gaps.length > 0 && (
                 <p className="text-sm text-tertiary">
-                    {fill.gaps.length} gap{fill.gaps.length === 1 ? "" : "s"} found (missing, unclear or conflicting points). They're listed on Review and kept for the Gap Checker.
+                    {fill.gaps.length} gap{fill.gaps.length === 1 ? "" : "s"} found (missing, unclear or conflicting points). They're listed on Review and kept
+                    for the Gap Checker.
                 </p>
             )}
             {fill.unreadParts.length > 0 && (
@@ -827,7 +874,12 @@ const PeopleStep = ({
                                         <>
                                             <Select
                                                 value={role}
-                                                onChange={(v) => set("team", values.team.map((t) => (t.userId === m.userId ? { ...t, role: v as "pm" | "member" } : t)))}
+                                                onChange={(v) =>
+                                                    set(
+                                                        "team",
+                                                        values.team.map((t) => (t.userId === m.userId ? { ...t, role: v as "pm" | "member" } : t)),
+                                                    )
+                                                }
                                                 options={[
                                                     { value: "member", label: "Team Member" },
                                                     { value: "pm", label: "PM" },
@@ -837,14 +889,24 @@ const PeopleStep = ({
                                             <button
                                                 type="button"
                                                 aria-label={`Remove ${m.name ?? m.email}`}
-                                                onClick={() => set("team", values.team.filter((t) => t.userId !== m.userId))}
+                                                onClick={() =>
+                                                    set(
+                                                        "team",
+                                                        values.team.filter((t) => t.userId !== m.userId),
+                                                    )
+                                                }
                                                 className="flex size-8 items-center justify-center rounded-md text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
                                             >
                                                 <XClose className="size-4" />
                                             </button>
                                         </>
                                     ) : (
-                                        <Button size="sm" color="secondary" iconLeading={Plus} onClick={() => set("team", [...values.team, { userId: m.userId, role: "member" }])}>
+                                        <Button
+                                            size="sm"
+                                            color="secondary"
+                                            iconLeading={Plus}
+                                            onClick={() => set("team", [...values.team, { userId: m.userId, role: "member" }])}
+                                        >
                                             Add
                                         </Button>
                                     )}
@@ -864,7 +926,12 @@ const PeopleStep = ({
                                 <button
                                     type="button"
                                     aria-label={`Remove invite for ${i.email}`}
-                                    onClick={() => set("teamInvites", values.teamInvites.filter((x) => x.email !== i.email))}
+                                    onClick={() =>
+                                        set(
+                                            "teamInvites",
+                                            values.teamInvites.filter((x) => x.email !== i.email),
+                                        )
+                                    }
                                     className="flex size-8 items-center justify-center rounded-md text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
                                 >
                                     <XClose className="size-4" />
@@ -922,16 +989,32 @@ const PeopleStep = ({
                                                 <PersonAvatar name={c.name} email={c.email} muted={!on} />
                                                 <div className="min-w-0 flex-1">
                                                     <p className="truncate text-sm font-medium text-primary">{c.name ?? c.email}</p>
-                                                    <p className="truncate text-xs text-tertiary">{c.role === "executive" ? "Sees every project of this client already" : c.email}</p>
+                                                    <p className="truncate text-xs text-tertiary">
+                                                        {c.role === "executive" ? "Sees every project of this client already" : c.email}
+                                                    </p>
                                                 </div>
                                                 {c.role === "executive" ? (
                                                     <Pill>Executive</Pill>
                                                 ) : on ? (
-                                                    <Button size="sm" color="secondary" onClick={() => set("clientUsers", values.clientUsers.filter((u) => u.userId !== c.userId))}>
+                                                    <Button
+                                                        size="sm"
+                                                        color="secondary"
+                                                        onClick={() =>
+                                                            set(
+                                                                "clientUsers",
+                                                                values.clientUsers.filter((u) => u.userId !== c.userId),
+                                                            )
+                                                        }
+                                                    >
                                                         Remove
                                                     </Button>
                                                 ) : (
-                                                    <Button size="sm" color="secondary" iconLeading={Plus} onClick={() => set("clientUsers", [...values.clientUsers, { userId: c.userId }])}>
+                                                    <Button
+                                                        size="sm"
+                                                        color="secondary"
+                                                        iconLeading={Plus}
+                                                        onClick={() => set("clientUsers", [...values.clientUsers, { userId: c.userId }])}
+                                                    >
                                                         Add
                                                     </Button>
                                                 )}
@@ -951,15 +1034,27 @@ const PeopleStep = ({
                                                 <span className="min-w-0 flex-1">
                                                     <span className="font-medium text-primary">{c.name}</span>
                                                     <span className="text-tertiary">
-                                                        {[c.role, c.email].filter(Boolean).length ? `  ·  ${[c.role, c.email].filter(Boolean).join("  ·  ")}` : ""}  ·  {c.source}
+                                                        {[c.role, c.email].filter(Boolean).length
+                                                            ? `  ·  ${[c.role, c.email].filter(Boolean).join("  ·  ")}`
+                                                            : ""}{" "}
+                                                        · {c.source}
                                                     </span>
                                                 </span>
                                                 {c.email && !invitedClientEmails.has(c.email.toLowerCase()) ? (
-                                                    <Button size="sm" color="secondary" iconLeading={UserPlus01} onClick={() => addClientInvite({ name: c.name, email: c.email!, approver: false })}>
+                                                    <Button
+                                                        size="sm"
+                                                        color="secondary"
+                                                        iconLeading={UserPlus01}
+                                                        onClick={() => addClientInvite({ name: c.name, email: c.email!, approver: false })}
+                                                    >
                                                         Invite
                                                     </Button>
                                                 ) : !c.email ? (
-                                                    <Button size="sm" color="link-gray" onClick={() => setClientInvite({ name: c.name, email: "", approver: false })}>
+                                                    <Button
+                                                        size="sm"
+                                                        color="link-gray"
+                                                        onClick={() => setClientInvite({ name: c.name, email: "", approver: false })}
+                                                    >
                                                         Add email
                                                     </Button>
                                                 ) : (
@@ -980,13 +1075,18 @@ const PeopleStep = ({
                                             <div className="min-w-0 flex-1">
                                                 <p className="truncate text-sm font-medium text-primary">{i.name || i.email}</p>
                                                 <p className="truncate text-xs text-tertiary">
-                                                    {i.email}  ·  Invited when you create the project{i.approver ? ", as an approver" : ""}
+                                                    {i.email} · Invited when you create the project{i.approver ? ", as an approver" : ""}
                                                 </p>
                                             </div>
                                             <button
                                                 type="button"
                                                 aria-label={`Remove invite for ${i.email}`}
-                                                onClick={() => set("clientInvites", values.clientInvites.filter((x) => x.email !== i.email))}
+                                                onClick={() =>
+                                                    set(
+                                                        "clientInvites",
+                                                        values.clientInvites.filter((x) => x.email !== i.email),
+                                                    )
+                                                }
                                                 className="flex size-8 items-center justify-center rounded-md text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
                                             >
                                                 <XClose className="size-4" />
@@ -998,8 +1098,19 @@ const PeopleStep = ({
                             <div className="flex flex-col gap-3 rounded-xl p-4 ring-1 ring-secondary ring-inset">
                                 <p className="text-sm font-semibold text-secondary">Invite someone from the client</p>
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                    <Input aria-label="Name" value={clientInvite.name} onChange={(v) => setClientInvite((c) => ({ ...c, name: v }))} placeholder="Name" />
-                                    <Input aria-label="Email" type="email" value={clientInvite.email} onChange={(v) => setClientInvite((c) => ({ ...c, email: v }))} placeholder="Email" />
+                                    <Input
+                                        aria-label="Name"
+                                        value={clientInvite.name}
+                                        onChange={(v) => setClientInvite((c) => ({ ...c, name: v }))}
+                                        placeholder="Name"
+                                    />
+                                    <Input
+                                        aria-label="Email"
+                                        type="email"
+                                        value={clientInvite.email}
+                                        onChange={(v) => setClientInvite((c) => ({ ...c, email: v }))}
+                                        placeholder="Email"
+                                    />
                                 </div>
                                 <div className="flex flex-wrap items-center gap-3">
                                     <label className="flex flex-1 items-center gap-2 text-sm text-secondary">
@@ -1011,7 +1122,13 @@ const PeopleStep = ({
                                         />
                                         Can approve plans and deliverables
                                     </label>
-                                    <Button size="sm" color="secondary" iconLeading={UserPlus01} onClick={() => addClientInvite()} isDisabled={!clientInvite.email.trim() || !clientInvite.name.trim()}>
+                                    <Button
+                                        size="sm"
+                                        color="secondary"
+                                        iconLeading={UserPlus01}
+                                        onClick={() => addClientInvite()}
+                                        isDisabled={!clientInvite.email.trim() || !clientInvite.name.trim()}
+                                    >
                                         Add invite
                                     </Button>
                                 </div>
@@ -1036,7 +1153,10 @@ const LaterToggle = ({ on, onChange }: { on: boolean; onChange: (on: boolean) =>
                 role="radio"
                 aria-checked={on === o.v}
                 onClick={() => onChange(o.v)}
-                className={cx("rounded-md px-3 py-1 text-sm font-semibold transition", on === o.v ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary")}
+                className={cx(
+                    "rounded-md px-3 py-1 text-sm font-semibold transition",
+                    on === o.v ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary",
+                )}
             >
                 {o.label}
             </button>
@@ -1087,7 +1207,12 @@ const ReviewStep = ({
         startCreate(async () => {
             try {
                 const r = await createFromDraftAction(draftId, values);
-                if (r && !r.ok) setError({ message: r.code === "create_failed" ? "We couldn't create the project. Nothing was lost." : r.message, step: r.step, nearMatch: r.nearMatch });
+                if (r && !r.ok)
+                    setError({
+                        message: r.code === "create_failed" ? "We couldn't create the project. Nothing was lost." : r.message,
+                        step: r.step,
+                        nearMatch: r.nearMatch,
+                    });
             } catch (e) {
                 // A redirect means it worked; anything else is a network failure.
                 if (e && typeof e === "object" && "digest" in e && String((e as { digest?: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
@@ -1118,13 +1243,22 @@ const ReviewStep = ({
             )}
 
             <ReviewSection title="Client" onEdit={() => onEdit("client")}>
-                {values.kind === "internal" ? "Internal project" : values.kind === "client" ? `Client project for ${clientName ?? "no client yet"}${values.newClient && !values.clientOrgId ? " (new client)" : ""}` : "Not chosen"}
+                {values.kind === "internal"
+                    ? "Internal project"
+                    : values.kind === "client"
+                      ? `Client project for ${clientName ?? "no client yet"}${values.newClient && !values.clientOrgId ? " (new client)" : ""}`
+                      : "Not chosen"}
             </ReviewSection>
 
             <ReviewSection title="Details" onEdit={() => onEdit("details")}>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                     <Row label="Name" value={values.name.trim() || "Not set"} />
-                    <Row label="Dates" value={values.startDate || values.endDate ? `${formatDay(values.startDate) || "?"}  to  ${formatDay(values.endDate) || "?"}` : "Not set"} />
+                    <Row
+                        label="Dates"
+                        value={
+                            values.startDate || values.endDate ? `${formatDay(values.startDate) || "?"}  to  ${formatDay(values.endDate) || "?"}` : "Not set"
+                        }
+                    />
                     <Row label="Time zone" value={(values.timezone || "Not set").replace(/_/g, " ")} />
                     {values.kind === "client" && <Row label="Client time zone" value={(values.clientTimezone || "Not set").replace(/_/g, " ")} />}
                     {showBudget && <Row label="Budget (internal only)" value={[money, values.budgetNote.trim()].filter(Boolean).join("  ·  ") || "Not set"} />}
@@ -1158,7 +1292,10 @@ const ReviewStep = ({
                         Client people:{" "}
                         {values.clientLater || (values.clientUsers.length === 0 && values.clientInvites.length === 0)
                             ? "later"
-                            : [...values.clientUsers.map((u) => name(u.userId, clientPeople)), ...values.clientInvites.map((i) => `${i.name || i.email} (invite)`)].join(", ")}
+                            : [
+                                  ...values.clientUsers.map((u) => name(u.userId, clientPeople)),
+                                  ...values.clientInvites.map((i) => `${i.name || i.email} (invite)`),
+                              ].join(", ")}
                     </p>
                 )}
             </ReviewSection>

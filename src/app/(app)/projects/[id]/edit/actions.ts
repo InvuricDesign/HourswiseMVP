@@ -12,7 +12,7 @@ import { requireWorkspace } from "@/server/session";
  * saves nothing until the PM chooses Apply now or a change request (M07.07.S2).
  */
 
-export type SettingsResult =
+type SettingsResult =
     | { ok: true }
     | { ok: false; needsDecision: { changes: string[]; policy: "pm_decides" | "change_request" | "inform_only" } }
     | { ok: false; message: string; fieldErrors?: Record<string, string> };
@@ -49,7 +49,14 @@ export async function saveDetailsAction(projectId: string, payload: unknown, dec
     return { ok: true };
 }
 
-const thresholds = z.object({ endSlipDays: z.number(), progressGapPoints: z.number(), stalePercent: z.number(), redBlockerDays: z.number().default(2), staleDays: z.number().default(3), notStartedDays: z.number().default(1) });
+const thresholds = z.object({
+    endSlipDays: z.number(),
+    progressGapPoints: z.number(),
+    stalePercent: z.number(),
+    redBlockerDays: z.number().default(2),
+    staleDays: z.number().default(3),
+    notStartedDays: z.number().default(1),
+});
 
 export async function saveHealthSettingsAction(projectId: string, value: unknown): Promise<SettingsResult> {
     if (!UUID.test(projectId)) return bad;

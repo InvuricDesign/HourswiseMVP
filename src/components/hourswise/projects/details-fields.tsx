@@ -31,7 +31,7 @@ export type Suggested = { source: string; confidence?: string };
 
 const fmtMinutes = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
 
-export const SuggestedHint = ({ s }: { s: Suggested }) => (
+const SuggestedHint = ({ s }: { s: Suggested }) => (
     <span className="inline-flex items-center gap-1 text-brand-secondary">
         <Stars02 className="size-3.5 shrink-0" /> Suggested from {s.source}. Check it.
     </span>
@@ -109,7 +109,11 @@ export const DetailsFields = ({
                     maxLength={160}
                     autoFocus={!values.name}
                 />
-                <ScopeEditor value={values.scopeSummary} onChange={(v) => onChange("scopeSummary", v)} hint={hint("scopeSummary", "Optional. Headings and bullets are kept.")} />
+                <ScopeEditor
+                    value={values.scopeSummary}
+                    onChange={(v) => onChange("scopeSummary", v)}
+                    hint={hint("scopeSummary", "Optional. Headings and bullets are kept.")}
+                />
                 <div className="flex flex-col gap-2">
                     <span className="text-sm font-medium text-secondary">Deliverables</span>
                     {suggested.deliverables && (
@@ -126,7 +130,12 @@ export const DetailsFields = ({
                                     <button
                                         type="button"
                                         aria-label={`Remove ${d}`}
-                                        onClick={() => onChange("deliverables", values.deliverables.filter((_, j) => j !== i))}
+                                        onClick={() =>
+                                            onChange(
+                                                "deliverables",
+                                                values.deliverables.filter((_, j) => j !== i),
+                                            )
+                                        }
                                         className="flex size-7 items-center justify-center rounded-md text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
                                     >
                                         <XClose className="size-4" />
@@ -158,7 +167,14 @@ export const DetailsFields = ({
 
             <Section id="dates" title="Dates and time" description="Leave dates empty if you don't know them yet. They become a setup item.">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label="Start date" type="date" value={values.startDate} onChange={(v) => onChange("startDate", v)} isInvalid={!!errors.startDate} hint={hint("startDate")} />
+                    <Input
+                        label="Start date"
+                        type="date"
+                        value={values.startDate}
+                        onChange={(v) => onChange("startDate", v)}
+                        isInvalid={!!errors.startDate}
+                        hint={hint("startDate")}
+                    />
                     <Input
                         label="End date"
                         type="date"
@@ -200,55 +216,55 @@ export const DetailsFields = ({
             </Section>
 
             {showBudget && (
-            <Section id="budget" title="Budget" description="Only the people your workspace lets see budgets see it. Clients never do.">
-                {budgetChoices.length > 1 && (
-                    <div className="flex flex-col gap-2 rounded-xl bg-warning-primary p-3.5 ring-1 ring-secondary ring-inset">
-                        <p className="text-sm font-semibold text-primary">Your documents give {budgetChoices.length} different budgets. Choose one.</p>
-                        <div className="flex flex-wrap gap-2">
-                            {budgetChoices.map((b) => (
-                                <Button
-                                    key={`${b.asWritten}-${b.source}`}
-                                    type="button"
-                                    size="sm"
-                                    color="secondary"
-                                    onClick={() => {
-                                        onChange("budgetAmount", b.amount === null ? "" : String(b.amount));
-                                        if (b.currency) onChange("budgetCurrency", b.currency.toUpperCase());
-                                        if (b.amount === null) onChange("budgetNote", b.asWritten);
-                                    }}
-                                >
-                                    {b.asWritten} <span className="font-normal text-tertiary">({b.source})</span>
-                                </Button>
-                            ))}
+                <Section id="budget" title="Budget" description="Only the people your workspace lets see budgets see it. Clients never do.">
+                    {budgetChoices.length > 1 && (
+                        <div className="flex flex-col gap-2 rounded-xl bg-warning-primary p-3.5 ring-1 ring-secondary ring-inset">
+                            <p className="text-sm font-semibold text-primary">Your documents give {budgetChoices.length} different budgets. Choose one.</p>
+                            <div className="flex flex-wrap gap-2">
+                                {budgetChoices.map((b) => (
+                                    <Button
+                                        key={`${b.asWritten}-${b.source}`}
+                                        type="button"
+                                        size="sm"
+                                        color="secondary"
+                                        onClick={() => {
+                                            onChange("budgetAmount", b.amount === null ? "" : String(b.amount));
+                                            if (b.currency) onChange("budgetCurrency", b.currency.toUpperCase());
+                                            if (b.amount === null) onChange("budgetNote", b.asWritten);
+                                        }}
+                                    >
+                                        {b.asWritten} <span className="font-normal text-tertiary">({b.source})</span>
+                                    </Button>
+                                ))}
+                            </div>
                         </div>
+                    )}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_200px]">
+                        <Input
+                            label="Amount"
+                            inputMode="decimal"
+                            value={values.budgetAmount}
+                            onChange={(v) => onChange("budgetAmount", v)}
+                            isInvalid={!!errors.budgetAmount}
+                            hint={hint("budgetAmount")}
+                            placeholder="e.g. 48000"
+                        />
+                        <Select
+                            label="Currency"
+                            value={values.budgetCurrency}
+                            onChange={(v) => onChange("budgetCurrency", v)}
+                            options={[{ value: "", label: "Choose" }, ...CURRENCIES.map((c) => ({ value: c.code, label: `${c.code}  ${c.name}` }))]}
+                            hint={errors.budgetCurrency}
+                        />
                     </div>
-                )}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_200px]">
                     <Input
-                        label="Amount"
-                        inputMode="decimal"
-                        value={values.budgetAmount}
-                        onChange={(v) => onChange("budgetAmount", v)}
-                        isInvalid={!!errors.budgetAmount}
-                        hint={hint("budgetAmount")}
-                        placeholder="e.g. 48000"
+                        label="Budget note"
+                        value={values.budgetNote}
+                        onChange={(v) => onChange("budgetNote", v)}
+                        hint={hint("budgetNote", 'Optional. For anything that isn\'t a plain amount, like "TBD" or "plus travel".')}
+                        maxLength={200}
                     />
-                    <Select
-                        label="Currency"
-                        value={values.budgetCurrency}
-                        onChange={(v) => onChange("budgetCurrency", v)}
-                        options={[{ value: "", label: "Choose" }, ...CURRENCIES.map((c) => ({ value: c.code, label: `${c.code}  ${c.name}` }))]}
-                        hint={errors.budgetCurrency}
-                    />
-                </div>
-                <Input
-                    label="Budget note"
-                    value={values.budgetNote}
-                    onChange={(v) => onChange("budgetNote", v)}
-                    hint={hint("budgetNote", "Optional. For anything that isn't a plain amount, like \"TBD\" or \"plus travel\".")}
-                    maxLength={200}
-                />
-            </Section>
+                </Section>
             )}
         </div>
     );

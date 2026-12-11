@@ -20,7 +20,7 @@ const select = "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs 
 const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
 
-export type LinkChoices = {
+type LinkChoices = {
     documents: { id: string; title: string }[];
     tasks: { id: string; title: string }[];
     risks: { id: string; title: string }[];

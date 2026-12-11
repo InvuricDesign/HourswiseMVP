@@ -19,7 +19,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour
 const dayHeading = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 const select = "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 
-export type ProgressScreenData =
+type ProgressScreenData =
     | { tab: "feed"; feed: FeedView; filter: { personId: string | null; type: FeedType | null } }
     | { tab: "check-ins"; responses: ResponsesView }
     | { tab: "variance"; variance: VarianceView };

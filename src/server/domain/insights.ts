@@ -11,7 +11,7 @@ import type { SetupItem } from "@/server/domain/project";
  * never a document read again, and only what the viewer may see (budget left out for those who can't).
  */
 
-export type Fact = {
+type Fact = {
     id: string;
     text: string;
     source: string;
@@ -236,7 +236,7 @@ export const SUMMARY_SYSTEM = [
 
 /* -------------------------------- Next steps (M05.08) -------------------------------- */
 
-export type StepAction = { kind: "plan" | "plan_item" | "gaps" | "team" | "setup" | "documents" | "approve" | "shift"; itemId?: string | null; href?: string };
+type StepAction = { kind: "plan" | "plan_item" | "gaps" | "team" | "setup" | "documents" | "approve" | "shift"; itemId?: string | null; href?: string };
 export type NextStep = { key: string; title: string; reason: string; source: string; action: StepAction };
 
 /** Candidate steps worked out by rule from the facts; AI only picks and words the best three. */

@@ -32,7 +32,7 @@ import { INDUSTRIES, SIZE_BANDS } from "@/server/services/workspace-service";
 const optional = <T extends readonly [string, ...string[]]>(values: T) => z.union([z.literal(""), z.enum(values)]);
 
 /** M02.01 Company tab. Changing the name or website reruns no duplicate check. */
-export const companyProfileSchema = z.object({
+const companyProfileSchema = z.object({
     name: z.string().trim().min(1, "Enter your company name.").min(2, "Use at least 2 characters.").max(80, "Use 80 characters or fewer."),
     website: z
         .string()
@@ -46,7 +46,7 @@ export const companyProfileSchema = z.object({
 export type CompanyProfileInput = z.infer<typeof companyProfileSchema>;
 
 /** M02.02 Working time: days, hours, time zone (check-in time and report day stay as they are). */
-export const workingTimeSchema = z.object({
+const workingTimeSchema = z.object({
     workingDays: workspaceSettingsSchema.shape.workingDays,
     workingHours: z
         .object({ start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
@@ -64,7 +64,7 @@ export const workingTimeSchema = z.object({
         }, "Pick your time zone."),
 });
 
-export type SettingsOverview = {
+type SettingsOverview = {
     company: { id: string; name: string; website: string; country: string; industry: string; sizeBand: string; timezone: string; logoUrl: string | null };
     config: { workTime: WorkspaceSettingsData; checkIns: CheckInDefaults; governance: GovernanceDefaults; projects: ProjectPolicy };
     holidays: Holiday[];
@@ -442,7 +442,7 @@ function flatten(value: object, prefix = ""): Record<string, unknown> {
 }
 
 /** Rows to CSV with a header of every key; nested values as JSON. */
-export function toCsv(rows: Record<string, unknown>[]): string {
+function toCsv(rows: Record<string, unknown>[]): string {
     if (rows.length === 0) return "";
     const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
     const cell = (v: unknown) => {

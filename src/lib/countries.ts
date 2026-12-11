@@ -8,7 +8,7 @@ export type Weekday = (typeof WEEKDAYS)[number];
  * Names come from the browser's own country list (Intl), so no names are hard coded.
  */
 
-export const COUNTRY_CODES = (
+const COUNTRY_CODES = (
     "AD AE AF AG AI AL AM AO AR AS AT AU AW AZ BA BB BD BE BF BG BH BI BJ BM BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ " +
     "DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FO FR GA GB GD GE GH GI GL GM GN GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM " +
     "JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MO MR MT MU MV MW MX MY MZ NA NE NG NI NL NO " +
@@ -67,7 +67,7 @@ const WEEKS: Record<string, Weekday[]> = {
 const MON_TO_FRI: Weekday[] = ["mon", "tue", "wed", "thu", "fri"];
 
 /** The country's usual working days in the order the week runs there. */
-export function workingWeekFor(country: string | null | undefined): Weekday[] {
+function workingWeekFor(country: string | null | undefined): Weekday[] {
     return [...(country && WEEKS[country] ? WEEKS[country] : MON_TO_FRI)];
 }
 

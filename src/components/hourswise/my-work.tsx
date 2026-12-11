@@ -23,7 +23,7 @@ const STATUS: Record<AssignedItem["status"], string> = {
 const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
 
 /** Requests I'm chasing (M04.04, PM version): client actions waiting on the client, or on me to confirm. */
-export type ChasingRow = {
+type ChasingRow = {
     id: string;
     projectId: string;
     projectName: string;
@@ -34,9 +34,9 @@ export type ChasingRow = {
     daysOverdue: number;
 };
 
-export type MyActionRow = { id: string; projectId: string; projectName: string; title: string; dueDate: string | null };
+type MyActionRow = { id: string; projectId: string; projectName: string; title: string; dueDate: string | null };
 type Row = ({ kind: "task" } & AssignedItem) | ({ kind: "action" } & MyActionRow);
-export type MyWorkGroupsData = { today: Row[]; upcoming: Row[]; waiting: Row[]; later: Row[] };
+type MyWorkGroupsData = { today: Row[]; upcoming: Row[]; waiting: Row[]; later: Row[] };
 
 const GROUPS: { key: keyof MyWorkGroupsData; title: string; empty: string }[] = [
     { key: "today", title: "Today", empty: "Nothing due today. Pick something from Upcoming." },

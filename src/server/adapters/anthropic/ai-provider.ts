@@ -91,7 +91,7 @@ export class AnthropicAIProvider implements AIProvider {
 }
 
 /** The schema as compact JSON Schema for the prompt, or null when it can't be expressed (the prompt then describes it). */
-export function jsonShape(schema: z.ZodType<unknown>): string | null {
+function jsonShape(schema: z.ZodType<unknown>): string | null {
     try {
         const { $schema: _drop, ...rest } = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
         return JSON.stringify(rest);

@@ -34,7 +34,7 @@ const action = (a: Partial<PortalAction> & Pick<PortalAction, "id" | "kind" | "t
     ...a,
 });
 
-export const portalActions = (): PortalAction[] => [
+const portalActions = (): PortalAction[] => [
     action({
         id: "a1",
         kind: "upload",

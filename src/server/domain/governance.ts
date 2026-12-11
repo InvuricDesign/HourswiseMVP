@@ -51,7 +51,7 @@ export type ProjectGovernance = {
     overridden: string[];
 };
 
-export type ClientReminders = { beforeDays: number; onDue: boolean; overdue: boolean };
+type ClientReminders = { beforeDays: number; onDue: boolean; overdue: boolean };
 
 export const AUDIENCE_LABELS: Record<DigestAudience, string> = {
     teamMembers: "Team Members",
@@ -151,8 +151,8 @@ export function digestDue(input: {
 
 /* ------------------------------------ Digest content (M13.02) ------------------------------------ */
 
-export type DigestTask = { id: string; title: string; ownerId: string | null; endDate: string | null; status: string; type: string };
-export type DigestClientAction = {
+type DigestTask = { id: string; title: string; ownerId: string | null; endDate: string | null; status: string; type: string };
+type DigestClientAction = {
     id: string;
     title: string;
     ownerId: string | null;
@@ -186,8 +186,8 @@ export type DigestProject = {
     daySummary: string | null;
 };
 
-export type DigestLine = { text: string; strong?: boolean; tone?: "error" | "warning" };
-export type DigestSection = { heading: string; link: string; lines: DigestLine[] };
+type DigestLine = { text: string; strong?: boolean; tone?: "error" | "warning" };
+type DigestSection = { heading: string; link: string; lines: DigestLine[] };
 export type Digest = { audience: DigestAudience; subject: string; intro: string; sections: DigestSection[]; empty: boolean; signature: string };
 
 const short = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -357,9 +357,9 @@ export function executiveDigest(input: { today: string; projects: DigestProject[
 
 /* ------------------------------------ Escalation (M13.03) ------------------------------------ */
 
-export const ESCALATION_QUIET_DAYS = 2;
+const ESCALATION_QUIET_DAYS = 2;
 
-export type EscalationPrompt = { key: string; daysOverdue: number; round: number };
+type EscalationPrompt = { key: string; daysOverdue: number; round: number };
 
 /**
  * When the PM should be prompted to escalate an overdue item. At or past the threshold (counting the client's
@@ -387,7 +387,7 @@ export function escalationPrompt(
 
 /* ------------------------------------ Client reminders (M13.02 with M14.03) ------------------------------------ */
 
-export type ReminderKind = "before" | "due" | "overdue";
+type ReminderKind = "before" | "due" | "overdue";
 
 /**
  * Which reminder, if any, the owner of a client action gets today (Ankit, 8 Dec 2026): a set number of working days

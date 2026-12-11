@@ -172,7 +172,7 @@ export type TestCase = {
     origin: "manual" | "ai";
     sortOrder: number;
 };
-export type TestResult = {
+type TestResult = {
     id: string;
     caseId: string | null;
     title: string;

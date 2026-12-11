@@ -10,7 +10,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 
-export type ClientFormValues = { name: string; website: string; internalNotes: string; holidays: { day: string; name: string }[] };
+type ClientFormValues = { name: string; website: string; internalNotes: string; holidays: { day: string; name: string }[] };
 
 const fmt = (day: string) =>
     new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

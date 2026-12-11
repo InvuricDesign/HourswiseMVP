@@ -5,7 +5,7 @@ import { type Result, fail, ok } from "@/server/result";
 import type { AIService } from "@/server/services/ai-service";
 import type { DocumentReader } from "@/server/services/document-reader";
 
-export type ReadRef = { draftId: string | null; projectId: string | null; documentId: string | null };
+type ReadRef = { draftId: string | null; projectId: string | null; documentId: string | null };
 
 /**
  * The one place a document is read by AI (M06.04: "only this story reads documents"). A file that

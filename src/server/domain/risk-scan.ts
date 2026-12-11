@@ -13,7 +13,7 @@ import { type Level, type RiskItem, isOpenStatus } from "@/server/domain/risk";
 
 export type ScanFact = { id: string; text: string; link: string | null };
 
-export type ScanInput = {
+type ScanInput = {
     projectId: string;
     today: string;
     cal: WorkCalendar;
@@ -32,7 +32,7 @@ export type ScanInput = {
 };
 
 /** Fewer working days of history than this, or no baseline: nothing to scan yet (M10.05). */
-export const MIN_HISTORY_DAYS = 5;
+const MIN_HISTORY_DAYS = 5;
 export const NOT_ENOUGH = "There isn't enough project history yet to scan for risks.";
 
 export function enoughHistory(input: Pick<ScanInput, "hasBaseline" | "startedOn" | "today" | "cal">) {

@@ -96,7 +96,7 @@ const ranAi = (runs: Runs, feature: string, before: number): Check => [
 
 /* ------------------------------ The running project ------------------------------ */
 
-export type Scenario = {
+type Scenario = {
     project: ProjectRecord;
     plan: PlanSnapshot;
     requirements: { id: string; code: string; statement: string }[];

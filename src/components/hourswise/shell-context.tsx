@@ -5,7 +5,7 @@ import { type ReactNode, createContext, useContext } from "react";
 /** One in app notification as the bell shows it. */
 export type ShellNotification = { id: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string };
 
-export type ShellTopBar = {
+type ShellTopBar = {
     notifications: ShellNotification[];
     unread: number;
     /** Marks notifications read (server action). */

@@ -5,7 +5,7 @@ import { requireWorkspace } from "@/server/session";
 
 /** Client organisations and client users (Spec A, M03.03 to M03.05). The database checks every permission again. */
 
-export type ClientActionResult =
+type ClientActionResult =
     { ok: true; id?: string; message?: string; link?: string } | { ok: false; code?: string; message: string; fieldErrors?: Record<string, string> };
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);

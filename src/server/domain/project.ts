@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { isCurrency } from "@/lib/currencies";
 
-export type ProjectKind = "client" | "internal";
-export type ProjectStatus = "setup" | "planning" | "active" | "on_hold" | "closed";
+type ProjectKind = "client" | "internal";
+type ProjectStatus = "setup" | "planning" | "active" | "on_hold" | "closed";
 
 /** Who sees a project's budget, besides Admins and Internal Leadership (who always do). Client users never do. */
 export const BUDGET_VISIBILITY = ["admins", "pms", "team"] as const;
@@ -108,7 +108,7 @@ const text = (max: number) => z.string().max(max).default("");
  * Everything typed in the steps, as saved in a draft. Loose on purpose: a draft can be
  * half filled. Create validates with createProjectSchema.
  */
-export const setupValuesSchema = z.object({
+const setupValuesSchema = z.object({
     kind: z.enum(["client", "internal"]).nullable().default(null),
     clientOrgId: uuid.nullable().default(null),
     /** A client created inline (name, website); created at Create, after "Did you mean...". */
@@ -167,7 +167,7 @@ export function readSetupValues(stored: unknown): SetupValues {
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type SetupProblem = { step: SetupStep; field: string; message: string };
+type SetupProblem = { step: SetupStep; field: string; message: string };
 
 /** The amount as typed ("48,000", "48000.50") to a number, or null when empty; NaN when unreadable. */
 export function parseAmount(raw: string): number | null {

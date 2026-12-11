@@ -27,7 +27,7 @@ type Ctx = { user: AuthUser; company: CompanyRecord };
 type Notifier = { notify(from: NotificationSender, event: NotificationEvent): Promise<unknown> };
 type Person = { userId: string; name: string; approver?: boolean };
 
-export type ClosureHooks = {
+type ClosureHooks = {
     project(projectId: string): Promise<{
         id: string;
         name: string;
