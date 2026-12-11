@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { GapsScreen } from "@/components/hourswise/coordination/gaps-screen";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { isReadOnly } from "@/server/domain/project";
@@ -26,7 +27,7 @@ export default async function GapsPage({ params }: { params: Promise<{ id: strin
             <TeamTabs projectId={id} active="gaps" />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-6 pb-16 lg:px-8">
                 <div className="hw-rise">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Coordination gaps</h1>
+                    <PageTitle>Coordination gaps</PageTitle>
                     <p className="text-md text-tertiary">Commitments falling between people, caught before they cause a delay.</p>
                 </div>
                 <GapsScreen projectId={id} gaps={gaps} canManage={canManage} assignees={load?.assignees ?? []} titles={titles} archived={archived} />

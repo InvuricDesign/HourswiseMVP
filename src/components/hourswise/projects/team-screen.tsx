@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Toggle } from "@/components/base/toggle/toggle";
 import { ClientInviteDialog } from "@/components/hourswise/clients/client-invite-dialog";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { InviteDialog } from "@/components/hourswise/people/invite-dialog";
 import { PersonCell, Pill, ROLE_NAMES, Select, Sheet } from "@/components/hourswise/people/people-kit";
 
@@ -68,7 +69,7 @@ export const TeamScreen = ({ me, project, client, canManage, isAdmin, members, c
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
             <div className="flex hw-rise flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Team</h1>
+                    <PageTitle>Team</PageTitle>
                     <p className="text-md text-tertiary">Only people on the project can own tasks, get check-ins and be assigned actions.</p>
                 </div>
                 {canManage && (

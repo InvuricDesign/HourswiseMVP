@@ -22,6 +22,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { MobileNavigationHeader } from "@/components/application/app-navigation/base-components/mobile-header";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { HourswiseLogo, HourswiseMark } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { type ShellNotification, ShellProvider } from "@/components/hourswise/shell-context";
 import { SIDEBAR_COOKIE } from "@/components/hourswise/sidebar-cookie";
 import { TopBarTools } from "@/components/hourswise/top-bar-tools";
@@ -516,7 +517,7 @@ export const PageFrame = ({
         <div className={cx("mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-16 lg:px-8", className)}>
             {!hideHeading && (
                 <div className="flex hw-rise flex-col gap-1.5">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{title}</h1>
+                    <PageTitle>{title}</PageTitle>
                     {description && <p className="max-w-2xl text-md text-tertiary">{description}</p>}
                 </div>
             )}

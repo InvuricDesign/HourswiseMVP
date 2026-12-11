@@ -495,16 +495,10 @@ export class DocumentService {
             const patch = input.target === "start_date" ? { startDate: day } : { endDate: day };
             const updated = await this.projects.update(projectId, patch);
             if (!updated.ok) return updated;
-            await this.history.recordPatch(
-                { companyId: project.companyId, projectId, changedBy: user.id },
-                "project",
-                projectId,
-                project as unknown as Record<string, unknown>,
-                {
-                    ...patch,
-                    resolvedFromGap: gapId,
-                },
-            );
+            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: user.id }, "project", projectId, project, {
+                ...patch,
+                resolvedFromGap: gapId,
+            });
             resolvedField = input.target;
         } else if (input.target === "requirement" && input.requirementId) {
             const statement = (input.value ?? "").trim();

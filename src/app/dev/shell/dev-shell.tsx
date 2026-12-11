@@ -24,6 +24,7 @@ import { MessagesTab } from "@/components/hourswise/governance/messages-tab";
 import { StakeholdersTab } from "@/components/hourswise/governance/stakeholders-tab";
 import { HomeScreen, type HomeScreenProps } from "@/components/hourswise/home/home-screen";
 import { MyWorkList } from "@/components/hourswise/my-work";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { LeaveWorkspace } from "@/components/hourswise/people/leave-workspace";
 import { PeopleScreen, type PeopleScreenProps } from "@/components/hourswise/people/people-screen";
 import { BaselinesScreen } from "@/components/hourswise/plan/baselines-screen";
@@ -416,7 +417,7 @@ export function DevShell({
                 <>
                     <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="communication" assistant={false} />
                     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
-                        <h1 className="hw-rise font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Communication</h1>
+                        <PageTitle className="hw-rise">Communication</PageTitle>
                         <CommunicationTabs projectId={P.flick} active={tab} preview />
                         {body}
                     </div>
@@ -480,7 +481,7 @@ export function DevShell({
                 <>
                     <ProjectHeader projectId={P.flick} projectName="Flick Connect" active="changes" assistant={false} />
                     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
-                        {heading && <h1 className="hw-rise font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{heading}</h1>}
+                        {heading && <PageTitle className="hw-rise">{heading}</PageTitle>}
                         {body}
                     </div>
                 </>,

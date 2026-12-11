@@ -7,6 +7,7 @@ import { applyFixAction, suggestFixesAction } from "@/app/(app)/workload-actions
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
 import { LOAD_TONE, ReassignDialog } from "@/components/hourswise/workload/reassign-dialog";
 import { LOAD_LABELS, type WeekCell, type WorkloadRow, weekLabel, weekOf } from "@/server/domain/workload";
@@ -43,21 +44,11 @@ export const WorkloadScreen = ({
     return (
         <div className="flex flex-col gap-5">
             <div className="flex hw-rise flex-wrap items-center gap-3">
-                <nav className="flex gap-1 rounded-lg bg-secondary p-1" aria-label="Range">
-                    {([4, 8] as const).map((w) => (
-                        <a
-                            key={w}
-                            href={href(w)}
-                            aria-current={w === weekCount ? "page" : undefined}
-                            className={cx(
-                                "rounded-md px-3 py-1.5 text-sm font-semibold transition",
-                                w === weekCount ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary",
-                            )}
-                        >
-                            {w === 4 ? "Next 4 weeks" : "8 week forecast"}
-                        </a>
-                    ))}
-                </nav>
+                <SegmentedLinks
+                    label="Range"
+                    active={String(weekCount)}
+                    items={([4, 8] as const).map((w) => ({ id: String(w), label: w === 4 ? "Next 4 weeks" : "8 week forecast", href: href(w) }))}
+                />
                 <ul className="flex flex-wrap items-center gap-3 text-xs text-tertiary" aria-label="Colours">
                     {(["available", "partly", "busy", "leave"] as const).map((l) => (
                         <li key={l} className="flex items-center gap-1.5">

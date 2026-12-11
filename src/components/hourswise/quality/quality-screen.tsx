@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { attachToDefectAction, defectFileLinkAction, moveDefectAction, reportDefectAction, updateDefectAction } from "@/app/(app)/quality-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
@@ -76,7 +77,7 @@ export const QualityScreen = ({
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
                 <div className="flex hw-rise flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Quality</h1>
+                        <PageTitle>Quality</PageTitle>
                         <p className="text-md text-tertiary">Defects, testing, evidence and the client&apos;s sign off, so done means proven done.</p>
                     </div>
                     <SectionTabs

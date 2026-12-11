@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ActionsScreen } from "@/components/hourswise/coordination/actions-screen";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { isReadOnly } from "@/server/domain/project";
@@ -41,7 +42,7 @@ export default async function ActionsPage({
             <TeamTabs projectId={id} active="actions" />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-6 pb-16 lg:px-8">
                 <div className="hw-rise">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Actions</h1>
+                    <PageTitle>Actions</PageTitle>
                     <p className="text-md text-tertiary">Commitments from meetings and conversations, each with one owner and a due date.</p>
                 </div>
                 <ActionsScreen

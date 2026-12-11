@@ -24,6 +24,20 @@ const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shado
  * Task progress (M08.01): status plus percent in steps of 10 for work in progress. Blocked asks what is blocking it
  * and who or what it waits on, and raises a blocker (M10.01). Only the owner and the PM see this as editable.
  */
+
+/** A status choice chip (here and in the daily check-in): green when Done, red when Blocked, brand for the others. */
+export const statusChipClass = (s: string, chosen: boolean) =>
+    cx(
+        "rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition",
+        chosen
+            ? s === "done"
+                ? "ring-success-200 bg-success-primary text-success-primary"
+                : s === "blocked"
+                  ? "ring-error-200 bg-error-primary text-error-primary"
+                  : "bg-brand-primary text-brand-secondary ring-brand-200"
+            : "bg-primary text-tertiary ring-secondary hover:bg-primary_hover hover:text-secondary",
+    );
+
 export const ProgressControl = ({
     item,
     source,
@@ -95,16 +109,7 @@ export const ProgressControl = ({
                         disabled={pending}
                         aria-pressed={status === s}
                         onClick={() => (s === "blocked" ? setBlocking(true) : s !== status && send(s, s === "in_progress" ? (percent ?? null) : null))}
-                        className={cx(
-                            "rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition disabled:opacity-60",
-                            status === s
-                                ? s === "done"
-                                    ? "ring-success-200 bg-success-primary text-success-primary"
-                                    : s === "blocked"
-                                      ? "ring-error-200 bg-error-primary text-error-primary"
-                                      : "bg-brand-primary text-brand-secondary ring-brand-200"
-                                : "bg-primary text-tertiary ring-secondary hover:bg-primary_hover hover:text-secondary",
-                        )}
+                        className={cx(statusChipClass(s, status === s), "disabled:opacity-60")}
                     >
                         {STATUS_LABELS[s]}
                     </button>

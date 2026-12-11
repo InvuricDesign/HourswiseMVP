@@ -19,6 +19,7 @@ import { ClientForm } from "@/components/hourswise/clients/client-form";
 import { ClientInviteDialog } from "@/components/hourswise/clients/client-invite-dialog";
 import { ClientLogo } from "@/components/hourswise/clients/clients-screen";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { CopyLink, PersonCell, Pill, ROLE_NAMES, Sheet } from "@/components/hourswise/people/people-kit";
 import { TopBarTools } from "@/components/hourswise/top-bar-tools";
 
@@ -108,7 +109,7 @@ export const ClientPage = ({ client, people, invites, canManagePeople, canEdit, 
                 <div className="flex hw-rise flex-wrap items-center gap-4">
                     <ClientLogo name={client.name} logoUrl={client.logoUrl} size="lg" />
                     <div className="min-w-0 flex-1">
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{client.name}</h1>
+                        <PageTitle>{client.name}</PageTitle>
                         <p className="text-md text-tertiary">
                             {client.website ? client.website.replace(/^https?:\/\//, "") : "No website"} · {active.length} active{" "}
                             {active.length === 1 ? "project" : "projects"} · {people.length} {people.length === 1 ? "person" : "people"}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { TeamTabs } from "@/components/hourswise/workload/team-tabs";
 import { WorkloadScreen } from "@/components/hourswise/workload/workload-screen";
@@ -25,7 +26,7 @@ export default async function ProjectWorkloadPage({ params, searchParams }: { pa
             <TeamTabs projectId={id} active="workload" />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-6 pb-16 lg:px-8">
                 <div className="hw-rise">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Workload</h1>
+                    <PageTitle>Workload</PageTitle>
                     <p className="text-md text-tertiary">Each person's booked hours per week across all their projects, so work goes to people with room.</p>
                 </div>
                 <WorkloadScreen

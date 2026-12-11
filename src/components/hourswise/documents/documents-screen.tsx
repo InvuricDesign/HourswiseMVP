@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { cx } from "@/utils/cx";
 import type { DocumentsData } from "./documents-kit";
@@ -33,10 +34,14 @@ export const DocumentsScreen = ({ data, initialTab, hideHeader }: { data: Docume
             {!hideHeader && <ProjectHeader projectId={data.projectId} projectName={data.projectName} active="documents" archived={data.archived} />}
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
                 <div className="flex hw-rise flex-col gap-1">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Documents</h1>
+                    <PageTitle>Documents</PageTitle>
                     <p className="text-md text-tertiary">One versioned home for the project's documents, and what Hourswise understood from them.</p>
                 </div>
-                <div role="tablist" aria-label="Documents sections" className="flex hw-rise gap-1 rounded-xl bg-secondary p-1 ring-1 ring-secondary ring-inset sm:w-max">
+                <div
+                    role="tablist"
+                    aria-label="Documents sections"
+                    className="flex hw-rise gap-1 rounded-xl bg-secondary p-1 ring-1 ring-secondary ring-inset sm:w-max"
+                >
                     {tabs.map((t) => (
                         <button
                             key={t.id}

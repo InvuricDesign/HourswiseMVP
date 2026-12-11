@@ -28,6 +28,7 @@ import {
 } from "@/app/(app)/projects/[id]/plan/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { type AddingRow, Gantt, type GanttItem, type Zoom } from "@/components/hourswise/plan/gantt";
 import { ItemPanel } from "@/components/hourswise/plan/item-panel";
 import { ListView } from "@/components/hourswise/plan/list-view";
@@ -483,7 +484,7 @@ export const PlanScreen = ({
                 <div className="flex min-w-0 flex-1 flex-col gap-4 px-4 pt-6 pb-10 lg:px-8">
                     {/* Status line */}
                     <div className="flex hw-rise flex-wrap items-center gap-x-5 gap-y-2">
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Plan</h1>
+                        <PageTitle>Plan</PageTitle>
                         {data.baseline ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-success-primary px-2.5 py-0.5 text-xs font-medium text-success-primary">
                                 <CheckCircle className="size-3.5" /> Baseline v{data.baseline.version}, {fmt(data.baseline.approvedAt.slice(0, 10))}

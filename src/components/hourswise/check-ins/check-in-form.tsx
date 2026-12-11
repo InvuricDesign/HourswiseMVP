@@ -5,6 +5,7 @@ import { CheckCircle, Plus, Trash01 } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { statusChipClass } from "@/components/hourswise/plan/progress-control";
 import { SEVERITIES, SEVERITY_LABELS, type Severity, WAITING_ON, WAITING_ON_LABELS, type WaitingOn } from "@/server/domain/risk";
 import type { CheckInView } from "@/server/services/check-in-service";
 import { cx } from "@/utils/cx";
@@ -201,16 +202,7 @@ export const CheckInForm = ({ view, submit, preview = false }: { view: CheckInVi
                                                         onClick={() =>
                                                             setTask(t.id, p.projectId, s, s === "in_progress" || s === "blocked" ? now.percent : null)
                                                         }
-                                                        className={cx(
-                                                            "rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition",
-                                                            now.status === s
-                                                                ? s === "done"
-                                                                    ? "ring-success-200 bg-success-primary text-success-primary"
-                                                                    : s === "blocked"
-                                                                      ? "ring-error-200 bg-error-primary text-error-primary"
-                                                                      : "bg-brand-primary text-brand-secondary ring-brand-200"
-                                                                : "bg-primary text-tertiary ring-secondary hover:bg-primary_hover hover:text-secondary",
-                                                        )}
+                                                        className={statusChipClass(s, now.status === s)}
                                                     >
                                                         {LABEL[s]}
                                                     </button>

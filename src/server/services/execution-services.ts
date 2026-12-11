@@ -201,13 +201,7 @@ export class RiskService {
         const saved = await this.risks.update(riskId, patch);
         if (!saved.ok) return saved;
         const { linkedItemIds: _l, ...rest } = patch;
-        await this.history.recordPatch(
-            { companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id },
-            "risk",
-            riskId,
-            before as unknown as Record<string, unknown>,
-            rest,
-        );
+        await this.history.recordPatch({ companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id }, "risk", riskId, before, rest);
         if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id)
             await this.notifications.notify(sender(ctx), {
                 type: "risk_assigned",

@@ -12,8 +12,9 @@ export class ChangeHistoryService {
     constructor(private readonly repo: ChangeHistoryRepository) {}
 
     /** Compares a record before and after a patch and logs each changed field. */
-    async recordPatch(ctx: ChangeContext, recordType: string, recordId: string, before: Record<string, unknown>, patch: Record<string, unknown>) {
-        const entries = ChangeHistoryService.diff(ctx, recordType, recordId, before, patch);
+    /** Any record object works: its fields are compared by name, one entry per changed field. */
+    async recordPatch(ctx: ChangeContext, recordType: string, recordId: string, before: object, patch: object) {
+        const entries = ChangeHistoryService.diff(ctx, recordType, recordId, before as Record<string, unknown>, patch as Record<string, unknown>);
         if (entries.length === 0) return;
         try {
             await this.repo.record(entries);

@@ -9,6 +9,7 @@ import { Input } from "@/components/base/input/input";
 import { NativeSelect } from "@/components/base/select/select-native";
 import { FormAlert } from "@/components/hourswise/forms";
 import { HourswiseLogo } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { countryFromTimezone, workspaceDefaultsFor } from "@/lib/countries";
 import { detectTimeZone, timeZoneList } from "@/lib/time-zones";
 import { cx } from "@/utils/cx";
@@ -81,7 +82,7 @@ const SuggestedMark = () => (
 
 const Heading = ({ title, description }: { title: string; description: string }) => (
     <div className="mt-8 mb-8 flex flex-col gap-2">
-        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{title}</h1>
+        <PageTitle>{title}</PageTitle>
         <p className="text-md text-tertiary">{description}</p>
     </div>
 );
@@ -454,9 +455,7 @@ export const WelcomeFlow = ({
                                 <Globe02 className="size-6" />
                             </span>
                             <div className="flex flex-col gap-2">
-                                <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">
-                                    {duplicate.name} may already be on Hourswise
-                                </h1>
+                                <PageTitle>{duplicate.name} may already be on Hourswise</PageTitle>
                                 <p className="text-md text-tertiary">
                                     If you work there, ask to join and an Admin will let you in. If it's a different company, carry on with your own workspace.
                                 </p>

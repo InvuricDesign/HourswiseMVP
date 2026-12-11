@@ -5,6 +5,7 @@ import { type CommunicationTab, CommunicationTabs } from "@/components/hourswise
 import { GovernanceTab } from "@/components/hourswise/governance/governance-tab";
 import { MessagesTab } from "@/components/hourswise/governance/messages-tab";
 import { StakeholdersTab } from "@/components/hourswise/governance/stakeholders-tab";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { isReadOnly } from "@/server/domain/project";
 import { requireWorkspace } from "@/server/session";
@@ -59,7 +60,7 @@ export default async function CommunicationPage({ params, searchParams }: { para
             <ProjectHeader projectId={id} projectName={overview.project.name} active="communication" archived={isReadOnly(overview.project)} />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
                 <div className="hw-rise">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Communication</h1>
+                    <PageTitle>Communication</PageTitle>
                     <p className="text-md text-tertiary">Meetings and decisions, so "who agreed to that?" takes seconds to answer.</p>
                 </div>
                 <CommunicationTabs projectId={id} active="log" />
@@ -105,7 +106,7 @@ async function OtherTab({ id, tab }: { id: string; tab: Exclude<CommunicationTab
             <ProjectHeader projectId={id} projectName={overview.project.name} active="communication" archived={archived} />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-8 pb-16 lg:px-8">
                 <div className="hw-rise">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Communication</h1>
+                    <PageTitle>Communication</PageTitle>
                     <p className="text-md text-tertiary">Who hears what, and when. Messages and meetings are kept here.</p>
                 </div>
                 <CommunicationTabs projectId={id} active={tab} />

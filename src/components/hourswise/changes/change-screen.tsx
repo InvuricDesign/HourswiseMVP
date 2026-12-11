@@ -20,6 +20,7 @@ import { Button } from "@/components/base/buttons/button";
 import { AiButton, ApplyNowDialog, BroadcastDialog, SendDialog, area, field } from "@/components/hourswise/changes/change-dialogs";
 import { STATUS_TONE } from "@/components/hourswise/changes/change-log-screen";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Pill } from "@/components/hourswise/people/people-kit";
 import { Gantt, type GanttItem } from "@/components/hourswise/plan/gantt";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
@@ -101,7 +102,7 @@ export const ChangeScreen = ({
                         {view.code}
                         {cr.version > 1 ? `, version ${cr.version}` : ""}
                     </p>
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{cr.title}</h1>
+                    <PageTitle>{cr.title}</PageTitle>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-tertiary">
                         <Pill tone={STATUS_TONE[cr.status]}>{CHANGE_STATUS_LABELS[cr.status]}</Pill>
                         Requested by {requester}, {shortDate(cr.requestedOn)}
@@ -383,9 +384,7 @@ const Outcome = ({
                         Sent to {recipients} {cr.sentAt ? shortDate(cr.sentAt) : ""} to {cr.sendKind === "approve" ? "approve" : "acknowledge"} (version{" "}
                         {cr.sentVersion}){cr.dueOn ? `, answer due ${shortDate(cr.dueOn)}` : ""}.
                     </p>
-                    <p className="text-sm text-tertiary">
-                        The client answers in their portal. If they agreed by email or a call, use Apply now.
-                    </p>
+                    <p className="text-sm text-tertiary">The client answers in their portal. If they agreed by email or a call, use Apply now.</p>
                     <div className="flex flex-wrap gap-2">{applyNow}</div>
                 </>
             )}

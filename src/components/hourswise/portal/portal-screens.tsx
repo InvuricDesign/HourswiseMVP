@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { openDocumentAction, requestChangeAction, setAwayAction } from "@/app/(portal)/portal/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { PortalClosureCard } from "@/components/hourswise/portal/portal-closure";
 import { ActionCard, ago, area, input, longDate, shortDate } from "@/components/hourswise/portal/portal-kit";
@@ -54,7 +55,7 @@ export const PortalHomeScreen = ({
     return (
         <>
             <div className="flex hw-rise flex-col gap-1">
-                <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Your projects</h1>
+                <PageTitle>Your projects</PageTitle>
                 <p className="text-md text-tertiary">
                     {open
                         ? `${vendorName} needs ${open} thing${open === 1 ? "" : "s"} from your team${home.overdue ? `, ${home.overdue} overdue` : ""}.`
@@ -190,7 +191,7 @@ export const PortalProjectScreen = ({
                 </Link>
                 <div className="flex flex-wrap items-start gap-3">
                     <div className="min-w-0 flex-1">
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{p.name}</h1>
+                        <PageTitle>{p.name}</PageTitle>
                         <p className="text-md text-tertiary">
                             {p.startDate || p.endDate
                                 ? `${longDate(p.startDate) ?? "Start to be agreed"} to ${longDate(p.endDate) ?? "end to be agreed"}`
@@ -628,7 +629,7 @@ export const PortalSettingsScreen = ({ me, readOnly = false, homeHref = "/portal
                 <Link href={homeHref} className="text-sm font-semibold text-tertiary hover:text-secondary">
                     All projects
                 </Link>
-                <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Settings</h1>
+                <PageTitle>Settings</PageTitle>
             </div>
             <section className="flex max-w-xl hw-rise flex-col gap-4 rounded-xl border border-secondary p-5">
                 <div className="flex flex-col gap-1">

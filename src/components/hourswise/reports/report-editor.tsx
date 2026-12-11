@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/base/buttons/button";
 import { AiButton } from "@/components/hourswise/changes/change-dialogs";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Pill, Sheet } from "@/components/hourswise/people/people-kit";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { ProgressBars, ReportBody, SectionLines, asOf, longDay } from "@/components/hourswise/reports/report-body";
@@ -88,10 +89,10 @@ export const ReportEditor = ({ projectId, view, preview = false }: { projectId: 
                         <a href={preview ? "#" : `/projects/${projectId}/reports`} className="text-sm font-semibold text-tertiary hover:text-secondary">
                             All reports
                         </a>
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">
+                        <PageTitle>
                             {r.title}
                             {r.version > 1 ? ` (version ${r.version})` : ""}
-                        </h1>
+                        </PageTitle>
                         <p className="flex flex-wrap items-center gap-2 text-md text-tertiary">
                             {longDay(r.periodStart)} to {longDay(r.periodEnd)}
                             <Pill tone="muted">{r.audience === "client" ? "For the client" : "Internal"}</Pill>
