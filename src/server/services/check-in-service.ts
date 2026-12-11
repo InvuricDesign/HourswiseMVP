@@ -6,6 +6,7 @@ import {
     type DaySummaryLine,
     type FeedEntry,
     type FeedType,
+    MAX_REMINDERS,
     type StaleFlag,
     arrangeFeed,
     checkAnswer,
@@ -401,7 +402,7 @@ export class CheckInService {
                 missed: rows.filter((r) => r.status === "missed").length,
             },
             lastRemindedAt: reminded.at(-1) ?? null,
-            canRemind: d === today && pending.some((r) => r.reminders < 2),
+            canRemind: d === today && pending.some((r) => r.reminders < MAX_REMINDERS),
         };
     }
 

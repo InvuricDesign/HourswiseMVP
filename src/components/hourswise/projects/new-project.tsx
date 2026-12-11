@@ -6,6 +6,7 @@ import { startFromDocumentsAction, startManualAction } from "@/app/(app)/project
 import { Button } from "@/components/base/buttons/button";
 import { RequestUpgrade } from "@/components/hourswise/plan/request-upgrade";
 import { DocumentDropzone } from "@/components/hourswise/projects/document-dropzone";
+import { isRedirect } from "@/lib/next-redirect";
 
 /* ------------------------------ Start: choose (M05.01 step 2) ------------------------------ */
 
@@ -130,7 +131,7 @@ export const AutoStartManual = ({ prefill }: { prefill: Parameters<typeof startM
         if (started.current) return;
         started.current = true;
         startManualAction(prefill).catch((e: unknown) => {
-            if (e && typeof e === "object" && "digest" in e && String((e as { digest?: string }).digest).startsWith("NEXT_REDIRECT")) return;
+            if (isRedirect(e)) return;
             setFailed(true);
         });
     }, [prefill]);

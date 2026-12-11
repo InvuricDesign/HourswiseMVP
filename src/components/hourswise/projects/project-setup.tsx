@@ -38,6 +38,7 @@ import { DetailsFields, type DetailsValues, type Suggested } from "@/components/
 import { formatBytes } from "@/components/hourswise/projects/document-dropzone";
 import { AIUnavailableNotice, InlineSpinner } from "@/components/hourswise/states";
 import { formatMoney } from "@/lib/currencies";
+import { isRedirect } from "@/lib/next-redirect";
 import type { FillResult } from "@/server/domain/document-reading";
 import { nearClientMatch } from "@/server/domain/people";
 import { SETUP_STEPS, STEP_LABELS, type SetupStep, type SetupValues, laterItems, setupProblems } from "@/server/domain/project";
@@ -1215,7 +1216,7 @@ const ReviewStep = ({
                     });
             } catch (e) {
                 // A redirect means it worked; anything else is a network failure.
-                if (e && typeof e === "object" && "digest" in e && String((e as { digest?: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
+                if (isRedirect(e)) throw e;
                 setError({ message: "We couldn't create the project. Nothing was lost." });
             }
         });

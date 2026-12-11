@@ -3,8 +3,7 @@ import { todayIn } from "@/lib/time-zones";
 import { crCode } from "@/server/domain/change";
 import { localClock } from "@/server/domain/check-in";
 import { CLIENT_LEVEL_LABELS, type ClientLevel, clientLevel, workingDaysOverdue } from "@/server/domain/client-action";
-import { type CompanyRecord, DIGEST_AUDIENCES, type DigestAudience, WorkspaceConfig } from "@/server/domain/company";
-import { WEEKDAYS } from "@/server/domain/company";
+import { type CompanyRecord, type DigestAudience, WorkspaceConfig } from "@/server/domain/company";
 import {
     type Digest,
     type DigestProject,
@@ -995,6 +994,3 @@ export function ruleDraft(
     };
     return { subject: subjects[purpose], body: `${hello}\n\n${lines.join("\n")}\n\n${bye}` };
 }
-
-export const DIGEST_AUDIENCE_LIST = DIGEST_AUDIENCES;
-export const WEEKDAY_LIST = WEEKDAYS;

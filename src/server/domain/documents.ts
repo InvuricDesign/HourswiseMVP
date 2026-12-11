@@ -225,7 +225,6 @@ export const questionsSchema = z.object({
         )
         .min(1),
 });
-export type DraftedQuestions = z.infer<typeof questionsSchema>;
 
 export const QUESTIONS_SYSTEM = [
     "You write questions a project manager will send to their client, one per gap in the project documents, for Hourswise.",

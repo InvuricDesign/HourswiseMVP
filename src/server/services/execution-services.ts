@@ -378,16 +378,6 @@ const STATUS_WORDS: Record<string, string> = {
 
 /* =============================== Availability and leave (M12.01) =============================== */
 
-export type AvailabilityView = {
-    person: { userId: string; name: string };
-    availability: Availability;
-    leave: LeaveEntry[];
-    canEdit: boolean;
-    /** Admins and PMs choose whose leave to manage. */
-    people: { userId: string; name: string }[];
-    workspaceHours: { start: string; end: string };
-};
-
 export class AvailabilityService {
     constructor(
         private readonly repo: AvailabilityRepository,
