@@ -815,10 +815,10 @@ This module enforces the free tier and measures usage, built so that numbers and
 | Key | Free plan | Counts |
 | --- | --- | --- |
 | active\_projects | 2 | Active, On hold and Archived projects; not Drafts, Closed or Deleted |
-| ai\_credits\_per\_month | Open (to be set) | Credits used by AI runs this period; onboarding AI is free |
+| ai\_credits\_per\_month | 50 (set 11 Dec 2026 for testing, review at launch) | Credits used by AI runs this period; onboarding AI is free |
 | internal\_members | Unlimited | Active internal members |
 | client\_users | Unlimited | Active client users |
-| storage\_gb | Open (to be set) | All stored files |
+| storage\_gb | 1 (set 11 Dec 2026 for testing, review at launch) | All stored files |
 
 **AI credits** (**Decision**, proposed weights; all are settings)
 
@@ -884,7 +884,7 @@ Not in the MVP. When added, a payment only changes which plan a workspace points
 
 How the build reads the spec where it was silent. Change any of these and the matching code changes too.
 
-- **Limit keys.** active_projects, ai_credits_per_month, internal_members, client_users, storage_gb, plus file_size_mb (the largest single file, from Spec B). The Free plan has 2 active projects and 50 MB per file; every other limit is open (no limit) until the numbers are set. Plans and overrides are data; no limit number is in the code.
+- **Limit keys.** active_projects, ai_credits_per_month, internal_members, client_users, storage_gb, plus file_size_mb (the largest single file, from Spec B). The Free plan has 2 active projects, 50 MB per file, 50 AI credits per month and 1 GB of storage (the last two set 11 Dec 2026 for testing, reviewed at launch); members and client users are unlimited. Plans and overrides are data; no limit number is in the code.
 - **What counts.** Active projects are every project that isn't closed or deleted (archived and on hold count; drafts live elsewhere). Team members are active workspace members; client users are active client users across the workspace's clients; storage is every stored file in the workspace.
 - **AI credits.** Each AI feature has a size (small 1, medium 2, large 5) in a setting the Hourswise team owns; a feature without a size uses medium. The database prices every run from that setting: success and partial runs cost the full amount, failed and complimentary (onboarding) runs nothing. The period runs monthly from the day the workspace was created.
 - **Where limits are checked.** Projects before the form and in the database; people and client users on every invite; storage on every team upload (documents, quality, changes and setup; client uploads in the portal are not blocked); file size on documents; AI credits on every AI step. At 100% only new use is blocked; nothing already created is locked.
