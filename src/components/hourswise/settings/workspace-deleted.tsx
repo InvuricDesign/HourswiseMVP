@@ -7,6 +7,7 @@ import { restoreWorkspaceAction } from "@/app/workspace-deleted/[id]/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { HourswiseLogo } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 
 type Props = {
     email: string;
@@ -44,9 +45,7 @@ export const WorkspaceDeleted = ({ email, workspace, others, preview = false }: 
                         <Trash03 className="size-6" />
                     </span>
                     <div className="flex flex-col gap-2">
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">
-                            {workspace ? `${name} was deleted` : "This workspace isn't available"}
-                        </h1>
+                        <PageTitle>{workspace ? `${name} was deleted` : "This workspace isn't available"}</PageTitle>
                         <p className="text-md text-tertiary">
                             {!workspace
                                 ? "It was deleted, removed, or you're no longer part of it."

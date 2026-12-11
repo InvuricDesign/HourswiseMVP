@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { copyTemplateAction, createReportAction } from "@/app/(app)/report-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Pill, Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostReportCard, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
@@ -69,7 +70,7 @@ export const ReportsScreen = ({
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
                 <div className="flex hw-rise flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Reports</h1>
+                        <PageTitle>Reports</PageTitle>
                         <p className="text-md text-tertiary">Built from live project data, checked by you, then shared.</p>
                     </div>
                     {insights && (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { type CapturePrefill, ChangeCaptureForm } from "@/components/hourswise/changes/change-capture-form";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { todayIn } from "@/lib/time-zones";
 import { isReadOnly } from "@/server/domain/project";
@@ -59,7 +60,7 @@ export default async function NewChangePage({
                     <a href={`/projects/${id}/changes`} className="text-sm font-semibold text-tertiary hover:text-secondary">
                         Changes
                     </a>
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">New change request</h1>
+                    <PageTitle>New change request</PageTitle>
                     <p className="text-md text-tertiary">Capture it now, from wherever it came up. It stays internal until you send it to the client.</p>
                 </div>
                 <ChangeCaptureForm projectId={id} people={people} today={todayIn(company.timezone ?? null)} me={user.id} prefill={prefill} />

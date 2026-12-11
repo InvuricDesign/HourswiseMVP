@@ -6,14 +6,16 @@ import { submitCheckInByLinkAction } from "@/app/check-in/[token]/actions";
 import { Button } from "@/components/base/buttons/button";
 import { CheckInForm } from "@/components/hourswise/check-ins/check-in-form";
 import { HourswiseLogo } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import type { CheckInView } from "@/server/services/check-in-service";
 
 const Heading = ({ view }: { view: CheckInView }) => (
     <div className="flex hw-rise flex-col gap-1.5">
-        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Your check-in for {view.dayLabel}</h1>
+        <PageTitle>Your check-in for {view.dayLabel}</PageTitle>
         <p className="text-md text-tertiary">
-            {view.viaLink ? `${view.personName}'s check-in at ${view.workspaceName}. ` : ""}Under 2 minutes: set your tasks, answer the questions, flag anything blocking you.
+            {view.viaLink ? `${view.personName}'s check-in at ${view.workspaceName}. ` : ""}Under 2 minutes: set your tasks, answer the questions, flag anything
+            blocking you.
         </p>
     </div>
 );

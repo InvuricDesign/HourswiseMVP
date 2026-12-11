@@ -5,6 +5,7 @@ import { Clock, XCircle } from "@untitledui/icons";
 import { cancelJoinRequestAction } from "@/app/(onboarding)/welcome/actions";
 import { Button } from "@/components/base/buttons/button";
 import { HourswiseLogo } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 
 /**
  * Join request pending (M01.09.S2): who was asked and when, Cancel request, or create your own workspace.
@@ -34,13 +35,13 @@ export const JoinRequestStatus = ({ request, email }: { request: Request; email:
                         {waiting ? <Clock className="size-6" /> : <XCircle className="size-6" />}
                     </span>
                     <div className="flex flex-col gap-2">
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">
+                        <PageTitle>
                             {waiting
                                 ? `Waiting for ${request.companyName}`
                                 : request.status === "declined"
                                   ? `${request.companyName} declined your request`
                                   : `Your request to join ${request.companyName} expired`}
-                        </h1>
+                        </PageTitle>
                         <p className="text-md text-tertiary">
                             {waiting
                                 ? `We asked ${names(request.admins)} on ${when(request.createdAt)}. You'll get an email when they answer.`

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { saveTemplateAction } from "@/app/(app)/report-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Pill } from "@/components/hourswise/people/people-kit";
 import { GhostReportCard, PreviewEmptyState } from "@/components/hourswise/previews";
 import { longDay } from "@/components/hourswise/reports/report-body";
@@ -40,7 +41,7 @@ export const WorkspaceReports = ({
         <div className="flex flex-col gap-6">
             <div className="flex hw-rise flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Reports</h1>
+                    <PageTitle>Reports</PageTitle>
                     <p className="text-md text-tertiary">Reports across your projects, and the templates every PM starts from.</p>
                 </div>
                 <nav className="flex gap-1 rounded-lg bg-secondary p-1 ring-1 ring-secondary ring-inset" aria-label="Reports tabs">

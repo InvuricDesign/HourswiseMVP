@@ -2,6 +2,7 @@
 
 import { Archive } from "@untitledui/icons";
 import { CheckInSettingsForm } from "@/components/hourswise/check-ins/check-in-settings-form";
+import { PageTitle } from "@/components/hourswise/page-title";
 import type { DetailsValues } from "@/components/hourswise/projects/details-fields";
 import { BudgetAccessForm, ClientStatusForm, DangerZone, HealthSettingsForm, ProjectDetailsForm } from "@/components/hourswise/projects/project-details-form";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
@@ -39,7 +40,7 @@ export const ProjectSettingsScreen = (p: {
         <ProjectHeader projectId={p.projectId} projectName={p.projectName} active="settings" assistant={!p.preview} />
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-10 pb-16 lg:px-8">
             <div className="hw-rise">
-                <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Project settings</h1>
+                <PageTitle>Project settings</PageTitle>
                 <p className="text-md text-tertiary">Changes are kept in the project's change history.</p>
             </div>
             {p.archivedAt ? (

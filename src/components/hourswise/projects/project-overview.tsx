@@ -6,6 +6,7 @@ import { markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Markdown } from "@/components/hourswise/markdown";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Ghost } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { HealthCard, HealthPill, MilestonesCard, ProgressCard } from "@/components/hourswise/projects/project-health";
@@ -419,7 +420,7 @@ export const ProjectOverview = ({
                             </span>
                         )}
                     </div>
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">{project.name}</h1>
+                    <PageTitle>{project.name}</PageTitle>
                     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-tertiary">
                         <span>
                             <span className="text-quaternary">PM</span> {extras.pmNames.length ? extras.pmNames.join(", ") : "Not set"}

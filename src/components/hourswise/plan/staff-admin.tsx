@@ -7,6 +7,7 @@ import { staffSetPlanAction } from "@/app/(app)/billing-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { HourswiseLogo } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 import type { PlanChange, StaffWorkspace } from "@/server/ports";
 import { cx } from "@/utils/cx";
 
@@ -48,7 +49,7 @@ export const StaffAdmin = ({
                 <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary">Hourswise team only</span>
             </div>
             <div>
-                <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Workspace plans</h1>
+                <PageTitle>Workspace plans</PageTitle>
                 <p className="text-md text-tertiary">
                     Find a workspace, check its usage, and change its plan or limits. Every change needs a reason and is logged.
                 </p>

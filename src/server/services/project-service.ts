@@ -515,7 +515,7 @@ export class ProjectService {
         };
         const updated = await this.projects.update(projectId, patch);
         if (!updated.ok) return updated;
-        const before = { ...project } as unknown as Record<string, unknown>;
+        const before: Record<string, unknown> = { ...project };
         const after: Record<string, unknown> = { ...patch };
         // Only people who see the budget change it. History notes that it changed, never the amounts, since more people read history.
         if (project.canSeeBudget) {

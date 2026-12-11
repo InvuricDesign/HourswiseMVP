@@ -441,7 +441,7 @@ export class CoordinationService {
                 { companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id },
                 `log_${before.kind}`,
                 entryId,
-                before as unknown as Record<string, unknown>,
+                before,
                 patch as Record<string, unknown>,
             );
         return saved;
@@ -687,7 +687,7 @@ export class CoordinationService {
             { companyId: ctx.company.id, projectId: before.projectId, changedBy: ctx.user.id },
             "action_item",
             actionId,
-            before as unknown as Record<string, unknown>,
+            before,
             clean as Record<string, unknown>,
         );
         if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id)

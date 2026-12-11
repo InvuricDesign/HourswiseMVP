@@ -5,6 +5,7 @@ import { CheckCircle, Eye, MessageChatSquare } from "@untitledui/icons";
 import { finishPortalWelcomeAction } from "@/app/(portal)/portal/actions";
 import { Button } from "@/components/base/buttons/button";
 import { HourswiseLogo } from "@/components/hourswise/logo";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { possessive } from "@/lib/countries";
 
 /**
@@ -37,9 +38,7 @@ export const PortalWelcome = ({ vendor }: { vendor: Vendor }) => {
             <div className="flex w-full max-w-lg hw-rise flex-col gap-8 rounded-2xl border border-secondary bg-primary p-8 shadow-sm sm:p-10">
                 <VendorMark vendor={vendor} />
                 <div className="flex flex-col gap-2">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">
-                        Welcome to {possessive(vendor.name)} project portal.
-                    </h1>
+                    <PageTitle>Welcome to {possessive(vendor.name)} project portal.</PageTitle>
                     <p className="text-md text-tertiary">One place for your projects with {vendor.name}.</p>
                 </div>
                 <ul className="flex flex-col gap-4">

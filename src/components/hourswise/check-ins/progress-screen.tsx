@@ -7,8 +7,10 @@ import { remindPendingAction } from "@/app/(app)/check-in-actions";
 import { replyQuestionAction } from "@/app/(app)/coordination-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import { VarianceScreen } from "@/components/hourswise/workload/variance-view";
 import { FEED_TYPES, FEED_TYPE_LABELS, type FeedType } from "@/server/domain/check-in";
 import type { VarianceView } from "@/server/services/capacity-service";
@@ -65,25 +67,17 @@ export const ProgressScreen = ({
             />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
                 <div className="flex hw-rise flex-col gap-1.5">
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Progress</h1>
+                    <PageTitle>Progress</PageTitle>
                     <p className="text-md text-tertiary">What moved on this project, and who has checked in.</p>
                 </div>
                 {tabs.length > 1 && (
-                    <nav className="flex hw-rise gap-1 rounded-lg bg-secondary p-1 sm:w-fit" aria-label="Progress views" style={{ animationDelay: "60ms" }}>
-                        {tabs.map((t) => (
-                            <a
-                                key={t.id}
-                                href={preview ? "#" : t.href}
-                                aria-current={t.id === data.tab ? "page" : undefined}
-                                className={cx(
-                                    "rounded-md px-3 py-1.5 text-sm font-semibold transition",
-                                    t.id === data.tab ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary",
-                                )}
-                            >
-                                {t.label}
-                            </a>
-                        ))}
-                    </nav>
+                    <SegmentedLinks
+                        label="Progress views"
+                        className="hw-rise sm:w-fit"
+                        style={{ animationDelay: "60ms" }}
+                        active={data.tab}
+                        items={tabs.map((t) => ({ ...t, href: preview ? "#" : t.href }))}
+                    />
                 )}
                 {data.tab === "feed" ? (
                     <Feed projectId={projectId} feed={data.feed} filter={data.filter} preview={preview} />

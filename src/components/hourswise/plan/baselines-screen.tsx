@@ -8,6 +8,7 @@ import { sendBaselineAction } from "@/app/(app)/coordination-actions";
 import { compareBaselinesAction, setPlanChangesAction } from "@/app/(app)/projects/[id]/plan/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { PLAN_CHANGE_LABELS, type PlanChangePolicy } from "@/server/domain/company";
@@ -91,7 +92,7 @@ export const BaselinesScreen = ({
                     >
                         <ArrowLeft className="size-4" /> Plan
                     </Link>
-                    <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Baselines</h1>
+                    <PageTitle>Baselines</PageTitle>
                     <p className="max-w-2xl text-md text-tertiary">
                         Each version of the agreed plan, why it changed and who agreed. Use it to explain to the client how and why the plan moved.
                     </p>

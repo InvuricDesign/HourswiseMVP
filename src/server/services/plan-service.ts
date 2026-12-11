@@ -470,13 +470,10 @@ export class PlanService {
                 const linked = await this.plans.setRequirementLinks(projectId, project.companyId, itemId, requirementIds);
                 if (!linked.ok) return linked;
             }
-            await this.history.recordPatch(
-                { companyId: project.companyId, projectId, changedBy: ctx.user.id },
-                "plan_item",
-                itemId,
-                before as unknown as Record<string, unknown>,
-                { ...changes, ...(requirementIds && { requirementIds }) },
-            );
+            await this.history.recordPatch({ companyId: project.companyId, projectId, changedBy: ctx.user.id }, "plan_item", itemId, before, {
+                ...changes,
+                ...(requirementIds && { requirementIds }),
+            });
             if (patch.ownerId && patch.ownerId !== before.ownerId && patch.ownerId !== ctx.user.id)
                 await this.notifyOwner(ctx, project, itemId, after.title, patch.ownerId);
             return ok(null);

@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { AiButton } from "@/components/hourswise/changes/change-dialogs";
 import { FormAlert } from "@/components/hourswise/forms";
 import { EscalateDialog } from "@/components/hourswise/governance/escalate-dialog";
+import { PageTitle } from "@/components/hourswise/page-title";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
@@ -127,7 +128,7 @@ export const RegisterScreen = ({
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-8 pb-16 lg:px-8">
                 <div className="flex hw-rise flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h1 className="font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-primary">Risks and issues</h1>
+                        <PageTitle>Risks and issues</PageTitle>
                         <p className="text-md text-tertiary">Everything that threatens delivery, with an owner and an outcome.</p>
                     </div>
                     <span className="flex flex-wrap items-center gap-4">
