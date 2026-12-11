@@ -22,7 +22,6 @@ import {
     roleSummary,
     slips,
     varianceSeries,
-    weekLabel,
     weekOf,
     weekStarts,
     workload,

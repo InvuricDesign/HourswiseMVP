@@ -18,7 +18,7 @@ import type { ProjectInsights } from "@/server/services/pattern-service";
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
 
-export type ReportsData = {
+type ReportsData = {
     reports: ReportRecord[];
     templates: ReportTemplate[];
     canManage: boolean;

@@ -1,7 +1,7 @@
 import { type CreditSettings, type LimitKey, isAllowed, limitMessage, limitOptions } from "@/server/domain/limits";
 import type { LimitsRepository } from "@/server/ports";
 
-export type LimitCheck = {
+type LimitCheck = {
     allowed: boolean;
     key: LimitKey;
     limit: number | null;

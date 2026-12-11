@@ -15,7 +15,7 @@ export const LIMITS = {
 
 const hash = (kind: string, value: string) => `${kind}:${createHash("sha256").update(value.trim().toLowerCase()).digest("hex").slice(0, 40)}`;
 
-export type SignInOutcome = Result<null> & { retryAfter?: number };
+type SignInOutcome = Result<null> & { retryAfter?: number };
 
 /**
  * Accounts and sessions (Spec A, M01.01 to M01.05). Never reveals on screen whether an email

@@ -12,9 +12,9 @@ import { workingDaysBetween } from "@/lib/plan-dates";
 import type { ChecklistEntry, PlanItem } from "@/server/domain/plan";
 import { cx } from "@/utils/cx";
 
-export type PanelItem = PlanItem;
+type PanelItem = PlanItem;
 export type PanelOwner = { userId: string; name: string; email: string; role: "pm" | "member" };
-export type PanelRequirement = { id: string; code: string; statement: string };
+type PanelRequirement = { id: string; code: string; statement: string };
 
 type Patch = Partial<
     Pick<

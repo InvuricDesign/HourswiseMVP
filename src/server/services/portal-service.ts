@@ -37,13 +37,13 @@ export type PortalProjectView = {
     statusAt: string | null;
 };
 
-export const changeRequestSchema = z.object({
+const changeRequestSchema = z.object({
     title: z.string().trim().min(1, "Say what you'd like to change.").max(200, "Keep it under 200 characters."),
     why: z.string().trim().max(5000).nullable().default(null),
     urgency: z.enum(["low", "normal", "high"]).default("normal"),
 });
 
-export const awaySchema = z
+const awaySchema = z
     .object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), backup: z.string().uuid() })
     .nullable();
 
@@ -60,7 +60,9 @@ export class PortalService {
         const [projects, actions] = await Promise.all([this.repo.projects(companyId), this.repo.actions(companyId)]);
         const open = actions.filter((a) => a.status === "open" || a.status === "waiting");
         const isOverdue = (a: PortalAction) => a.status === "open" && !!a.dueDate && a.dueDate < today;
-        open.sort((a, b) => Number(isOverdue(b)) - Number(isOverdue(a)) || Number(b.mine) - Number(a.mine) || (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9"));
+        open.sort(
+            (a, b) => Number(isOverdue(b)) - Number(isOverdue(a)) || Number(b.mine) - Number(a.mine) || (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9"),
+        );
         return {
             projects: projects.map((p) => ({ ...p, label: p.statusHidden ? null : levelLabel(p.level) })),
             actions: open,
@@ -85,7 +87,12 @@ export class PortalService {
             label,
             reasons: project.statusHidden ? [] : clientReasons({ plan: project.plan, blockers: project.blockers, overdue }),
             phase: phase ? { id: phase.id, title: phase.title } : null,
-            milestones: nextMilestones(project.plan, today).map((m) => ({ id: m.id, title: m.title, date: m.startDate!, moved: !!m.firstStart && m.firstStart !== m.startDate })),
+            milestones: nextMilestones(project.plan, today).map((m) => ({
+                id: m.id,
+                title: m.title,
+                date: m.startDate!,
+                moved: !!m.firstStart && m.firstStart !== m.startDate,
+            })),
             actions,
             updates,
             people,

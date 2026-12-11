@@ -4,7 +4,7 @@ import type { AIProvider, AIRequest, AIResult, AIRunRepository, AIUnavailableRea
 import type { LimitsService } from "@/server/services/limits-service";
 
 /** Who is asking and for what. Every AI call carries one (Product Definition 8.1 rule 8). */
-export type AIContext = {
+type AIContext = {
     companyId: string | null;
     userId: string | null;
     /** Stable feature name, such as "project_extraction" or "plan_draft". Shown in the usage view. */
@@ -17,7 +17,7 @@ export type AIContext = {
     projectId?: string | null;
 };
 
-export type AIStatus = { available: true } | { available: false; reason: AIUnavailableReason; message: string };
+type AIStatus = { available: true } | { available: false; reason: AIUnavailableReason; message: string };
 
 const BLOCKED: Partial<Record<AIUnavailableReason, string>> = {
     not_configured: "AI isn't set up yet. You can continue manually.",

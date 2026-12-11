@@ -44,7 +44,7 @@ export type StartContext = {
 const STATUS: Record<string, string> = { setup: "Setting up", planning: "Planning", active: "Active", on_hold: "On hold", closed: "Closed" };
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-export const ACCEPTED_DOCUMENTS = ".pdf,.doc,.docx,.txt,.md";
+const ACCEPTED_DOCUMENTS = ".pdf,.doc,.docx,.txt,.md";
 const MAX_FILES = 5;
 
 export const StartComposer = ({

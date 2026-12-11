@@ -29,7 +29,7 @@ export type InsightInput = BriefInput & { approved: boolean; flagged: string[] }
 export type InsightLoader = (projectId: string, viewer: Viewer) => Promise<InsightInput | null>;
 
 export type SummaryView = { content: string | null; createdAt: string | null; outOfDate: boolean; ai: { available: boolean; message: string | null } };
-export type StepView = NextStep & { href: string };
+type StepView = NextStep & { href: string };
 export type NextStepsView = {
     steps: StepView[];
     byAi: boolean;
@@ -37,7 +37,7 @@ export type NextStepsView = {
     createdAt: string | null;
     ai: { available: boolean; message: string | null };
 };
-export type AssistantAnswer = { question: AssistantMessage; answer: AssistantMessage };
+type AssistantAnswer = { question: AssistantMessage; answer: AssistantMessage };
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 const NOT_FOUND = "I couldn't find that in this project.";

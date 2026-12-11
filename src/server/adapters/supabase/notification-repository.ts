@@ -30,7 +30,7 @@ type EmailRow = {
     status: string;
 };
 
-export const toNotification = (r: NotificationRow): NotificationRecord => ({
+const toNotification = (r: NotificationRow): NotificationRecord => ({
     id: r.id,
     userId: r.user_id,
     projectId: r.project_id,

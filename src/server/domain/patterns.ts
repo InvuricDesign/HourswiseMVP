@@ -6,9 +6,9 @@ import { WorkCalendar, toDay } from "@/server/domain/plan";
  * data behind it and links to it.
  */
 
-export const INSIGHT_KEYS = ["recurring_delays", "estimate_accuracy", "scope_growth", "client_responsiveness", "update_health"] as const;
+const INSIGHT_KEYS = ["recurring_delays", "estimate_accuracy", "scope_growth", "client_responsiveness", "update_health"] as const;
 export type InsightKey = (typeof INSIGHT_KEYS)[number];
-export const INSIGHT_TITLES: Record<InsightKey, string> = {
+const INSIGHT_TITLES: Record<InsightKey, string> = {
     recurring_delays: "Recurring delays",
     estimate_accuracy: "Estimate accuracy",
     scope_growth: "Scope growth",

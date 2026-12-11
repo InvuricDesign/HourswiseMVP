@@ -29,14 +29,14 @@ export function makeInviteToken() {
 const workspaceRole = z.enum(["admin", "member", "leadership"]);
 const projectRoles = z.record(z.string().uuid(), z.enum(["pm", "member"])).default({});
 
-export const internalInviteSchema = z.object({
+const internalInviteSchema = z.object({
     emails: z.string().max(20000),
     role: workspaceRole.default("member"),
     projectRoles,
     note: z.string().trim().max(1000).optional().default(""),
 });
 
-export const clientInviteSchema = z.object({
+const clientInviteSchema = z.object({
     clientId: z.string().uuid(),
     name: z.string().trim().min(1, "Enter their name.").max(120, "Use 120 characters or fewer."),
     email: z.string().trim().toLowerCase().email("Enter a valid email address."),

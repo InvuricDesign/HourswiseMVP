@@ -69,7 +69,7 @@ const EXTRACT_SYSTEM = [
 
 export type ActionDraft = Omit<NewActionItem, "projectId" | "planItemId" | "riskId"> & Partial<Pick<NewActionItem, "planItemId" | "riskId">>;
 
-export type MeetingInput = {
+type MeetingInput = {
     title: string;
     occurredOn: string;
     attendees: Attendee[];

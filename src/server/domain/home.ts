@@ -48,7 +48,7 @@ export function sortWorstFirst<T extends { health: Health; updatedAt: string }>(
 /* ------------------------------- Needs your attention ------------------------------- */
 
 /** M04.03 item types, in the order they are listed. */
-export const ATTENTION_TYPES = [
+const ATTENTION_TYPES = [
     "escalation",
     "project_health",
     "milestone_missed",
@@ -72,7 +72,7 @@ export const ATTENTION_TYPES = [
     "join_request",
     "plan_limit",
 ] as const;
-export type AttentionType = (typeof ATTENTION_TYPES)[number];
+type AttentionType = (typeof ATTENTION_TYPES)[number];
 
 /** Only suggestions can be dismissed; everything can be snoozed until tomorrow (M04.03). */
 export const DISMISSIBLE: ReadonlySet<AttentionType> = new Set(["escalation", "stale_tasks", "checkin_question", "coordination_gap"]);
@@ -350,7 +350,7 @@ export const aiStartSchema = z.object({
     name: z.string().max(160).nullable().optional(),
     client: z.string().max(160).nullable().optional(),
 });
-export type AiStart = z.infer<typeof aiStartSchema>;
+type AiStart = z.infer<typeof aiStartSchema>;
 
 /**
  * Turn the AI's answer into an intent, trusting only names the person can see: a project the AI names that

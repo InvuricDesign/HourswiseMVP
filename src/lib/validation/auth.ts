@@ -12,7 +12,7 @@ export const PASSWORD_RULES = [
 ] as const;
 
 /** The first rule a password misses, as the message shown under the field (M01.01: "Add at least one number"). */
-export const passwordProblem = (p: string): string | null => (p ? (PASSWORD_RULES.find((r) => !r.test(p))?.missing ?? null) : "Enter a password");
+const passwordProblem = (p: string): string | null => (p ? (PASSWORD_RULES.find((r) => !r.test(p))?.missing ?? null) : "Enter a password");
 
 /** Emails are trimmed and stored in lowercase (M01.01). */
 const email = z.string().trim().toLowerCase().min(1, "Enter your email address").max(254, "Use 254 characters or fewer").email("Enter a valid email address");

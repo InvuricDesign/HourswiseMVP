@@ -63,7 +63,7 @@ const record = (over: Partial<ClosureRecord> = {}): ClosureRecord => ({
     ...over,
 });
 
-export type ClosureSample = "none" | "open" | "ready" | "closed";
+type ClosureSample = "none" | "open" | "ready" | "closed";
 
 export const closureSample = (projectId: string, kind: ClosureSample): ClosureView => {
     const ready = kind === "ready" || kind === "closed";

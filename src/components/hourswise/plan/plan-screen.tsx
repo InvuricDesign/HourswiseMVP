@@ -257,15 +257,6 @@ export const PlanScreen = ({
     const ownerName = useMemo(() => new Map(data.owners.map((o) => [o.userId, o.name])), [data.owners]);
     const selected = selectedId ? (byId.get(selectedId) ?? null) : null;
     const decisions = draft?.decisions ?? {};
-    const wrong = useMemo(
-        () =>
-            new Set(
-                Object.entries(draft?.assumptionStates ?? {})
-                    .filter(([, s]) => s === "wrong")
-                    .map(([n]) => Number(n)),
-            ),
-        [draft],
-    );
     const baselineBars = underlay?.bars ?? data.baseline?.bars ?? null;
 
     const ganttItems = useMemo<GanttItem[]>(

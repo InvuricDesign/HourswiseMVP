@@ -17,8 +17,12 @@ const errorsOf = (issues: { path: PropertyKey[]; message: string }[]): FieldErro
     return out;
 };
 
-export type DetailsResult =
-    | { ok: true; defaults: { workingDays: string[]; workingHours: { start: string; end: string }; checkInTime: string; reportDay: string }; settings: unknown | null }
+type DetailsResult =
+    | {
+          ok: true;
+          defaults: { workingDays: string[]; workingHours: { start: string; end: string }; checkInTime: string; reportDay: string };
+          settings: unknown | null;
+      }
     | { ok: false; fieldErrors?: FieldErrors; message?: string; duplicate?: DuplicateMatch };
 
 /** Step 1: validate, save progress, and look for a workspace that may be the same company. */
@@ -58,7 +62,13 @@ export async function createWorkspaceAction(input: Record<string, string>, setti
     const created = await services.workspaces.create(user, details, settings);
     if (!created.ok) return { ok: false, message: created.error.message, fieldErrors: created.error.fieldErrors, step: 2 };
 
-    (await cookies()).set(WORKSPACE_COOKIE, created.data.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 400 * 24 * 3600 });
+    (await cookies()).set(WORKSPACE_COOKIE, created.data.id, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 400 * 24 * 3600,
+    });
     revalidatePath("/", "layout");
     return { ok: true };
 }

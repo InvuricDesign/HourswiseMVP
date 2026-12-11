@@ -41,7 +41,7 @@ type Notifier = { notify(from: NotificationSender, event: NotificationEvent): Pr
 type ClientUser = { userId: string; name: string; approver: boolean };
 
 /** What QualityService needs from other services, wired in container.ts. */
-export type QualityHooks = {
+type QualityHooks = {
     clientUsers(projectId: string): Promise<ClientUser[]>;
     requestSignOff(
         ctx: Ctx,
@@ -94,7 +94,7 @@ export type QualityView = {
     requirements: PlanRequirement[];
 };
 
-export const draftCasesSchema = z.object({
+const draftCasesSchema = z.object({
     cases: z
         .array(z.object({ title: z.string(), steps: z.string().nullish(), expected: z.string().nullish(), requirement: z.union([z.string(), z.number()]) }))
         .max(60),

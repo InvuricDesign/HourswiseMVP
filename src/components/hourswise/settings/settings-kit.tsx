@@ -13,7 +13,7 @@ import { cx } from "@/utils/cx";
 type DirtyRegistry = { setDirty: (tab: string, dirty: boolean) => void };
 export const DirtyContext = createContext<DirtyRegistry>({ setDirty: () => undefined });
 
-export type SaveOutcome = { ok: true; message?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
+type SaveOutcome = { ok: true; message?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
 
 /** Form state for one tab: the edited value, whether it differs from what was saved, and saving with errors kept. */
 export function useTabForm<T>(tab: string, saved: T, save: (value: T) => Promise<SaveOutcome>) {

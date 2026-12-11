@@ -34,7 +34,7 @@ export const ago = (iso: string | null) => {
     return `${d} day${d === 1 ? "" : "s"} ago`;
 };
 
-export type PortalUser = { name: string; role: string; org: string | null };
+type PortalUser = { name: string; role: string; org: string | null };
 
 /** The portal frame: vendor brand, the person, Settings and sign out. Preview as client adds a read only banner. */
 export const PortalShell = ({

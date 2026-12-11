@@ -5,10 +5,10 @@
  */
 
 export const SECTION_KEYS = ["status", "progress", "milestones", "work", "risks", "changes", "client_actions", "decisions", "quality"] as const;
-export type SectionKey = (typeof SECTION_KEYS)[number];
+type SectionKey = (typeof SECTION_KEYS)[number];
 export type Audience = "client" | "internal";
 
-export const SECTION_TITLES: Record<SectionKey, { client: string; internal: string }> = {
+const SECTION_TITLES: Record<SectionKey, { client: string; internal: string }> = {
     status: { client: "Status", internal: "Status and reasons" },
     progress: { client: "Progress against plan", internal: "Progress against plan" },
     milestones: { client: "Milestones", internal: "Milestones done and coming" },
@@ -126,12 +126,7 @@ const CHANGE_WORDS: Record<string, string> = {
  * client visible plan items (never tasks), client visible blockers, changes shared with the client and
  * client visible decisions. No budget anywhere.
  */
-export const sectionLines = (
-    key: SectionKey,
-    f: ReportFacts,
-    audience: Audience,
-    period: { start: string; end: string },
-): Pick<ReportSection, "lines" | "chart"> => {
+const sectionLines = (key: SectionKey, f: ReportFacts, audience: Audience, period: { start: string; end: string }): Pick<ReportSection, "lines" | "chart"> => {
     const client = audience === "client";
     const items = f.items.filter((i) => i.type !== "phase" && (!client || (i.clientVisible && i.type !== "task")));
     const done = new Set(f.doneInPeriod);
@@ -286,7 +281,7 @@ export const defaultPeriod = (key: TemplateKey, today: string, lastEnd: string |
 
 /* ------------------------------ Verify (M15.03) ------------------------------ */
 
-export type Problem = { key: string; kind: "stale" | "missed" | "ai" | "changed"; text: string; acceptable: boolean; section?: ReportSectionKey };
+type Problem = { key: string; kind: "stale" | "missed" | "ai" | "changed"; text: string; acceptable: boolean; section?: ReportSectionKey };
 
 const sig = (s: Pick<ReportSection, "lines" | "chart">) => JSON.stringify([s.lines, s.chart ?? null]);
 

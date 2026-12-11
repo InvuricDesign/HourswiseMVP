@@ -9,7 +9,7 @@ const MAX_TEXT_CHARS = 180_000;
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-export type Loaded = { ok: true; doc: AIDocument } | { ok: false; reason: string };
+type Loaded = { ok: true; doc: AIDocument } | { ok: false; reason: string };
 
 /**
  * Turns stored documents into something AI can read: PDFs and images as files (scans read

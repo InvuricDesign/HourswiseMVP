@@ -25,7 +25,7 @@ import { DOC_TYPES, DOC_TYPE_LABELS, type DocType, type DocumentVersion, type Re
 import { cx } from "@/utils/cx";
 import { Chip, READ_LABELS, SectionCard, dayLabel } from "./documents-kit";
 
-export type DocumentPageProps = {
+type DocumentPageProps = {
     projectId: string;
     projectName: string;
     doc: { id: string; title: string; docType: DocType; visibility: "internal" | "client" | "restricted"; fromClient: boolean; mine: boolean };

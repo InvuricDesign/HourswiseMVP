@@ -4,10 +4,10 @@
  * Shared by the browser (instant checks) and the server (the real checks).
  */
 
-export type FileKind = "pdf" | "word" | "excel" | "powerpoint" | "image" | "text" | "csv" | "zip" | "video";
+type FileKind = "pdf" | "word" | "excel" | "powerpoint" | "image" | "text" | "csv" | "zip" | "video";
 
 /** By extension: the stored type, what it is, and whether AI can read it. */
-export const FILE_TYPES: ReadonlyMap<string, { mime: string; kind: FileKind; aiReadable: boolean }> = new Map([
+const FILE_TYPES: ReadonlyMap<string, { mime: string; kind: FileKind; aiReadable: boolean }> = new Map([
     ["pdf", { mime: "application/pdf", kind: "pdf", aiReadable: true }],
     ["docx", { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", kind: "word", aiReadable: true }],
     ["doc", { mime: "application/msword", kind: "word", aiReadable: false }],
@@ -36,9 +36,9 @@ export const ACCEPT_ATTRIBUTE = [...FILE_TYPES.entries()]
     .join(",");
 /** Evidence files and demo uploads: everything, videos included. */
 export const ACCEPT_WITH_VIDEO = [...FILE_TYPES.keys()].map((e) => `.${e}`).join(",");
-export const MAX_FILE_MB = 50;
+const MAX_FILE_MB = 50;
 
-export const extensionOf = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
+const extensionOf = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 export const fileTypeOf = (name: string) => FILE_TYPES.get(extensionOf(name)) ?? null;
 
 /** Why AI can't read this file, in plain words, or null when it can. */

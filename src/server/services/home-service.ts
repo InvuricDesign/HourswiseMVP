@@ -62,7 +62,7 @@ export type PortfolioCard = {
     status: string;
 };
 
-export type HomeView = {
+type HomeView = {
     role: HomeRole;
     greeting: string;
     attention: AttentionItem[];

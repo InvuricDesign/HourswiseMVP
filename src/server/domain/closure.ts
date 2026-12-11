@@ -5,7 +5,7 @@ import type { EvidenceState } from "@/server/domain/quality";
  * Each item is Complete, Incomplete or Unverified, or accepted as an Exception with a reason and impact.
  */
 
-export type CheckState = "complete" | "incomplete" | "unverified" | "exception";
+type CheckState = "complete" | "incomplete" | "unverified" | "exception";
 export const CHECK_WORDS: Record<CheckState, string> = { complete: "Complete", incomplete: "Incomplete", unverified: "Unverified", exception: "Exception" };
 export const GROUPS = ["requirements", "deliverables", "milestones", "tasks", "defects", "risks", "client_actions", "changes", "approvals"] as const;
 export type Group = (typeof GROUPS)[number];

@@ -9,7 +9,7 @@ import { cx } from "@/utils/cx";
 
 /* -------------------------------- Change control -------------------------------- */
 
-export type ApplyNowRecord = {
+type ApplyNowRecord = {
     kind: "apply_now";
     reason: string;
     agreedByUser: string | null;

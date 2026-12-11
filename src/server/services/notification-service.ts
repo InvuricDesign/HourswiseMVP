@@ -30,7 +30,7 @@ export type NotificationEvent = {
     groupSubject?: string;
 };
 
-export type NotifyOutcome = { notified: number; emailed: number; failed: number };
+type NotifyOutcome = { notified: number; emailed: number; failed: number };
 
 /**
  * The one notification service (Product Definition 8.2): in app notifications (the bell)
@@ -157,7 +157,7 @@ export class NotificationService {
     }
 }
 
-export type MarkEmail = (id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null) => Promise<void>;
+type MarkEmail = (id: string, status: "sent" | "logged" | "bounced" | "failed", providerId: string | null, error: string | null) => Promise<void>;
 
 /** Delivers one queued email and records the outcome, so a failure is never assumed delivered. */
 export async function deliverEmail(

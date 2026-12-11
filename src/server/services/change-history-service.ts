@@ -1,6 +1,6 @@
 import type { ChangeEntry, ChangeHistoryRepository } from "@/server/ports";
 
-export type ChangeContext = { companyId: string; projectId: string | null; changedBy: string; viaAi?: boolean };
+type ChangeContext = { companyId: string; projectId: string | null; changedBy: string; viaAi?: boolean };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

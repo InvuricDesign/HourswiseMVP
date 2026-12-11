@@ -5,7 +5,7 @@
  * truly broken (no title) are dropped. One bad item never sinks the whole plan.
  */
 
-export type AIPlanItem = {
+type AIPlanItem = {
     key: string;
     type: "task" | "deliverable" | "milestone";
     title: string;
@@ -19,7 +19,7 @@ export type AIPlanItem = {
     assumptionRefs: number[];
 };
 
-export type AIPlan = { phases: { title: string; items: AIPlanItem[] }[]; assumptions: string[]; dropped: number };
+type AIPlan = { phases: { title: string; items: AIPlanItem[] }[]; assumptions: string[]; dropped: number };
 
 const MAX_PHASES = 10;
 const MAX_ITEMS_PER_PHASE = 40;

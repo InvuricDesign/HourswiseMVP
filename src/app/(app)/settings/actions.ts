@@ -9,7 +9,7 @@ import { requireWorkspace } from "@/server/session";
 
 /** Workspace Administration (Spec A, M02). Every action keeps what was typed and says what happened. */
 
-export type SaveResult = { ok: true; message?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
+type SaveResult = { ok: true; message?: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
 
 const answer = <T>(r: Result<T>, success?: string): SaveResult => {
     if (r.ok) {
@@ -62,7 +62,7 @@ export async function deleteHolidayAction(id: string): Promise<SaveResult> {
     return answer(await services.admin.deleteHoliday(user, company, id), "Holiday removed.");
 }
 
-export type ImportResult = { ok: true; imported: number; problems: { row: number; value: string; reason: string }[] } | { ok: false; message: string };
+type ImportResult = { ok: true; imported: number; problems: { row: number; value: string; reason: string }[] } | { ok: false; message: string };
 
 export async function importHolidaysAction(rows: string[][]): Promise<ImportResult> {
     const { user, company, services } = await requireWorkspace();
@@ -79,7 +79,10 @@ export async function saveCheckInsAction(input: unknown): Promise<SaveResult> {
 
 export async function saveGovernanceAction(input: unknown): Promise<SaveResult> {
     const { user, company, services } = await requireWorkspace();
-    return answer(await services.admin.saveGovernance(user, company, input), "Governance defaults saved. Every project follows them unless its PM changed that setting.");
+    return answer(
+        await services.admin.saveGovernance(user, company, input),
+        "Governance defaults saved. Every project follows them unless its PM changed that setting.",
+    );
 }
 
 export async function saveProjectPolicyAction(input: unknown): Promise<SaveResult> {
@@ -92,7 +95,7 @@ export async function setAiAction(enabled: boolean): Promise<SaveResult> {
     return answer(await services.admin.setAi(user, company, Boolean(enabled)), enabled ? "AI is on." : "AI is off. Everything keeps working manually.");
 }
 
-export type ExportResult = { ok: true; url: string; expiresAt: string; emailed: boolean } | { ok: false; message: string };
+type ExportResult = { ok: true; url: string; expiresAt: string; emailed: boolean } | { ok: false; message: string };
 
 export async function exportWorkspaceAction(): Promise<ExportResult> {
     const { user, company, services } = await requireWorkspace();

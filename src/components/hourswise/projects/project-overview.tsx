@@ -5,16 +5,16 @@ import { Archive, ArrowRight, Building07, Calendar, Check, CheckCircle, Eye, Fil
 import { markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
-import { Ghost } from "@/components/hourswise/previews";
-import { formatBytes } from "@/lib/files";
 import { Markdown } from "@/components/hourswise/markdown";
+import { Ghost } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { HealthCard, HealthPill, MilestonesCard, ProgressCard } from "@/components/hourswise/projects/project-health";
 import { NextStepsCard, SummaryCard } from "@/components/hourswise/projects/project-insights";
-import type { HealthView } from "@/server/domain/health";
-import type { NextStepsView, SummaryView } from "@/server/services/project-insight-service";
 import { formatMoney } from "@/lib/currencies";
+import { formatBytes } from "@/lib/files";
+import type { HealthView } from "@/server/domain/health";
 import type { SetupItem } from "@/server/domain/project";
+import type { NextStepsView, SummaryView } from "@/server/services/project-insight-service";
 import { cx } from "@/utils/cx";
 
 type ProjectView = {
@@ -36,7 +36,7 @@ type ProjectView = {
     source: "manual" | "documents";
 };
 
-export type PlanSummary = {
+type PlanSummary = {
     itemCount: number;
     phases: { id: string; title: string; startDate: string | null; endDate: string | null }[];
     start: string | null;
@@ -58,7 +58,10 @@ const OutstandingCard = ({ projectId, plan }: { projectId: string; plan: PlanSum
                     <li key={o.code} className="flex items-center gap-3 py-2.5 text-sm">
                         <span className="size-4 shrink-0 rounded border-[1.5px] border-primary" aria-hidden />
                         <span className="flex-1 text-secondary">{o.text}</span>
-                        <a href={`/projects/${projectId}/plan${o.itemIds[0] ? `?item=${o.itemIds[0]}` : ""}`} className="shrink-0 font-semibold text-brand-secondary hover:underline">
+                        <a
+                            href={`/projects/${projectId}/plan${o.itemIds[0] ? `?item=${o.itemIds[0]}` : ""}`}
+                            className="shrink-0 font-semibold text-brand-secondary hover:underline"
+                        >
                             Open
                         </a>
                     </li>
@@ -84,7 +87,15 @@ const SetupCard = ({ projectId, items }: { projectId: string; items: SetupItem[]
             if (!r.ok) setError(r.message ?? "We couldn't save that. Try again.");
         });
     return (
-        <Card title="Setup" action={<span className="text-sm font-medium text-tertiary">{done} of {items.length} complete</span>} className="hw-rise">
+        <Card
+            title="Setup"
+            action={
+                <span className="text-sm font-medium text-tertiary">
+                    {done} of {items.length} complete
+                </span>
+            }
+            className="hw-rise"
+        >
             {error && (
                 <div className="mb-3">
                     <FormAlert>{error}</FormAlert>
@@ -103,22 +114,37 @@ const SetupCard = ({ projectId, items }: { projectId: string; items: SetupItem[]
                         <div className="min-w-0 flex-1">
                             <p className={cx("text-sm font-medium", item.done ? "text-tertiary" : "text-primary")}>
                                 {item.title}
-                                <span className={cx("ml-2 text-xs font-normal", item.done ? "text-success-primary" : "text-quaternary")}>{item.done ? "Complete" : "Pending"}</span>
+                                <span className={cx("ml-2 text-xs font-normal", item.done ? "text-success-primary" : "text-quaternary")}>
+                                    {item.done ? "Complete" : "Pending"}
+                                </span>
                             </p>
                             {!item.done && <p className="text-sm text-tertiary">{item.description}</p>}
                         </div>
                         {!item.done && item.action && (
-                            <a href={item.action.href} className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
+                            <a
+                                href={item.action.href}
+                                className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover"
+                            >
                                 {item.action.label} <ArrowRight className="size-4" />
                             </a>
                         )}
                         {!item.done && item.markLabel && (
-                            <button type="button" disabled={pending} onClick={() => mark(item, true)} className="shrink-0 text-sm font-semibold text-tertiary transition hover:text-secondary disabled:opacity-50">
+                            <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => mark(item, true)}
+                                className="shrink-0 text-sm font-semibold text-tertiary transition hover:text-secondary disabled:opacity-50"
+                            >
                                 {item.markLabel}
                             </button>
                         )}
                         {item.done && item.markLabel && (
-                            <button type="button" disabled={pending} onClick={() => mark(item, false)} className="shrink-0 text-xs font-semibold text-quaternary transition hover:text-secondary disabled:opacity-50">
+                            <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() => mark(item, false)}
+                                className="shrink-0 text-xs font-semibold text-quaternary transition hover:text-secondary disabled:opacity-50"
+                            >
                                 Undo
                             </button>
                         )}
@@ -228,7 +254,10 @@ const PlanCard = ({ projectId, plan }: { projectId: string; plan: PlanSummary })
                             {ph.startDate && ph.endDate && (
                                 <span
                                     className="absolute inset-y-0 rounded bg-brand-solid"
-                                    style={{ left: `${pos(ph.startDate)}%`, width: `${Math.max(1.5, pos(ph.endDate) - pos(ph.startDate) + (DAY / (max - min)) * 100)}%` }}
+                                    style={{
+                                        left: `${pos(ph.startDate)}%`,
+                                        width: `${Math.max(1.5, pos(ph.endDate) - pos(ph.startDate) + (DAY / (max - min)) * 100)}%`,
+                                    }}
                                 />
                             )}
                         </div>
@@ -240,7 +269,7 @@ const PlanCard = ({ projectId, plan }: { projectId: string; plan: PlanSummary })
     );
 };
 
-export type AttentionRow = { key: string; title: string; detail: string | null; action: { label: string; href: string } };
+type AttentionRow = { key: string; title: string; detail: string | null; action: { label: string; href: string } };
 
 /** What the overview shows beyond the record itself (M05.05 to M05.08, M05.10). */
 export type OverviewExtras = {
@@ -342,7 +371,8 @@ export const ProjectOverview = ({
                     <div className="flex hw-rise flex-wrap items-center gap-3 rounded-xl bg-secondary px-4 py-3 ring-1 ring-secondary ring-inset">
                         <Archive className="size-5 text-fg-quaternary" />
                         <p className="flex-1 text-sm text-secondary">
-                            <span className="font-semibold text-primary">Archived on {formatDate(extras.archivedAt!.slice(0, 10))}.</span> This project is read only.
+                            <span className="font-semibold text-primary">Archived on {formatDate(extras.archivedAt!.slice(0, 10))}.</span> This project is read
+                            only.
                         </p>
                         {extras.canManage && (
                             <Button size="sm" color="secondary" href={`/projects/${project.id}/edit#danger`}>
@@ -375,14 +405,17 @@ export const ProjectOverview = ({
                             </a>
                         )}
                         {archived ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-tertiary ring-1 ring-secondary">Archived</span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-tertiary ring-1 ring-secondary">
+                                Archived
+                            </span>
                         ) : project.status === "active" ? (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-success-primary px-2.5 py-0.5 text-xs font-medium text-success-primary">
                                 <span className="size-1.5 rounded-full bg-success-solid" /> Active
                             </span>
                         ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-primary px-2.5 py-0.5 text-xs font-medium text-warning-primary">
-                                <span className="size-1.5 rounded-full bg-warning-solid" /> {project.status === "on_hold" ? "On hold" : project.status === "closed" ? "Closed" : "Setting up"}
+                                <span className="size-1.5 rounded-full bg-warning-solid" />{" "}
+                                {project.status === "on_hold" ? "On hold" : project.status === "closed" ? "Closed" : "Setting up"}
                             </span>
                         )}
                     </div>
@@ -424,7 +457,10 @@ export const ProjectOverview = ({
                             title="Scope"
                             action={
                                 manage ? (
-                                    <a href={`/projects/${project.id}/edit#scope`} className="text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover">
+                                    <a
+                                        href={`/projects/${project.id}/edit#scope`}
+                                        className="text-sm font-semibold text-brand-secondary transition hover:text-brand-secondary_hover"
+                                    >
                                         Edit
                                     </a>
                                 ) : undefined
@@ -481,7 +517,10 @@ export const ProjectOverview = ({
                                                 <File06 className="size-[18px]" />
                                             </span>
                                             <div className="min-w-0 flex-1">
-                                                <a href={`/projects/${project.id}/documents/${d.id}`} className="block truncate text-sm font-medium text-primary after:absolute after:inset-0">
+                                                <a
+                                                    href={`/projects/${project.id}/documents/${d.id}`}
+                                                    className="block truncate text-sm font-medium text-primary after:absolute after:inset-0"
+                                                >
                                                     {d.fileName}
                                                 </a>
                                                 <p className="text-xs text-tertiary">
@@ -509,7 +548,10 @@ export const ProjectOverview = ({
                                 {extras.canSeeBudget && (
                                     <Detail
                                         label="Budget"
-                                        value={[formatMoney(project.budgetAmount, project.budgetCurrency), project.budgetNote].filter(Boolean).join("  ·  ") || null}
+                                        value={
+                                            [formatMoney(project.budgetAmount, project.budgetCurrency), project.budgetNote].filter(Boolean).join("  ·  ") ||
+                                            null
+                                        }
                                     />
                                 )}
                                 <Detail label="Set up from" value={project.source === "documents" ? "Uploaded documents" : "Manual setup"} />

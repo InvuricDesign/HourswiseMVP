@@ -4,7 +4,7 @@ export type WorkspaceRole = "admin" | "member" | "leadership";
 export type ClientRole = "executive" | "project_member";
 export type ProjectRole = "pm" | "member";
 
-export type DirectoryMember = {
+type DirectoryMember = {
     userId: string;
     name: string | null;
     email: string;
@@ -15,7 +15,7 @@ export type DirectoryMember = {
     projects: { id: string; name: string; role: "pm" | "member" | "client" }[];
 };
 
-export type DirectoryInvite = {
+type DirectoryInvite = {
     id: string;
     email: string;
     name: string | null;
@@ -28,7 +28,7 @@ export type DirectoryInvite = {
     projects: { id: string; name: string; role: string | null }[];
 };
 
-export type DirectoryRequest = {
+type DirectoryRequest = {
     id: string;
     userId: string;
     name: string | null;
@@ -80,7 +80,7 @@ export type ClientInvite = {
     projects: { id: string; name: string }[];
 };
 
-export type TeamMember = {
+type TeamMember = {
     userId: string;
     name: string | null;
     email: string;
@@ -93,7 +93,7 @@ export type TeamMember = {
     canEditPlan: boolean;
 };
 
-export type TeamCandidate = { userId: string; name: string; email: string; kind: "internal" | "client"; role: string; approver?: boolean };
+type TeamCandidate = { userId: string; name: string; email: string; kind: "internal" | "client"; role: string; approver?: boolean };
 
 export type Team = { canManage: boolean; members: TeamMember[]; candidates: TeamCandidate[] };
 
@@ -116,7 +116,7 @@ export function parseEmailList(text: string): { valid: string[]; invalid: string
     return { valid, invalid };
 }
 
-export const domainOfEmail = (email: string) => email.trim().toLowerCase().split("@")[1] ?? "";
+const domainOfEmail = (email: string) => email.trim().toLowerCase().split("@")[1] ?? "";
 
 /** "This email isn't from flick.io" (M03.04): subdomains of the client's domain count as theirs. */
 export function emailOutsideClientDomain(email: string, clientDomain: string | null): boolean {
@@ -129,7 +129,7 @@ export function emailOutsideClientDomain(email: string, clientDomain: string | n
 /* ---------------------------------- Client names ---------------------------------- */
 
 /** For near matches: case, spaces and common company suffixes (Pvt, Ltd, Inc) don't make a different client. */
-export function normaliseClientName(name: string) {
+function normaliseClientName(name: string) {
     return name
         .toLowerCase()
         .replace(/[.,]/g, " ")
@@ -202,7 +202,7 @@ export function footprintSummary(projects: { role: string; onlyPm: boolean }[]) 
 }
 
 /** Plain messages for the reasons the database gives (never a code on screen). */
-export const ACCESS_MESSAGES: Record<string, string> = {
+const ACCESS_MESSAGES: Record<string, string> = {
     not_allowed: "You don't have permission to do that.",
     not_budget_holder: "Only people who see this project's budget can restrict a document or lift the restriction.",
     not_pm: "Only the project's PM can change that.",

@@ -95,7 +95,6 @@ export const ActionsScreen = ({
     const [notes, setNotes] = useState(false);
     const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
-    const names = useMemo(() => new Map(view.people.map((p) => [p.userId, p.name])), [view.people]);
     const clientIds = useMemo(() => new Set(view.people.filter((p) => p.role === "client").map((p) => p.userId)), [view.people]);
     const isClient = (id: string | null | undefined) => !!id && clientIds.has(id);
     const opened = view.items.find((a) => a.id === detail) ?? null;

@@ -10,8 +10,8 @@ import { addDays, fromDay, toDay, weekdayOf } from "@/lib/plan-dates";
  */
 
 export type PlanItemType = "phase" | "milestone" | "deliverable" | "task";
-export const ITEM_STATUSES = ["not_started", "in_progress", "done", "blocked", "cancelled"] as const;
-export type ItemStatus = (typeof ITEM_STATUSES)[number];
+const ITEM_STATUSES = ["not_started", "in_progress", "done", "blocked", "cancelled"] as const;
+type ItemStatus = (typeof ITEM_STATUSES)[number];
 export const STATUS_LABEL: Record<ItemStatus, string> = {
     not_started: "Not started",
     in_progress: "In progress",
@@ -23,7 +23,7 @@ export const PRIORITIES = ["high", "normal", "low"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export type ChecklistEntry = { text: string; done: boolean };
 /** Where an item came from: a person typed it, it delivers a document requirement, or AI suggested it. */
-export type ItemBasis = "manual" | "document" | "suggested";
+type ItemBasis = "manual" | "document" | "suggested";
 
 export type PlanItem = {
     id: string;
@@ -187,7 +187,7 @@ export class WorkCalendar {
 export const isScheduled = (item: PlanItem): item is PlanItem & { startDate: string; endDate: string } =>
     item.type !== "phase" && item.startDate !== null && item.endDate !== null;
 
-export type ScheduleAnalysis = {
+type ScheduleAnalysis = {
     /** Items with zero slack: any delay moves the plan's end date. */
     critical: ReadonlySet<string>;
     /** Days an item can slip without delaying the plan. */
@@ -200,7 +200,7 @@ export type ScheduleAnalysis = {
 
 export type DateChange = { id: string; startDate: string; endDate: string };
 
-export type ApprovalItem = { code: string; text: string; itemIds: string[] };
+type ApprovalItem = { code: string; text: string; itemIds: string[] };
 export type ApprovalCheck = { mustFix: ApprovalItem[]; outstanding: ApprovalItem[] };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -521,7 +521,7 @@ export class PlanGraph {
 
 /* ------------------------------ Baselines (M07.07, M07.08) ------------------------------ */
 
-export type MovedItem = { id: string; title: string; type: PlanItemType; startDays: number; endDays: number };
+type MovedItem = { id: string; title: string; type: PlanItemType; startDays: number; endDays: number };
 export type PlanComparison = {
     added: { id: string; title: string; type: PlanItemType }[];
     removed: { id: string; title: string; type: PlanItemType }[];

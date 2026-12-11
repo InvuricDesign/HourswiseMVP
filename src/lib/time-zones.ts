@@ -34,7 +34,7 @@ export function timeZoneList(...include: (string | null | undefined)[]): string[
 }
 
 /** Minutes ahead of UTC for a zone on a given day ("Asia/Kolkata" gives 330). */
-export function utcOffsetMinutes(zone: string, at: Date = new Date()): number | null {
+function utcOffsetMinutes(zone: string, at: Date = new Date()): number | null {
     try {
         const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
             .formatToParts(at)
@@ -79,11 +79,11 @@ export function workingOverlap(
 }
 
 /** Today's date (YYYY-MM-DD) in a time zone; the server's UTC date when the zone is unknown. */
-export function todayIn(timeZone: string | null): string {
+export function todayIn(timeZone: string | null, at: number = Date.now()): string {
     try {
-        if (timeZone) return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+        if (timeZone) return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
     } catch {
         // An unknown zone falls back to UTC.
     }
-    return new Date().toISOString().slice(0, 10);
+    return new Date(at).toISOString().slice(0, 10);
 }

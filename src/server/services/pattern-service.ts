@@ -10,7 +10,7 @@ import { PlanService } from "@/server/services/plan-service";
 
 type Ctx = { user: AuthUser; company: CompanyRecord };
 
-export type PatternHooks = {
+type PatternHooks = {
     staleItems(ctx: Ctx, projectId: string): Promise<number>;
     canManage(projectId: string): Promise<boolean>;
 };

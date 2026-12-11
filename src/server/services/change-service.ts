@@ -82,7 +82,7 @@ export const captureSchema = z.object({
     itemIds: z.array(z.string().uuid()).max(200).default([]),
     requirementIds: z.array(z.string().uuid()).max(200).default([]),
 });
-export type CaptureInput = z.infer<typeof captureSchema>;
+type CaptureInput = z.infer<typeof captureSchema>;
 export const detailsSchema = captureSchema.omit({ source: true, sourceDocumentId: true, sourceLogEntryId: true }).partial();
 
 export const costSchema = z
@@ -125,7 +125,7 @@ export const broadcastSchema = z.object({
 
 /* ----------------------------------- Views ----------------------------------- */
 
-export type ChangeRow = {
+type ChangeRow = {
     id: string;
     code: string;
     title: string;

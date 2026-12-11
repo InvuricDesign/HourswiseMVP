@@ -7,7 +7,7 @@ export const LIMIT_KEYS = ["active_projects", "ai_credits_per_month", "internal_
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 
 /** The share of a limit at which Admins are warned (M19.03). */
-export const NEAR_LIMIT = 0.8;
+const NEAR_LIMIT = 0.8;
 
 /**
  * AI credit weights (M19.01, decision 1): each feature has a size and each size a number of credits. Both are

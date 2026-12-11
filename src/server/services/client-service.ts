@@ -7,7 +7,7 @@ import type { ClientRepository } from "@/server/ports";
 import { type Result, fail, ok } from "@/server/result";
 import type { ChangeHistoryService } from "./change-history-service";
 
-export const clientSchema = z.object({
+const clientSchema = z.object({
     name: z.string().trim().min(1, "Enter the client's name.").max(160, "Use 160 characters or fewer."),
     website: z
         .string()

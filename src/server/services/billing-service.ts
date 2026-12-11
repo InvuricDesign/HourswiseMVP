@@ -7,7 +7,7 @@ import type { LimitsService } from "@/server/services/limits-service";
 
 type Ctx = { user: AuthUser; company: CompanyRecord };
 
-export type PlanLimitLine = { key: LimitKey; limit: number | null; used: number; remaining: number | null; level: "ok" | "near" | "reached" };
+type PlanLimitLine = { key: LimitKey; limit: number | null; used: number; remaining: number | null; level: "ok" | "near" | "reached" };
 export type PlanUsageView = {
     planName: string;
     limits: PlanLimitLine[];
@@ -24,7 +24,7 @@ const LIMIT_NAMES: Record<LimitKey, string> = {
     storage_gb: "Storage (GB)",
     file_size_mb: "Largest file (MB)",
 };
-export const limitName = (k: string) => LIMIT_NAMES[k as LimitKey] ?? k;
+const limitName = (k: string) => LIMIT_NAMES[k as LimitKey] ?? k;
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

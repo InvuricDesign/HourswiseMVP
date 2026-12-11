@@ -87,7 +87,7 @@ const NOT_COMPANY_HOSTS: ReadonlySet<string> = new Set([
 
 const FILL_LIMIT = 5;
 
-export type CurrentWorkspace =
+type CurrentWorkspace =
     | { kind: "internal"; company: CompanyRecord; memberships: Membership[] }
     | { kind: "client"; membership: Membership; memberships: Membership[] }
     | { kind: "deleted"; membership: Membership; memberships: Membership[] }

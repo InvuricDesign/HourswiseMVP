@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { type DocType, type Gap, type PartValue, type Priority, type SummaryPart, SUMMARY_PARTS, isDocType } from "@/server/domain/documents";
+import { type DocType, type Gap, type PartValue, type Priority, SUMMARY_PARTS, type SummaryPart, isDocType } from "@/server/domain/documents";
 import type { UploadOutcome } from "@/server/services/document-service";
 import { requireWorkspace } from "@/server/session";
 
@@ -17,7 +17,7 @@ const bad: Done = { ok: false, message: "That didn't look right. Refresh and try
 
 /* ---------------------------------- Files ---------------------------------- */
 
-export type UploadResult = { ok: true; outcome: UploadOutcome } | { ok: false; message: string };
+type UploadResult = { ok: true; outcome: UploadOutcome } | { ok: false; message: string };
 
 /** One file per call, so each shows its own progress and Retry (M06.01). */
 export async function uploadDocumentAction(projectId: string, form: FormData): Promise<UploadResult> {
@@ -88,7 +88,7 @@ export async function setUploadersAction(projectId: string, uploaders: "pms_and_
 
 /* ---------------------------------- Reading and summary ---------------------------------- */
 
-export type ReadResult = { ok: true; read: number; reused: number; failed: string[] } | { ok: false; reason: string; message: string };
+type ReadResult = { ok: true; read: number; reused: number; failed: string[] } | { ok: false; reason: string; message: string };
 
 export async function readDocumentsAction(projectId: string, documentIds: string[]): Promise<ReadResult> {
     const ids = documentIds.filter((d) => UUID.test(d)).slice(0, 30);
@@ -116,7 +116,10 @@ export async function keepCorrectionAction(projectId: string, part: SummaryPart)
 export async function addGapAction(projectId: string, input: { type: Gap["type"]; text: string; importance: Gap["importance"] }): Promise<Done> {
     if (!UUID.test(projectId)) return bad;
     const { user, services } = await requireWorkspace();
-    return done(projectId, await services.documents.addGap(user, projectId, { type: input.type, text: String(input.text).slice(0, 600), importance: input.importance }));
+    return done(
+        projectId,
+        await services.documents.addGap(user, projectId, { type: input.type, text: String(input.text).slice(0, 600), importance: input.importance }),
+    );
 }
 
 export async function gapStatusAction(projectId: string, gapId: string, action: "keep" | "reopen" | "dismiss", reason?: string): Promise<Done> {
@@ -134,14 +137,20 @@ export async function gapStatusAction(projectId: string, gapId: string, action: 
 export async function resolveGapAction(
     projectId: string,
     gapId: string,
-    input: { answer: string; target: "none" | "start_date" | "end_date" | "requirement" | "new_requirement"; value?: string | null; requirementId?: string | null },
+    input: {
+        answer: string;
+        target: "none" | "start_date" | "end_date" | "requirement" | "new_requirement";
+        value?: string | null;
+        requirementId?: string | null;
+    },
 ): Promise<Done> {
     if (!UUID.test(gapId) || (input.requirementId && !UUID.test(input.requirementId))) return bad;
     const { user, services } = await requireWorkspace();
     return done(projectId, await services.documents.resolveGap(user, projectId, gapId, input));
 }
 
-export type QuestionsResult = { ok: true; groups: { topic: string; questions: { gapId: string; question: string }[] }[]; byAi: boolean } | { ok: false; message: string };
+type QuestionsResult =
+    { ok: true; groups: { topic: string; questions: { gapId: string; question: string }[] }[]; byAi: boolean } | { ok: false; message: string };
 
 export async function draftQuestionsAction(projectId: string, gapIds: string[]): Promise<QuestionsResult> {
     const ids = gapIds.filter((g) => UUID.test(g)).slice(0, 40);
@@ -167,7 +176,11 @@ export async function addRequirementAction(projectId: string, statement: string,
     return done(projectId, await services.documents.addRequirement(user, projectId, { statement: String(statement).slice(0, 1000), priority }));
 }
 
-export async function updateRequirementAction(projectId: string, id: string, patch: { statement?: string; priority?: Priority; suggested?: boolean }): Promise<Done> {
+export async function updateRequirementAction(
+    projectId: string,
+    id: string,
+    patch: { statement?: string; priority?: Priority; suggested?: boolean },
+): Promise<Done> {
     if (!UUID.test(id) || (patch.priority && !PRIORITIES.has(patch.priority))) return bad;
     const { services } = await requireWorkspace();
     const clean: { statement?: string; priority?: Priority; suggested?: boolean } = {};
@@ -206,8 +219,11 @@ export async function linkTaskAction(projectId: string, requirementId: string, p
 
 /* ---------------------------------- What changed ---------------------------------- */
 
-export type CompareResult =
-    | { ok: true; differences: { area: string; summary: string; before: string | null; after: string | null; whereBefore: string | null; whereAfter: string | null }[] }
+type CompareResult =
+    | {
+          ok: true;
+          differences: { area: string; summary: string; before: string | null; after: string | null; whereBefore: string | null; whereAfter: string | null }[];
+      }
     | { ok: false; reason: string; message: string; texts?: { before: string | null; after: string | null } };
 
 export async function compareVersionsAction(fromVersionId: string, toVersionId: string): Promise<CompareResult> {

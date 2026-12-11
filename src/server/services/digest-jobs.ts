@@ -143,7 +143,7 @@ export class DigestJobs {
             this.now(),
         );
         const byId = new Map(facts.map((f) => [f.id, f]));
-        const today = todayIn(w.company.timezone);
+        const today = todayIn(w.company.timezone, this.now());
         let sent = 0;
         let skipped = 0;
         for (const d of fresh) {

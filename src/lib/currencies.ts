@@ -14,7 +14,7 @@ export const CURRENCIES = [
     { code: "ZAR", name: "South African rand", symbol: "R " },
 ] as const;
 
-export type CurrencyCode = (typeof CURRENCIES)[number]["code"];
+type CurrencyCode = (typeof CURRENCIES)[number]["code"];
 const CODES = new Set<string>(CURRENCIES.map((c) => c.code));
 export const isCurrency = (code: unknown): code is CurrencyCode => typeof code === "string" && CODES.has(code);
 

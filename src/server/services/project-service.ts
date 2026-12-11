@@ -25,7 +25,7 @@ import type { LimitsService } from "@/server/services/limits-service";
 import type { PeopleService } from "@/server/services/people-service";
 import type { ReadingService } from "@/server/services/reading-service";
 
-export const MAX_DOCUMENTS_PER_UPLOAD = 10;
+const MAX_DOCUMENTS_PER_UPLOAD = 10;
 
 export type ProjectOverview = {
     project: ProjectRecord;
@@ -44,7 +44,7 @@ export type SetupDraft = {
     updatedAt: string;
 };
 
-export type CreateOutcome = { id: string; warnings: string[] };
+type CreateOutcome = { id: string; warnings: string[] };
 
 const draftFolder = (draftId: string) => `drafts/${draftId}`;
 const titleOf = (v: SetupValues) => v.name.trim() || null;

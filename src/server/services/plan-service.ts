@@ -53,9 +53,9 @@ export const planItemInputSchema = z.object({
     /** Place it right after this item (inline add keeps the typing order). */
     afterId: z.string().uuid().nullable().optional(),
 });
-export type PlanItemInput = z.infer<typeof planItemInputSchema>;
+type PlanItemInput = z.infer<typeof planItemInputSchema>;
 export const planItemPatchSchema = planItemInputSchema.omit({ type: true, afterId: true }).partial();
-export type PlanItemPatch = z.infer<typeof planItemPatchSchema>;
+type PlanItemPatch = z.infer<typeof planItemPatchSchema>;
 
 /** How the PM answered "this changes the agreed plan" (M07.07.S2). Undo is simply not saving. */
 export const decisionSchema = z.discriminatedUnion("kind", [
@@ -78,7 +78,7 @@ export const draftRequestSchema = z.object({
     detail: z.enum(["milestones", "tasks"]),
     mode: z.enum(["add", "replace"]),
 });
-export type DraftRequest = z.infer<typeof draftRequestSchema>;
+type DraftRequest = z.infer<typeof draftRequestSchema>;
 
 /** What a plan change needs from the PM before it is saved. */
 export type ChangeOutcome =
@@ -88,12 +88,12 @@ export type ChangeOutcome =
     | { saved: false; changeRequestId: string; number: number };
 
 /** Change control (Spec C M11): a plan edit raised as a change request. */
-export interface PlanChangeCapture {
+interface PlanChangeCapture {
     captureFromPlan(ctx: Ctx, project: ProjectRecord, ops: ChangeOp[], lines: string[]): Promise<Result<{ id: string; number: number }>>;
 }
 
 /** How an applied change request was agreed, for its baseline (M11.05). */
-export type ChangeApplyRecord = {
+type ChangeApplyRecord = {
     changeRequestId: string;
     reason: string;
     agreedByUser: string | null;
@@ -104,7 +104,7 @@ export type ChangeApplyRecord = {
 };
 
 /** The project summary for chosen documents (DocumentService.summaryFor). */
-export interface PlanSources {
+interface PlanSources {
     summaryFor(
         projectId: string,
         documentIds: readonly string[] | null,
@@ -117,11 +117,11 @@ export interface PlanSources {
 }
 
 /** Who gets told about a plan change: client users on the project (DocumentRepository.audience). */
-export interface PlanAudience {
+interface PlanAudience {
     audience(projectId: string): Promise<string[]>;
 }
 
-export interface PlanNotifier {
+interface PlanNotifier {
     notify(from: NotificationSender, event: NotificationEvent): Promise<unknown>;
 }
 
@@ -724,7 +724,7 @@ export class PlanService {
         if (summary?.chosenNotProject) return fail("not_project", "These documents don't describe a project. Start from a typical plan, or plan manually?");
         const grounded = Boolean(summary && summary.parts.some((p) => p.value));
         const [requirements, owners] = await Promise.all([this.plans.requirements(projectId), this.plans.ownerChoices(projectId)]);
-        const { calendar, holidays } = PlanService.calendarFor(ctx.company.settings);
+        const { calendar } = PlanService.calendarFor(ctx.company.settings);
         const startDay = calendar.nextWorkingDay(toDay(request.startDate));
         const endDay = project.endDate ? toDay(project.endDate) : null;
         const available = endDay && endDay > startDay ? calendar.index(endDay) - calendar.index(startDay) + 1 : null;
