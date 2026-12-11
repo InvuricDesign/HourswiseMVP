@@ -58,7 +58,8 @@ export const ScopeEditor = ({
         });
     };
 
-    const tool = "flex size-8 items-center justify-center rounded-md text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary disabled:opacity-40";
+    const tool =
+        "flex size-8 items-center justify-center rounded-md text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary disabled:opacity-40";
 
     return (
         <div className="flex flex-col gap-1.5">
@@ -68,7 +69,14 @@ export const ScopeEditor = ({
                     <button type="button" className={tool} onClick={() => toggleLinePrefix("## ")} disabled={preview} aria-label="Heading" title="Heading">
                         <Heading01 className="size-4" />
                     </button>
-                    <button type="button" className={tool} onClick={() => toggleLinePrefix("- ")} disabled={preview} aria-label="Bulleted list" title="Bulleted list">
+                    <button
+                        type="button"
+                        className={tool}
+                        onClick={() => toggleLinePrefix("- ")}
+                        disabled={preview}
+                        aria-label="Bulleted list"
+                        title="Bulleted list"
+                    >
                         <List className="size-4" />
                     </button>
                     <button type="button" className={tool} onClick={bold} disabled={preview} aria-label="Bold" title="Bold">

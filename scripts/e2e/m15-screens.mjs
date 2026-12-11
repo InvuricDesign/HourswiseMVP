@@ -75,7 +75,7 @@ await go(shell + "reports-templates");
 check((await page.getByRole("region", { name: /status|steering|Milestone/ }).count()) === 4, "M15.02: Admins edit the workspace templates");
 check(await seen(page.getByRole("checkbox", { name: "Show Status" })), "sections on or off");
 check(await seen(page.getByRole("button", { name: "Move down" })), "and their order");
-check(await seen(page.getByText("Intro text")) && (await seen(page.getByText("Show the workspace logo"))), "intro text and logo");
+check((await seen(page.getByText("Intro text"))) && (await seen(page.getByText("Show the workspace logo"))), "intro text and logo");
 await go(shell + "reports-empty");
 check(await seen(page.getByText("No reports yet")), "workspace Reports has an empty state");
 
@@ -92,7 +92,13 @@ check(
 const delays = page.getByRole("region", { name: "Recurring delays" });
 check(await seen(delays.getByText(/Design: 6 of 10 finished late/)), "M15.05 AC: Recurring delays names Design");
 await delays.getByRole("button", { name: /Show the data/ }).click();
-check((await delays.getByRole("list", { name: /Data behind/ }).getByRole("link").count()) === 6, "with the tasks behind it, each linked");
+check(
+    (await delays
+        .getByRole("list", { name: /Data behind/ })
+        .getByRole("link")
+        .count()) === 6,
+    "with the tasks behind it, each linked",
+);
 check(await seen(delays.getByRole("button", { name: "Add to report" })), "Add to report puts an insight into a chosen report");
 check(await seen(page.getByText("No insight is about an individual person")), "no insights about individual people");
 await go(shell + "project-insights-early");

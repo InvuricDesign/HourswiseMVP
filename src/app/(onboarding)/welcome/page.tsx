@@ -15,13 +15,22 @@ export const metadata: Metadata = { title: "Set up your workspace" };
 export default async function WelcomePage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
     const { new: creatingAnother } = await searchParams;
     const { user, services } = await requireVerifiedUser();
-    const [memberships, draft, requests] = await Promise.all([services.workspaces.memberships(), services.workspaces.loadDraft(), services.workspaces.myJoinRequests()]);
+    const [memberships, draft, requests] = await Promise.all([
+        services.workspaces.memberships(),
+        services.workspaces.loadDraft(),
+        services.workspaces.myJoinRequests(),
+    ]);
 
     if (memberships.length > 0 && !creatingAnother) redirect("/start");
 
     // The latest request decides the screen: waiting, or told it was declined or expired (once, until they move on).
     const latest = requests[0];
-    if (!creatingAnother && latest && !draft && (latest.status === "pending" || ((latest.status === "declined" || latest.status === "expired") && memberships.length === 0))) {
+    if (
+        !creatingAnother &&
+        latest &&
+        !draft &&
+        (latest.status === "pending" || ((latest.status === "declined" || latest.status === "expired") && memberships.length === 0))
+    ) {
         return <JoinRequestStatus request={latest} email={user.email} />;
     }
 

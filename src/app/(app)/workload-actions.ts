@@ -30,7 +30,9 @@ export async function reassignAction(projectId: string, itemIds: string[], toUse
     return { ok: true, message: `${r.data.moved === 1 ? "Reassigned" : `${r.data.moved} items reassigned`}. The previous and new owner were told.` };
 }
 
-export async function suggestFixesAction(projectId: string): Promise<({ ok: true; suggestions: Suggestion[]; message: string | null } | { ok: false; message: string; aiUnavailable?: boolean })> {
+export async function suggestFixesAction(
+    projectId: string,
+): Promise<{ ok: true; suggestions: Suggestion[]; message: string | null } | { ok: false; message: string; aiUnavailable?: boolean }> {
     if (!uuid.safeParse(projectId).success) return bad as { ok: false; message: string };
     const { user, company, services, members } = await projectMembers(projectId);
     const r = await services.workload.suggest({ user, company }, projectId, members);

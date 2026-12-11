@@ -21,7 +21,13 @@ const REASONS: Record<string, string> = {
 };
 
 async function land(outcome: InvitationOutcome & { ok: true }): Promise<never> {
-    (await cookies()).set(WORKSPACE_COOKIE, outcome.companyId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 400 * 24 * 3600 });
+    (await cookies()).set(WORKSPACE_COOKIE, outcome.companyId, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 400 * 24 * 3600,
+    });
     revalidatePath("/", "layout");
     redirect(outcome.kind === "client" ? "/portal" : "/home");
 }

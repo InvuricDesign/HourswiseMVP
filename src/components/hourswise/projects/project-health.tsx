@@ -17,7 +17,13 @@ const TONE: Record<HealthLevel, { dot: string; pill: string }> = {
 
 /** The health pill used on the overview, the Projects list and Home. */
 export const HealthPill = ({ level, size = "md" }: { level: HealthLevel; size?: "sm" | "md" }) => (
-    <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full font-medium ring-1 ring-inset", TONE[level].pill, size === "sm" ? "px-2 py-0.5 text-xs" : "px-2.5 py-0.5 text-sm")}>
+    <span
+        className={cx(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full font-medium ring-1 ring-inset",
+            TONE[level].pill,
+            size === "sm" ? "px-2 py-0.5 text-xs" : "px-2.5 py-0.5 text-sm",
+        )}
+    >
         <span className={cx("size-1.5 rounded-full", TONE[level].dot)} />
         {HEALTH_LABEL[level]}
     </span>
@@ -61,7 +67,9 @@ export const HealthCard = ({ projectId, health, note, canNote }: { projectId: st
                     </a>
                 </p>
             ) : health.reasons.length === 0 ? (
-                <p className="mt-3 text-sm text-tertiary">{health.startsIn !== null ? `Starts in ${health.startsIn} day${health.startsIn === 1 ? "" : "s"}. ` : ""}Nothing is flagged.</p>
+                <p className="mt-3 text-sm text-tertiary">
+                    {health.startsIn !== null ? `Starts in ${health.startsIn} day${health.startsIn === 1 ? "" : "s"}. ` : ""}Nothing is flagged.
+                </p>
             ) : (
                 <ul className="mt-3 flex flex-col gap-1">
                     {health.reasons.map((r) => (
@@ -98,7 +106,7 @@ export const HealthCard = ({ projectId, health, note, canNote }: { projectId: st
                             autoFocus
                             onChange={(e) => setText(e.target.value)}
                             placeholder="For example: Client agreed the new date on a call"
-                            className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand"
+                            className="w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
                         />
                         <p className="text-xs text-quaternary">Shown beside health. It doesn't change the calculated health.</p>
                         <div className="flex gap-2">
@@ -125,13 +133,21 @@ export const HealthCard = ({ projectId, health, note, canNote }: { projectId: st
                             </span>
                         </p>
                         {canNote && (
-                            <button type="button" onClick={() => setEditing(true)} className="shrink-0 text-sm font-semibold text-brand-secondary hover:underline">
+                            <button
+                                type="button"
+                                onClick={() => setEditing(true)}
+                                className="shrink-0 text-sm font-semibold text-brand-secondary hover:underline"
+                            >
                                 Edit
                             </button>
                         )}
                     </div>
                 ) : canNote ? (
-                    <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary transition hover:text-secondary">
+                    <button
+                        type="button"
+                        onClick={() => setEditing(true)}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary transition hover:text-secondary"
+                    >
                         <Edit05 className="size-4" /> Add a note on health
                     </button>
                 ) : (
@@ -188,7 +204,11 @@ export const ProgressCard = ({ projectId, health }: { projectId: string; health:
     );
 };
 
-const STATE = { on_time: { label: "On time", cls: "text-success-primary" }, at_risk: { label: "At risk", cls: "text-warning-primary" }, late: { label: "Late", cls: "text-error-primary" } } as const;
+const STATE = {
+    on_time: { label: "On time", cls: "text-success-primary" },
+    at_risk: { label: "At risk", cls: "text-warning-primary" },
+    late: { label: "Late", cls: "text-error-primary" },
+} as const;
 
 /** The next 3 milestones with date, owner and on time, at risk or late. */
 export const MilestonesCard = ({ projectId, health, owners }: { projectId: string; health: HealthView; owners: Record<string, string> }) => (
@@ -205,7 +225,10 @@ export const MilestonesCard = ({ projectId, health, owners }: { projectId: strin
             <ul className="-mx-2 flex flex-col">
                 {health.nextMilestones.map((m) => (
                     <li key={m.id}>
-                        <a href={`/projects/${projectId}/plan?item=${m.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-primary_hover">
+                        <a
+                            href={`/projects/${projectId}/plan?item=${m.id}`}
+                            className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-primary_hover"
+                        >
                             <Flag05 className="size-4 shrink-0 text-fg-quaternary" />
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate font-medium text-primary">{m.title}</span>

@@ -56,7 +56,10 @@ export const RequirementsTab = ({ data }: { data: DocumentsData }) => {
                     <button
                         type="button"
                         onClick={() => setOnlyUncovered((v) => !v && cov.without.length > 0)}
-                        className={cx("text-sm font-semibold transition", cov.without.length ? "text-brand-secondary hover:text-brand-secondary_hover" : "text-success-primary")}
+                        className={cx(
+                            "text-sm font-semibold transition",
+                            cov.without.length ? "text-brand-secondary hover:text-brand-secondary_hover" : "text-success-primary",
+                        )}
                         aria-pressed={onlyUncovered}
                     >
                         {onlyUncovered ? `Showing the ${cov.without.length} without tasks. Show all` : cov.line}
@@ -119,7 +122,14 @@ const AddRequirement = ({ data, onClose }: { data: DocumentsData; onClose: () =>
     return (
         <div className="flex hw-rise flex-col gap-3 rounded-xl border border-secondary p-4">
             <div className="flex flex-wrap items-center gap-3">
-                <Input aria-label="Requirement" className="min-w-72 flex-1" value={statement} onChange={setStatement} placeholder="e.g. Technicians can work offline for a full shift" autoFocus />
+                <Input
+                    aria-label="Requirement"
+                    className="min-w-72 flex-1"
+                    value={statement}
+                    onChange={setStatement}
+                    placeholder="e.g. Technicians can work offline for a full shift"
+                    autoFocus
+                />
                 <Select value={priority} onChange={(v) => setPriority(v as Priority)} options={PRIORITY_OPTIONS} className="w-32" />
                 <Button size="sm" color="secondary" onClick={onClose}>
                     Cancel
@@ -202,11 +212,23 @@ const RequirementRow = ({ data, req }: { data: DocumentsData; req: Requirement }
                 </p>
                 {req.suggested && data.canWork && (
                     <div className="mt-2 flex gap-2">
-                        <Button size="sm" color="secondary" iconLeading={Check} isDisabled={pending} onClick={() => run(() => updateRequirementAction(data.projectId, req.id, { suggested: false }))}>
+                        <Button
+                            size="sm"
+                            color="secondary"
+                            iconLeading={Check}
+                            isDisabled={pending}
+                            onClick={() => run(() => updateRequirementAction(data.projectId, req.id, { suggested: false }))}
+                        >
                             Keep
                         </Button>
                         {data.isPm && (
-                            <Button size="sm" color="tertiary" iconLeading={Trash01} isDisabled={pending} onClick={() => run(() => removeRequirementAction(data.projectId, req.id))}>
+                            <Button
+                                size="sm"
+                                color="tertiary"
+                                iconLeading={Trash01}
+                                isDisabled={pending}
+                                onClick={() => run(() => removeRequirementAction(data.projectId, req.id))}
+                            >
                                 Remove
                             </Button>
                         )}
@@ -242,7 +264,12 @@ const RequirementRow = ({ data, req }: { data: DocumentsData; req: Requirement }
                         <Chip key={i.id} className="bg-secondary text-secondary ring-secondary">
                             {i.title}
                             {data.canWork && (
-                                <button type="button" aria-label={`Unlink ${i.title}`} disabled={pending} onClick={() => run(() => linkTaskAction(data.projectId, req.id, i.id, false))}>
+                                <button
+                                    type="button"
+                                    aria-label={`Unlink ${i.title}`}
+                                    disabled={pending}
+                                    onClick={() => run(() => linkTaskAction(data.projectId, req.id, i.id, false))}
+                                >
                                     <XClose className="size-3" />
                                 </button>
                             )}

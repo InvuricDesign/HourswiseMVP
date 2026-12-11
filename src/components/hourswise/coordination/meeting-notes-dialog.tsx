@@ -330,9 +330,7 @@ export const MeetingNotesDialog = ({
                     <Plus className="size-4" /> Add a decision
                 </button>
             </section>
-            {people.some((p) => p.role === "client") && (
-                <p className="text-xs text-quaternary">Actions you give a client person go to their client portal.</p>
-            )}
+            {people.some((p) => p.role === "client") && <p className="text-xs text-quaternary">Actions you give a client person go to their client portal.</p>}
         </Sheet>
     );
 };

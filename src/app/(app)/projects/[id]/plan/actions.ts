@@ -2,8 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { type BaselineDecision, type ChangeOutcome, decisionSchema, draftRequestSchema, planItemInputSchema, planItemPatchSchema } from "@/server/services/plan-service";
 import type { Result } from "@/server/result";
+import {
+    type BaselineDecision,
+    type ChangeOutcome,
+    decisionSchema,
+    draftRequestSchema,
+    planItemInputSchema,
+    planItemPatchSchema,
+} from "@/server/services/plan-service";
 import { requireWorkspace } from "@/server/session";
 
 /**
@@ -31,7 +38,9 @@ const answer = (projectId: string, r: Result<ChangeOutcome & { id?: string; shif
     const flagged = r.data.flagged;
     const message =
         r.data.message ??
-        (flagged > 0 ? `${flagged} item${flagged > 1 ? "s now start" : " now starts"} before the work ${flagged > 1 ? "they wait" : "it waits"} on. Use Shift dependents to move ${flagged > 1 ? "them" : "it"}.` : fallback);
+        (flagged > 0
+            ? `${flagged} item${flagged > 1 ? "s now start" : " now starts"} before the work ${flagged > 1 ? "they wait" : "it waits"} on. Use Shift dependents to move ${flagged > 1 ? "them" : "it"}.`
+            : fallback);
     return { ok: true, message, id: r.data.id, flagged, version: r.data.version };
 };
 
@@ -76,7 +85,12 @@ export async function movePlanItemAction(projectId: string, itemId: string, pare
     return answer(projectId, await services.plans.moveItem(c, projectId, itemId, { parentId, index: Math.max(0, Math.floor(Number(index) || 0)) }));
 }
 
-export async function deletePlanItemAction(projectId: string, itemId: string, children: { moveTo: string } | "delete" | null = null, decision: unknown = null): Promise<PlanActionResult> {
+export async function deletePlanItemAction(
+    projectId: string,
+    itemId: string,
+    children: { moveTo: string } | "delete" | null = null,
+    decision: unknown = null,
+): Promise<PlanActionResult> {
     const { c, services } = await ctx();
     const d = parseDecision(decision);
     if (d && "error" in d) return { ok: false, message: d.error };

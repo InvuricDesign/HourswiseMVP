@@ -11,7 +11,13 @@ export const metadata: Metadata = { title: "New project" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function ProjectSetupPage({ params, searchParams }: { params: Promise<{ draftId: string }>; searchParams: Promise<{ step?: string; skipped?: string }> }) {
+export default async function ProjectSetupPage({
+    params,
+    searchParams,
+}: {
+    params: Promise<{ draftId: string }>;
+    searchParams: Promise<{ step?: string; skipped?: string }>;
+}) {
     const [{ draftId }, { step, skipped }] = await Promise.all([params, searchParams]);
     if (!UUID.test(draftId)) notFound();
     const { user, company, config, services } = await requireWorkspace();

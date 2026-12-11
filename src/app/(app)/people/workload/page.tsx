@@ -30,7 +30,12 @@ export default async function PeopleWorkloadPage({ searchParams }: { searchParam
     const count = weeks === "8" ? 8 : 4;
     const view = await services.workload.forPeople(company, people, count);
     return (
-        <PageFrame title="Workload" description={wide ? "Everyone's booked hours per week across all projects." : "The people on projects you lead, with their load across all their projects."}>
+        <PageFrame
+            title="Workload"
+            description={
+                wide ? "Everyone's booked hours per week across all projects." : "The people on projects you lead, with their load across all their projects."
+            }
+        >
             <WorkloadScreen view={view} weekCount={count} baseHref="/people/workload" />
         </PageFrame>
     );
