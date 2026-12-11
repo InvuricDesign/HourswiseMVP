@@ -7,12 +7,12 @@ Items that now pass are ticked there with "verified at close out". What is left 
 
 | # | Item | What it unlocks |
 | --- | --- | --- |
-| A1 | Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` on the Mac (from Supabase, Project settings, API). Never pasted in chat. | Scheduled jobs: check-ins sent, reminders, Missed, end of day summaries, digests, client action reminders, join request and deletion emails, the 30 day purge, invited accounts created already verified (M01.06, M01.09, M02.07, M08, M13, M14). |
+| A1 | Done 11 Dec 2026. Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` on the Mac (from Supabase, Project settings, API). Never pasted in chat. | Scheduled jobs: check-ins sent, reminders, Missed, end of day summaries, digests, client action reminders, join request and deletion emails, the 30 day purge, invited accounts created already verified (M01.06, M01.09, M02.07, M08, M13, M14). |
 | A2 | Email: verify `notify.hourswise.com` in Resend, add `RESEND_API_KEY`, point Supabase Auth's email (SMTP) at Resend, set Supabase "Email OTP expiration" to 24 hours. | Every email: verification, reset, invites, notifications, digests, escalations, report PDFs, acceptance and handover, upgrade requests (M01 to M19). |
-| A3 | Add `JOBS_SECRET` and `CHECK_IN_LINK_SECRET` (any long random text). | The scheduler's call and check-in email links stay private. |
+| A3 | Done 11 Dec 2026. Add `JOBS_SECRET` and `CHECK_IN_LINK_SECRET` (any long random text). | The scheduler's call and check-in email links stay private. |
 | A4 | Make sure `support@hourswise.com` is a real mailbox (or set `NEXT_PUBLIC_SUPPORT_EMAIL`). | Contact support and Request an upgrade (M19.03). |
 | A5 | Terms and privacy pages: write them, then set `NEXT_PUBLIC_TERMS_URL` and `NEXT_PUBLIC_PRIVACY_URL`. | The Sign up line links them (M01.01). |
-| A6 | Decide the Free plan's AI credits per period and storage, then set them in `/hourswise-admin` or the plans data. | M19.01 (both open in the spec, unlimited today). |
+| A6 | Free plan's AI credits and storage. Done 11 Dec 2026: 50 credits per month and 1 GB, in the plans data (review at launch). | M19.01. |
 | A7 | Before launch: put Invuric Technologies' active projects back to the plan's limit (raised to 10 for testing), in `/hourswise-admin`. | A fair Free plan for your own workspace. |
 | A8 | Live AI check on the Mac (build plan step 4). Done 8 Dec 2026: 14 features, 76 of 76 checks after fixes. | M15.01, M15.05, M16.04, M17.01, M17.03, M17.05 and the other Spec C and D AI features. |
 | A9 | Human testing with a second person and a client account (build plan step 6). | The "waiting on a second real person" list and every "human testing" item in the deferred list. |
