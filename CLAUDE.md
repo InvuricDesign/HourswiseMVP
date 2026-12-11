@@ -251,6 +251,7 @@ Untitled UI React (React 19, Tailwind CSS v4, React Aria) is the skeleton. The l
 
 **Code rules**
 - Use existing components from `src/components/base` and `src/components/application` before writing new ones; restyle them where the locked look needs it.
+- Page headings use `PageTitle`; switching between views of one page uses `SegmentedLinks`. A service with an injected clock works out today with `todayIn(zone, this.now())`. Hygiene notes and what was left for engineering: `docs/code-hygiene.md`.
 - Use semantic token classes (`text-primary`, `bg-secondary`, `border-secondary`, `bg-brand-solid`), never raw hex values (the logo file is the only exception).
 - Imports from `react-aria-components` are prefixed `Aria*`.
 - All files are kebab-case. Icons come from `@untitledui/icons`.
