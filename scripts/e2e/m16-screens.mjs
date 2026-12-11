@@ -28,7 +28,9 @@ const dialog = () => page.getByRole("dialog");
 await go(shell + "quality");
 check(await seen(page.getByRole("link", { name: "Quality" })), "projects have a Quality section");
 check(
-    (await seen(page.getByRole("link", { name: /Defects/ }))) && (await seen(page.getByRole("link", { name: /Test plans/ }))) && (await seen(page.getByRole("link", { name: /Demos/ }))),
+    (await seen(page.getByRole("link", { name: /Defects/ }))) &&
+        (await seen(page.getByRole("link", { name: /Test plans/ }))) &&
+        (await seen(page.getByRole("link", { name: /Demos/ }))),
     "Quality has Defects, Test plans and Demos tabs",
 );
 check(await seen(page.getByText("Critical open")), "M16.01: counts by severity");
@@ -41,7 +43,9 @@ check(await seen(dialog().getByText("The client reported this. Accept it")), "a 
 await page.keyboard.press("Escape");
 await page.getByRole("button", { name: "New defect" }).click();
 check(
-    (await seen(dialog().getByText("Steps to reproduce"))) && (await seen(dialog().getByText("Expected result"))) && (await seen(dialog().getByText("Severity"))),
+    (await seen(dialog().getByText("Steps to reproduce"))) &&
+        (await seen(dialog().getByText("Expected result"))) &&
+        (await seen(dialog().getByText("Severity"))),
     "M16.01: new defect has steps, expected and actual, severity, links and owner",
 );
 await page.keyboard.press("Escape");
@@ -55,7 +59,9 @@ check(await seen(page.getByRole("button", { name: "Draft test cases" }).first())
 check(await seen(page.getByText("Failed in the latest run")), "a failed case is listed with its defect");
 await page.getByRole("button", { name: "Run tests" }).first().click();
 check(await seen(dialog().getByRole("radiogroup", { name: /Result for/ })), "M16.04: a run marks each case Pass, Fail or Blocked");
-await dialog().getByRole("button", { name: /Record run/ }).click();
+await dialog()
+    .getByRole("button", { name: /Record run/ })
+    .click();
 check(await seen(dialog().getByText("Mark every test case")), "every case must be marked");
 await page.keyboard.press("Escape");
 await page.getByRole("button", { name: "Evidence" }).first().click();

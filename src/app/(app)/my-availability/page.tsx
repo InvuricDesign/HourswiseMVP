@@ -12,11 +12,19 @@ export const metadata: Metadata = { title: "Availability and leave" };
 export default async function AvailabilityPage({ searchParams }: { searchParams: Promise<{ person?: string }> }) {
     const { person } = await searchParams;
     const { user, company, config, services } = await requireWorkspace();
-    const directory = company.role === "member" && !(await services.projects.rows(company.id)).some((p) => p.pmIds.includes(user.id)) ? null : await services.people.directory(company.id);
+    const directory =
+        company.role === "member" && !(await services.projects.rows(company.id)).some((p) => p.pmIds.includes(user.id))
+            ? null
+            : await services.people.directory(company.id);
     const me = directory?.members.find((m) => m.userId === user.id);
     const led = new Set((me?.projects ?? []).filter((p) => p.role === "pm").map((p) => p.id));
     const people = (directory?.members ?? [])
-        .filter((m) => m.status === "active" && m.role !== "leadership" && (m.userId === user.id || company.role === "admin" || m.projects.some((p) => led.has(p.id) && p.role !== "client")))
+        .filter(
+            (m) =>
+                m.status === "active" &&
+                m.role !== "leadership" &&
+                (m.userId === user.id || company.role === "admin" || m.projects.some((p) => led.has(p.id) && p.role !== "client")),
+        )
         .map((m) => ({ userId: m.userId, name: m.name ?? m.email }));
     const target = person && people.some((p) => p.userId === person) ? person : user.id;
     const [availability, leave] = await Promise.all([

@@ -285,7 +285,10 @@ export async function confirmReceivedAction(actionId: string): Promise<Done> {
 const questionsSchema = z.object({
     ownerId: uuid,
     dueDate: day.nullable().default(null),
-    questions: z.array(z.object({ gapId: uuid, question: z.string().trim().min(1, "Write each question.").max(1000) })).min(1, "Pick at least one question.").max(40),
+    questions: z
+        .array(z.object({ gapId: uuid, question: z.string().trim().min(1, "Write each question.").max(1000) }))
+        .min(1, "Pick at least one question.")
+        .max(40),
 });
 
 export async function sendQuestionsAction(projectId: string, input: unknown): Promise<Done> {

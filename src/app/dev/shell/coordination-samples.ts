@@ -41,7 +41,16 @@ const actions: ActionItem[] = [
         logEntryId: "m1",
         sourceQuote: "Priya to send revised wireframes by Friday",
     }),
-    action({ id: "a2", title: "Upload the brand assets", ownerId: U.charito, dueDate: add(2), source: "meeting", logEntryId: "m1", forClient: true, kind: "upload" }),
+    action({
+        id: "a2",
+        title: "Upload the brand assets",
+        ownerId: U.charito,
+        dueDate: add(2),
+        source: "meeting",
+        logEntryId: "m1",
+        forClient: true,
+        kind: "upload",
+    }),
     action({
         id: "a5",
         title: "Test accounts for the staging app",

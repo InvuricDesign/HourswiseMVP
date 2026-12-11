@@ -2,8 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { archiveAction, deleteProjectAction, saveDetailsAction, saveHealthSettingsAction, setBudgetVisibilityAction, setClientStatusHiddenAction } from "@/app/(app)/projects/[id]/edit/actions";
-import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS, type BudgetVisibility } from "@/server/domain/project";
+import {
+    archiveAction,
+    deleteProjectAction,
+    saveDetailsAction,
+    saveHealthSettingsAction,
+    setBudgetVisibilityAction,
+    setClientStatusHiddenAction,
+} from "@/app/(app)/projects/[id]/edit/actions";
 import { Button } from "@/components/base/buttons/button";
 import { Toggle } from "@/components/base/toggle/toggle";
 import { FormAlert } from "@/components/hourswise/forms";
@@ -11,6 +17,7 @@ import { Sheet } from "@/components/hourswise/people/people-kit";
 import { DecisionDialog, type PendingDecision } from "@/components/hourswise/plan/plan-dialogs";
 import { DetailsFields, type DetailsValues } from "@/components/hourswise/projects/details-fields";
 import type { HealthSettings } from "@/server/domain/health";
+import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS, type BudgetVisibility } from "@/server/domain/project";
 
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
 
@@ -114,7 +121,11 @@ export const HealthSettingsForm = ({ projectId, initial, preview = false }: { pr
         { key: "notStartedDays", label: "A task not started is flagged this long after its start date", unit: "working days", min: 1, max: 30 },
     ];
     return (
-        <Section id="health" title="Health rules" description="When this project shows At risk or Off track. The PM can't set health by hand; these thresholds decide it.">
+        <Section
+            id="health"
+            title="Health rules"
+            description="When this project shows At risk or Off track. The PM can't set health by hand; these thresholds decide it."
+        >
             {msg && (
                 <div className="mb-3">
                     <FormAlert tone={msg.tone}>{msg.text}</FormAlert>
@@ -130,7 +141,7 @@ export const HealthSettingsForm = ({ projectId, initial, preview = false }: { pr
                             max={r.max}
                             value={v[r.key]}
                             onChange={(e) => setV((c) => ({ ...c, [r.key]: Number(e.target.value) }))}
-                            className="h-9 w-20 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand"
+                            className="h-9 w-20 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
                         />
                         <span className="w-24 text-tertiary">{r.unit}</span>
                     </label>
@@ -145,7 +156,9 @@ export const HealthSettingsForm = ({ projectId, initial, preview = false }: { pr
                         start(async () => {
                             if (preview) return setMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
                             const r = await saveHealthSettingsAction(projectId, v).catch(() => unreachable);
-                            setMsg(r.ok ? { tone: "success", text: "Health rules saved." } : { tone: "error", text: "message" in r ? r.message : "Try again." });
+                            setMsg(
+                                r.ok ? { tone: "success", text: "Health rules saved." } : { tone: "error", text: "message" in r ? r.message : "Try again." },
+                            );
                         })
                     }
                 >
@@ -162,7 +175,11 @@ export const ClientStatusForm = ({ projectId, hidden, preview = false }: { proje
     const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
     return (
-        <Section id="client-portal" title="Client portal" description="Client users see a simple status (On track, Needs attention, Delayed) with the reasons in plain words. Turn it off to show only what's planned and done.">
+        <Section
+            id="client-portal"
+            title="Client portal"
+            description="Client users see a simple status (On track, Needs attention, Delayed) with the reasons in plain words. Turn it off to show only what's planned and done."
+        >
             {msg && (
                 <div className="mb-3">
                     <FormAlert tone={msg.tone}>{msg.text}</FormAlert>
@@ -177,7 +194,11 @@ export const ClientStatusForm = ({ projectId, hidden, preview = false }: { proje
                         if (preview) return setMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
                         const r = await setClientStatusHiddenAction(projectId, !show).catch(() => unreachable);
                         if (r.ok) setV(show);
-                        setMsg(r.ok ? { tone: "success", text: show ? "Clients see the status again." : "The status is hidden from clients." } : { tone: "error", text: "message" in r ? r.message : "Try again." });
+                        setMsg(
+                            r.ok
+                                ? { tone: "success", text: show ? "Clients see the status again." : "The status is hidden from clients." }
+                                : { tone: "error", text: "message" in r ? r.message : "Try again." },
+                        );
                     })
                 }
             />
@@ -186,13 +207,27 @@ export const ClientStatusForm = ({ projectId, hidden, preview = false }: { proje
 };
 
 /** Who sees this project's budget (8 Dec 2026). Only people who already see it can change it. */
-export const BudgetAccessForm = ({ projectId, value, workspaceDefault, preview = false }: { projectId: string; value: BudgetVisibility | null; workspaceDefault: BudgetVisibility; preview?: boolean }) => {
+export const BudgetAccessForm = ({
+    projectId,
+    value,
+    workspaceDefault,
+    preview = false,
+}: {
+    projectId: string;
+    value: BudgetVisibility | null;
+    workspaceDefault: BudgetVisibility;
+    preview?: boolean;
+}) => {
     const [v, setV] = useState<string>(value ?? "");
     const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
     const [pending, start] = useTransition();
     const shown = (v || workspaceDefault) as BudgetVisibility;
     return (
-        <Section id="budget-access" title="Who sees the budget" description="Admins and Leadership always see it. Client users never do. This also decides who sees restricted documents.">
+        <Section
+            id="budget-access"
+            title="Who sees the budget"
+            description="Admins and Leadership always see it. Client users never do. This also decides who sees restricted documents."
+        >
             {msg && (
                 <div className="mb-3">
                     <FormAlert tone={msg.tone}>{msg.text}</FormAlert>
@@ -204,7 +239,7 @@ export const BudgetAccessForm = ({ projectId, value, workspaceDefault, preview =
                     <select
                         value={v}
                         onChange={(e) => setV(e.target.value)}
-                        className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand"
+                        className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
                     >
                         <option value="">Workspace default ({BUDGET_VISIBILITY_LABELS[workspaceDefault].label})</option>
                         {BUDGET_VISIBILITY.map((k) => (
@@ -235,7 +270,17 @@ export const BudgetAccessForm = ({ projectId, value, workspaceDefault, preview =
 };
 
 /** Archive, restore and delete (M05.10). PMs and Admins only. */
-export const DangerZone = ({ projectId, projectName, archived, preview = false }: { projectId: string; projectName: string; archived: boolean; preview?: boolean }) => {
+export const DangerZone = ({
+    projectId,
+    projectName,
+    archived,
+    preview = false,
+}: {
+    projectId: string;
+    projectName: string;
+    archived: boolean;
+    preview?: boolean;
+}) => {
     const router = useRouter();
     const [error, setError] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -262,7 +307,11 @@ export const DangerZone = ({ projectId, projectName, archived, preview = false }
         });
 
     return (
-        <Section id="danger" title="Archive or delete" description="Finished projects go through closure once it is available. Archive pauses a project; delete removes one made by mistake.">
+        <Section
+            id="danger"
+            title="Archive or delete"
+            description="Finished projects go through closure once it is available. Archive pauses a project; delete removes one made by mistake."
+        >
             {error && !confirmDelete && (
                 <div className="mb-3">
                     <FormAlert>{error}</FormAlert>
@@ -278,14 +327,21 @@ export const DangerZone = ({ projectId, projectName, archived, preview = false }
                                 : "It becomes read only and moves to the Archived tab. Client users can still read it. You can restore it any time."}
                         </p>
                     </div>
-                    <Button size="sm" color="secondary" isLoading={pending && !confirmDelete} onClick={() => (archived ? archive(true) : setConfirmArchive(true))}>
+                    <Button
+                        size="sm"
+                        color="secondary"
+                        isLoading={pending && !confirmDelete}
+                        onClick={() => (archived ? archive(true) : setConfirmArchive(true))}
+                    >
                         {archived ? "Restore" : "Archive"}
                     </Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 py-3 last:pb-0">
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-primary">Delete this project</p>
-                        <p className="text-sm text-tertiary">It disappears for everyone, including client users. An Admin can restore it for 30 days, then it is removed for good.</p>
+                        <p className="text-sm text-tertiary">
+                            It disappears for everyone, including client users. An Admin can restore it for 30 days, then it is removed for good.
+                        </p>
                     </div>
                     <Button size="sm" color="primary-destructive" onClick={() => setConfirmDelete(true)}>
                         Delete
@@ -342,7 +398,7 @@ export const DangerZone = ({ projectId, projectName, archived, preview = false }
                         autoFocus
                         onChange={(e) => setTyped(e.target.value)}
                         aria-label="Type the project name to confirm"
-                        className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand"
+                        className="h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
                     />
                 </label>
             </Sheet>

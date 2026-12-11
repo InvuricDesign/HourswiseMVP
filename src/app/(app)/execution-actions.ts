@@ -33,12 +33,17 @@ const progressSchema = z.object({
 
 export async function updateProgressAction(itemId: string, input: unknown): Promise<Done> {
     const parsed = progressSchema.safeParse(input);
-    if (!uuid.safeParse(itemId).success || !parsed.success) return parsed.success ? bad : { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
+    if (!uuid.safeParse(itemId).success || !parsed.success)
+        return parsed.success ? bad : { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
     const { user, company, services } = await requireWorkspace();
     const r = await services.progress.update({ user, company }, itemId, parsed.data);
     if (!r.ok) return { ok: false, message: r.error.message };
     revalidatePath("/", "layout");
-    return { ok: true, id: r.data.blockerId ?? undefined, message: r.data.blockerId ? "Marked Blocked. A blocker was raised and your PM was told." : undefined };
+    return {
+        ok: true,
+        id: r.data.blockerId ?? undefined,
+        message: r.data.blockerId ? "Marked Blocked. A blocker was raised and your PM was told." : undefined,
+    };
 }
 
 const riskSchema = z.object({
@@ -58,7 +63,8 @@ const riskSchema = z.object({
 
 export async function raiseRiskAction(projectId: string, input: unknown): Promise<Done> {
     const parsed = riskSchema.safeParse(input);
-    if (!uuid.safeParse(projectId).success || !parsed.success) return parsed.success ? bad : { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
+    if (!uuid.safeParse(projectId).success || !parsed.success)
+        return parsed.success ? bad : { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
     const { user, company, services } = await requireWorkspace();
     const r = await services.risks.raise({ user, company }, projectId, { ...parsed.data, targetDate: parsed.data.targetDate || null });
     if (!r.ok) return { ok: false, message: r.error.message };
@@ -68,7 +74,8 @@ export async function raiseRiskAction(projectId: string, input: unknown): Promis
 
 export async function updateRiskAction(projectId: string, riskId: string, input: unknown): Promise<Done> {
     const parsed = riskSchema.partial().omit({ type: true }).safeParse(input);
-    if (!uuid.safeParse(riskId).success || !parsed.success) return parsed.success ? bad : { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
+    if (!uuid.safeParse(riskId).success || !parsed.success)
+        return parsed.success ? bad : { ok: false, message: parsed.error.issues[0]?.message ?? bad.message };
     const { user, company, services } = await requireWorkspace();
     const patch = { ...parsed.data, targetDate: parsed.data.targetDate === "" ? null : parsed.data.targetDate };
     const r = await services.risks.update({ user, company }, riskId, patch);
@@ -124,7 +131,14 @@ export async function saveAvailabilityAction(input: unknown): Promise<Done> {
     return { ok: true };
 }
 
-const leaveSchema = z.object({ userId: uuid, fromDate: iso, toDate: iso, halfDay: z.boolean(), kind: z.enum(LEAVE_KINDS), note: z.string().trim().max(300).nullable() });
+const leaveSchema = z.object({
+    userId: uuid,
+    fromDate: iso,
+    toDate: iso,
+    halfDay: z.boolean(),
+    kind: z.enum(LEAVE_KINDS),
+    note: z.string().trim().max(300).nullable(),
+});
 
 export async function addLeaveAction(input: unknown): Promise<Done> {
     const parsed = leaveSchema.safeParse(input);
@@ -133,7 +147,13 @@ export async function addLeaveAction(input: unknown): Promise<Done> {
     const r = await services.availability.addLeave({ user, company }, { ...parsed.data, note: parsed.data.note || null });
     if (!r.ok) return { ok: false, message: r.error.message };
     revalidatePath("/", "layout");
-    return { ok: true, id: r.data.id, message: r.data.dueTasks ? `Saved. ${r.data.dueTasks} task${r.data.dueTasks > 1 ? "s are" : " is"} due during this time; the PM${r.data.dueTasks > 1 ? "s were" : " was"} told.` : "Saved." };
+    return {
+        ok: true,
+        id: r.data.id,
+        message: r.data.dueTasks
+            ? `Saved. ${r.data.dueTasks} task${r.data.dueTasks > 1 ? "s are" : " is"} due during this time; the PM${r.data.dueTasks > 1 ? "s were" : " was"} told.`
+            : "Saved.",
+    };
 }
 
 export async function removeLeaveAction(leaveId: string): Promise<Done> {

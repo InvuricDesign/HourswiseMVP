@@ -11,7 +11,11 @@ export const metadata: Metadata = { title: "Document" };
 export default async function DocumentDetailPage({ params }: { params: Promise<{ id: string; docId: string }> }) {
     const { id, docId } = await params;
     const { user, company, services } = await requireWorkspace();
-    const [project, view, ai] = await Promise.all([services.projects.overview(id), services.documents.view(company, id), services.documents.aiStatus(company.id)]);
+    const [project, view, ai] = await Promise.all([
+        services.projects.overview(id),
+        services.documents.view(company, id),
+        services.documents.aiStatus(company.id),
+    ]);
     const doc = view?.documents.find((d) => d.id === docId);
     if (!project || !view || !doc) notFound();
 
@@ -27,7 +31,14 @@ export default async function DocumentDetailPage({ params }: { params: Promise<{
         <DocumentPage
             projectId={id}
             projectName={project.project.name}
-            doc={{ id: doc.id, title: doc.title, docType: doc.docType, visibility: doc.visibility, fromClient: doc.fromClient, mine: doc.createdBy === user.id }}
+            doc={{
+                id: doc.id,
+                title: doc.title,
+                docType: doc.docType,
+                visibility: doc.visibility,
+                fromClient: doc.fromClient,
+                mine: doc.createdBy === user.id,
+            }}
             versions={doc.versions}
             read={doc.read}
             canWork={company.role !== "leadership"}

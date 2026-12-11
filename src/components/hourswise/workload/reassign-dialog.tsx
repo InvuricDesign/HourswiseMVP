@@ -48,7 +48,12 @@ export const ReassignDialog = ({
         start(async () => {
             if (!to) return setError("Pick who takes it.");
             if (preview) return setError("This is a preview. Nothing is saved.");
-            const r = await reassignAction(projectId, items.map((i) => i.id), to, note.trim() || null).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+            const r = await reassignAction(
+                projectId,
+                items.map((i) => i.id),
+                to,
+                note.trim() || null,
+            ).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
             if (!r.ok) return setError(r.message);
             setTo(null);
             setNote("");
@@ -107,7 +112,13 @@ export const ReassignDialog = ({
             </ul>
             <label className="flex flex-col gap-1.5 text-sm">
                 <span className="font-medium text-secondary">Note (optional)</span>
-                <input className="h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: Rohan is on leave next week" />
+                <input
+                    className="h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand"
+                    maxLength={500}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="For example: Rohan is on leave next week"
+                />
             </label>
         </Sheet>
     );

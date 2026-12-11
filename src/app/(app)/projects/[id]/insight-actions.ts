@@ -51,7 +51,9 @@ export async function dismissStepAction(projectId: string, key: string): Promise
     return r.ok ? { ok: true } : { ok: false, message: r.error.message };
 }
 
-export async function loadThreadAction(projectId: string): Promise<{ ok: true; messages: AssistantMessage[]; ai: { available: boolean; message: string | null } } | Fail> {
+export async function loadThreadAction(
+    projectId: string,
+): Promise<{ ok: true; messages: AssistantMessage[]; ai: { available: boolean; message: string | null } } | Fail> {
     const c = await viewer(projectId);
     if (!c) return unreachable;
     const t = await c.ws.services.insights.thread(projectId, c.v);

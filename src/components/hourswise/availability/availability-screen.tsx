@@ -1,18 +1,19 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Calendar, Plus, Trash01 } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
 import { addLeaveAction, removeLeaveAction, saveAvailabilityAction } from "@/app/(app)/execution-actions";
 import { Button } from "@/components/base/buttons/button";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { FormAlert } from "@/components/hourswise/forms";
 import { WEEKDAYS } from "@/lib/countries";
-import { LEAVE_KINDS, LEAVE_KIND_LABELS, type Availability, type LeaveEntry, type LeaveKind, leaveLabel } from "@/server/domain/availability";
+import { type Availability, LEAVE_KINDS, LEAVE_KIND_LABELS, type LeaveEntry, type LeaveKind, leaveLabel } from "@/server/domain/availability";
 import { cx } from "@/utils/cx";
 
 const DAY_LABEL: Record<(typeof WEEKDAYS)[number], string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
-const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand disabled:bg-disabled_subtle disabled:text-disabled";
+const field =
+    "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand disabled:bg-disabled_subtle disabled:text-disabled";
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
 const hoursOf = (h: { start: string; end: string }) => {
     const [a, b] = [h.start, h.end].map((t) => Number(t.slice(0, 2)) + Number(t.slice(3, 5)) / 60);
@@ -60,14 +61,27 @@ export const AvailabilityScreen = ({
         start(async () => {
             if (preview) return setPatternMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
             const same = [...days].sort().join() === [...defaultDays].sort().join();
-            const r = await saveAvailabilityAction({ userId: person.userId, workingDays: same ? null : days, hoursPerDay: Number(hours) || null, timezone: availability.timezone, roleTitle: role.trim() || null }).catch(() => unreachable);
+            const r = await saveAvailabilityAction({
+                userId: person.userId,
+                workingDays: same ? null : days,
+                hoursPerDay: Number(hours) || null,
+                timezone: availability.timezone,
+                roleTitle: role.trim() || null,
+            }).catch(() => unreachable);
             setPatternMsg(r.ok ? { tone: "success", text: "Saved." } : { tone: "error", text: r.message });
             if (r.ok) router.refresh();
         });
     const add = () =>
         start(async () => {
             if (preview) return setLeaveMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
-            const r = await addLeaveAction({ userId: person.userId, fromDate: from, toDate: half ? from : to, halfDay: half, kind, note: note.trim() || null }).catch(() => unreachable);
+            const r = await addLeaveAction({
+                userId: person.userId,
+                fromDate: from,
+                toDate: half ? from : to,
+                halfDay: half,
+                kind,
+                note: note.trim() || null,
+            }).catch(() => unreachable);
             setLeaveMsg(r.ok ? { tone: "success", text: r.message ?? "Saved." } : { tone: "error", text: r.message });
             if (r.ok) {
                 setNote("");
@@ -86,10 +100,17 @@ export const AvailabilityScreen = ({
     const past = leave.filter((l) => l.toDate < today);
 
     return (
-        <PageFrame title="Availability and leave" description={person.isMe ? "When you work and when you're away. Leave skips your check-ins and shows your PM what's due." : `When ${person.name} works and when they're away.`}>
+        <PageFrame
+            title="Availability and leave"
+            description={
+                person.isMe
+                    ? "When you work and when you're away. Leave skips your check-ins and shows your PM what's due."
+                    : `When ${person.name} works and when they're away.`
+            }
+        >
             <div className="flex max-w-3xl flex-col gap-6">
                 {people.length > 0 && (
-                    <label className="flex hw-rise max-w-sm flex-col gap-1.5 text-sm">
+                    <label className="flex max-w-sm hw-rise flex-col gap-1.5 text-sm">
                         <span className="font-medium text-secondary">Whose availability</span>
                         <select className={field} value={person.userId} onChange={(e) => router.push(`/my-availability?person=${e.target.value}`)}>
                             {people.map((p) => (
@@ -119,7 +140,12 @@ export const AvailabilityScreen = ({
                                     aria-pressed={days.includes(i)}
                                     disabled={!canEditPattern}
                                     onClick={() => setDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))}
-                                    className={cx("h-9 w-12 rounded-lg text-sm font-semibold ring-1 transition disabled:opacity-70", days.includes(i) ? "bg-brand-primary text-brand-secondary ring-brand-200" : "text-tertiary ring-secondary hover:bg-primary_hover")}
+                                    className={cx(
+                                        "h-9 w-12 rounded-lg text-sm font-semibold ring-1 transition disabled:opacity-70",
+                                        days.includes(i)
+                                            ? "bg-brand-primary text-brand-secondary ring-brand-200"
+                                            : "text-tertiary ring-secondary hover:bg-primary_hover",
+                                    )}
                                 >
                                     {DAY_LABEL[d]}
                                 </button>
@@ -129,11 +155,27 @@ export const AvailabilityScreen = ({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="flex flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">Hours per working day</span>
-                            <input type="number" min={1} max={24} step={0.5} className={field} value={hours} disabled={!canEditPattern} onChange={(e) => setHours(e.target.value)} />
+                            <input
+                                type="number"
+                                min={1}
+                                max={24}
+                                step={0.5}
+                                className={field}
+                                value={hours}
+                                disabled={!canEditPattern}
+                                onChange={(e) => setHours(e.target.value)}
+                            />
                         </label>
                         <label className="flex flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">Role title</span>
-                            <input className={field} value={role} maxLength={80} disabled={!canEditPattern} onChange={(e) => setRole(e.target.value)} placeholder="For example: Designer" />
+                            <input
+                                className={field}
+                                value={role}
+                                maxLength={80}
+                                disabled={!canEditPattern}
+                                onChange={(e) => setRole(e.target.value)}
+                                placeholder="For example: Designer"
+                            />
                         </label>
                     </div>
                     {canEditPattern ? (
@@ -158,7 +200,12 @@ export const AvailabilityScreen = ({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                         <label className="flex flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">From</span>
-                            <input type="date" className={field} value={from} onChange={(e) => (setFrom(e.target.value), e.target.value > to && setTo(e.target.value))} />
+                            <input
+                                type="date"
+                                className={field}
+                                value={from}
+                                onChange={(e) => (setFrom(e.target.value), e.target.value > to && setTo(e.target.value))}
+                            />
                         </label>
                         <label className="flex flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">To</span>
@@ -175,13 +222,25 @@ export const AvailabilityScreen = ({
                             </select>
                         </label>
                         <label className="flex items-end gap-2 pb-2.5 text-sm text-secondary">
-                            <input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} className="size-4 accent-[var(--color-brand-600)]" /> Half day
+                            <input
+                                type="checkbox"
+                                checked={half}
+                                onChange={(e) => setHalf(e.target.checked)}
+                                className="size-4 accent-[var(--color-brand-600)]"
+                            />{" "}
+                            Half day
                         </label>
                     </div>
                     <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                         <label className="flex flex-1 flex-col gap-1.5 text-sm">
                             <span className="font-medium text-secondary">Note (optional)</span>
-                            <input className={field} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Visible to your team" />
+                            <input
+                                className={field}
+                                value={note}
+                                maxLength={300}
+                                onChange={(e) => setNote(e.target.value)}
+                                placeholder="Visible to your team"
+                            />
                         </label>
                         <Button iconLeading={Plus} isLoading={pending} onClick={add}>
                             Add leave
@@ -207,7 +266,13 @@ export const AvailabilityScreen = ({
                                                 {l.note ? `, ${l.note}` : ""}
                                             </span>
                                         </span>
-                                        <button type="button" aria-label={`Remove leave ${leaveLabel(l)}`} disabled={pending} onClick={() => remove(l.id)} className="rounded-lg p-1.5 text-fg-quaternary hover:bg-primary_hover hover:text-fg-error-primary">
+                                        <button
+                                            type="button"
+                                            aria-label={`Remove leave ${leaveLabel(l)}`}
+                                            disabled={pending}
+                                            onClick={() => remove(l.id)}
+                                            className="rounded-lg p-1.5 text-fg-quaternary hover:bg-primary_hover hover:text-fg-error-primary"
+                                        >
                                             <Trash01 className="size-4" />
                                         </button>
                                     </li>

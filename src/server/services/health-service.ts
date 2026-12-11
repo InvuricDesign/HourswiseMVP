@@ -1,6 +1,6 @@
-import { workingDaysOverdue } from "@/server/domain/client-action";
 import { todayIn } from "@/lib/time-zones";
 import { readStaleSettings, staleFlags } from "@/server/domain/check-in";
+import { workingDaysOverdue } from "@/server/domain/client-action";
 import { WorkspaceConfig } from "@/server/domain/company";
 import { type HealthView, projectHealth, readHealthSettings } from "@/server/domain/health";
 import { PlanGraph } from "@/server/domain/plan";
@@ -24,7 +24,9 @@ export class HealthService {
         /** Last progress per item (Spec C M08.06): stale in progress tasks count toward health. */
         private readonly activity: Pick<CheckInRepository, "activity"> | null = null,
         /** Client actions (Spec D M14): overdue past the escalation threshold make the project At risk (M05.05). */
-        private readonly clientActions: { clientActions(projectIds: string[]): Promise<{ projectId: string; title: string; status: string; dueDate: string | null }[]> } | null = null,
+        private readonly clientActions: {
+            clientActions(projectIds: string[]): Promise<{ projectId: string; title: string; status: string; dueDate: string | null }[]>;
+        } | null = null,
     ) {}
 
     async forProjects(projects: HealthProject[], company: { settings: unknown; timezone?: string | null }): Promise<Map<string, HealthView>> {

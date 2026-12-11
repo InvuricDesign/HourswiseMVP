@@ -55,15 +55,15 @@ export const SummaryTab = ({ data, onGoFiles }: { data: DocumentsData; onGoFiles
                 <div className="flex hw-rise flex-wrap items-center gap-3 rounded-xl bg-warning-primary p-4 ring-1 ring-secondary ring-inset">
                     <AlertTriangle className="size-5 text-fg-warning-primary" />
                     <p className="min-w-0 flex-1 text-sm text-secondary">
-                        <span className="font-semibold text-primary">Outdated.</span> {s.outdated.map((o) => o.title).join(", ")} {s.outdated.length === 1 ? "has" : "have"} a new version. Read again reads only
-                        the changed documents and keeps your corrections.
+                        <span className="font-semibold text-primary">Outdated.</span> {s.outdated.map((o) => o.title).join(", ")}{" "}
+                        {s.outdated.length === 1 ? "has" : "have"} a new version. Read again reads only the changed documents and keeps your corrections.
                     </p>
                     {data.ai.available && data.canWork ? (
                         <button
                             type="button"
                             onClick={readAgain}
                             disabled={pending}
-                            className="hw-gradient inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
+                            className="inline-flex items-center gap-2 rounded-lg hw-gradient px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
                         >
                             {pending ? <InlineSpinner label="Reading" /> : <Stars02 className="size-4" />} Read again
                         </button>
@@ -77,7 +77,9 @@ export const SummaryTab = ({ data, onGoFiles }: { data: DocumentsData; onGoFiles
             <p className="text-sm text-tertiary">
                 From {s.readDocuments.map((d) => d.title).join(", ")}. Parts you correct are marked checked and stay when documents are read again.
             </p>
-            {s.notProject.length > 0 && <FormAlert tone="info">{s.notProject.join(", ")} doesn't look like a project document, so nothing was taken from it.</FormAlert>}
+            {s.notProject.length > 0 && (
+                <FormAlert tone="info">{s.notProject.join(", ")} doesn't look like a project document, so nothing was taken from it.</FormAlert>
+            )}
             {s.unreadable.length > 0 && (
                 <FormAlert tone="info" title="Couldn't be read">
                     {s.unreadable.map((u) => `${u.title}${u.reason ? `: ${u.reason}` : ""}`).join(" ")}
@@ -142,7 +144,14 @@ const PartCard = ({ data, view, delay }: { data: DocumentsData; view: SummaryPar
         const t = text.trim();
         if (!t) return null;
         return wasList
-            ? { kind: "list", items: t.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => ({ text: l, source: "Checked by PM" })) }
+            ? {
+                  kind: "list",
+                  items: t
+                      .split("\n")
+                      .map((l) => l.trim())
+                      .filter(Boolean)
+                      .map((l) => ({ text: l, source: "Checked by PM" })),
+              }
             : { kind: "text", text: t, source: "Checked by PM" };
     };
 
@@ -153,12 +162,18 @@ const PartCard = ({ data, view, delay }: { data: DocumentsData; view: SummaryPar
             action={
                 <div className="flex items-center gap-2">
                     {view.checkedByPm && (
-                        <Chip className="bg-success-primary text-success-primary ring-success_subtle">
+                        <Chip className="ring-success_subtle bg-success-primary text-success-primary">
                             <CheckCircle className="size-3" /> Checked by PM
                         </Chip>
                     )}
                     {data.isPm && !editing && (
-                        <Button size="sm" color="link-color" iconLeading={Edit05} onClick={() => setEditing(true)} aria-label={`Correct ${SUMMARY_LABELS[view.part]}`}>
+                        <Button
+                            size="sm"
+                            color="link-color"
+                            iconLeading={Edit05}
+                            onClick={() => setEditing(true)}
+                            aria-label={`Correct ${SUMMARY_LABELS[view.part]}`}
+                        >
                             Correct
                         </Button>
                     )}
@@ -205,7 +220,13 @@ const PartCard = ({ data, view, delay }: { data: DocumentsData; view: SummaryPar
                     </div>
                 ) : editing ? (
                     <div className="flex flex-col gap-3">
-                        <TextArea aria-label={`Correct ${SUMMARY_LABELS[view.part]}`} value={text} onChange={setText} rows={wasList ? 6 : 8} hint={wasList ? "One item per line." : undefined} />
+                        <TextArea
+                            aria-label={`Correct ${SUMMARY_LABELS[view.part]}`}
+                            value={text}
+                            onChange={setText}
+                            rows={wasList ? 6 : 8}
+                            hint={wasList ? "One item per line." : undefined}
+                        />
                         <div className="flex flex-wrap gap-2">
                             <Button size="sm" isDisabled={pending} onClick={() => save(toValue())}>
                                 Save correction

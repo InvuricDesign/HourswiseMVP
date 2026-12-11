@@ -94,7 +94,10 @@ export class SupabasePortalRepository implements PortalRepository {
         return answer(data, error, () => null);
     }
 
-    async requestChange(projectId: string, c: { title: string; why: string | null; urgency: "low" | "normal" | "high"; attachments: { path: string; fileName: string }[] }) {
+    async requestChange(
+        projectId: string,
+        c: { title: string; why: string | null; urgency: "low" | "normal" | "high"; attachments: { path: string; fileName: string }[] },
+    ) {
         const { data, error } = await this.db.rpc("portal_request_change", {
             p_project: projectId,
             p_title: c.title,

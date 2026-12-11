@@ -1,6 +1,5 @@
 "use client";
 
-import { cx } from "@/utils/cx";
 import { useState } from "react";
 import { Building07, Plus, SearchLg } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
@@ -10,6 +9,7 @@ import { ClientForm } from "@/components/hourswise/clients/client-form";
 import { Pill } from "@/components/hourswise/people/people-kit";
 import { PreviewEmptyState } from "@/components/hourswise/previews";
 import { GhostTable } from "@/components/hourswise/previews";
+import { cx } from "@/utils/cx";
 
 export type ClientRow = {
     id: string;

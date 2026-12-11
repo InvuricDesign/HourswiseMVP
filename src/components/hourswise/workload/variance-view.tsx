@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { LineChartUp01 } from "@untitledui/icons";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/base/buttons/button";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import type { VarianceView } from "@/server/services/capacity-service";
@@ -51,7 +51,19 @@ export const VarianceScreen = ({ projectId, v, preview = false }: { projectId: s
             <div className="grid hw-rise gap-4 sm:grid-cols-3" style={{ animationDelay: "60ms" }}>
                 <Stat label="Baseline end" value={v.baselineEnd ? fmt(v.baselineEnd) : "Not set"} />
                 <Stat label="Forecast end" value={v.forecastEnd ? fmt(v.forecastEnd) : "Not set"} hint="The current end of the critical path" />
-                <Stat label="Difference" value={v.daysLate === null ? "Not known" : late === 0 ? "On time" : late > 0 ? `${late} working day${late === 1 ? "" : "s"} late` : `${-late} working day${late === -1 ? "" : "s"} early`} tone={late > 0 ? "bad" : "neutral"} />
+                <Stat
+                    label="Difference"
+                    value={
+                        v.daysLate === null
+                            ? "Not known"
+                            : late === 0
+                              ? "On time"
+                              : late > 0
+                                ? `${late} working day${late === 1 ? "" : "s"} late`
+                                : `${-late} working day${late === -1 ? "" : "s"} early`
+                    }
+                    tone={late > 0 ? "bad" : "neutral"}
+                />
             </div>
 
             <section className="hw-rise rounded-xl border border-secondary p-5" aria-label="Planned and actual complete" style={{ animationDelay: "120ms" }}>
@@ -72,8 +84,14 @@ export const VarianceScreen = ({ projectId, v, preview = false }: { projectId: s
                         </li>
                     </ul>
                 </div>
-                {v.series.length < 2 ? <p className="text-sm text-tertiary">The chart starts once the baseline's first day has passed.</p> : <Chart series={v.series} />}
-                <p className="mt-2 text-xs text-quaternary">Weighted by effort, or 4 hours per working day without one. Past days use the progress log as it stood that day.</p>
+                {v.series.length < 2 ? (
+                    <p className="text-sm text-tertiary">The chart starts once the baseline's first day has passed.</p>
+                ) : (
+                    <Chart series={v.series} />
+                )}
+                <p className="mt-2 text-xs text-quaternary">
+                    Weighted by effort, or 4 hours per working day without one. Past days use the progress log as it stood that day.
+                </p>
             </section>
 
             <section className="hw-rise rounded-xl border border-secondary" aria-label="Slips" style={{ animationDelay: "180ms" }}>
@@ -84,18 +102,31 @@ export const VarianceScreen = ({ projectId, v, preview = false }: { projectId: s
                     <table className="w-full text-sm">
                         <thead className="bg-secondary/40 text-xs text-tertiary">
                             <tr>
-                                <th scope="col" className="px-5 py-2 text-left font-medium">Item</th>
-                                <th scope="col" className="px-3 py-2 text-left font-medium">Owner</th>
-                                <th scope="col" className="px-3 py-2 text-left font-medium">Baseline</th>
-                                <th scope="col" className="px-3 py-2 text-left font-medium">Now</th>
-                                <th scope="col" className="px-5 py-2 text-right font-medium">Late</th>
+                                <th scope="col" className="px-5 py-2 text-left font-medium">
+                                    Item
+                                </th>
+                                <th scope="col" className="px-3 py-2 text-left font-medium">
+                                    Owner
+                                </th>
+                                <th scope="col" className="px-3 py-2 text-left font-medium">
+                                    Baseline
+                                </th>
+                                <th scope="col" className="px-3 py-2 text-left font-medium">
+                                    Now
+                                </th>
+                                <th scope="col" className="px-5 py-2 text-right font-medium">
+                                    Late
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
                             {v.slips.map((s) => (
                                 <tr key={s.id} className="border-t border-secondary">
                                     <td className="px-5 py-2">
-                                        <a href={preview ? "#" : `/projects/${projectId}/plan?item=${s.id}`} className="font-medium text-primary hover:underline">
+                                        <a
+                                            href={preview ? "#" : `/projects/${projectId}/plan?item=${s.id}`}
+                                            className="font-medium text-primary hover:underline"
+                                        >
                                             {s.title}
                                         </a>
                                         <span className="ml-2 text-xs text-tertiary capitalize">{s.type}</span>
@@ -155,16 +186,30 @@ const Chart = ({ series }: { series: VarianceView["series"] }) => {
                     </g>
                 ))}
                 {labels.map((i) => (
-                    <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"} className="fill-[var(--color-text-quaternary)] text-[11px]">
+                    <text
+                        key={i}
+                        x={x(i)}
+                        y={H - 8}
+                        textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}
+                        className="fill-[var(--color-text-quaternary)] text-[11px]"
+                    >
                         {fmt(series[i].day)}
                     </text>
                 ))}
                 <path d={path("planned")} fill="none" stroke={PLANNED} strokeWidth="2" strokeDasharray="6 4" strokeLinejoin="round" />
                 <path d={path("actual")} fill="none" stroke={ACTUAL} strokeWidth="2" strokeLinejoin="round" />
-                <text x={x(series.length - 1) + 8} y={y(last.planned) + (sep && last.planned >= (last.actual ?? 0) ? -4 : 4)} className="fill-[var(--color-text-secondary)] text-[11px]">
+                <text
+                    x={x(series.length - 1) + 8}
+                    y={y(last.planned) + (sep && last.planned >= (last.actual ?? 0) ? -4 : 4)}
+                    className="fill-[var(--color-text-secondary)] text-[11px]"
+                >
                     Planned {last.planned}%
                 </text>
-                <text x={x(series.length - 1) + 8} y={y(last.actual ?? 0) + (sep && last.planned >= (last.actual ?? 0) ? 12 : 4)} className="fill-[var(--color-text-secondary)] text-[11px] font-semibold">
+                <text
+                    x={x(series.length - 1) + 8}
+                    y={y(last.actual ?? 0) + (sep && last.planned >= (last.actual ?? 0) ? 12 : 4)}
+                    className="fill-[var(--color-text-secondary)] text-[11px] font-semibold"
+                >
                     Actual {last.actual}%
                 </text>
                 {h && hover !== null && (
@@ -174,10 +219,21 @@ const Chart = ({ series }: { series: VarianceView["series"] }) => {
                         <circle cx={x(hover)} cy={y(h.actual ?? 0)} r="4" fill={ACTUAL} className="stroke-[var(--color-bg-primary)]" strokeWidth="2" />
                     </g>
                 )}
-                <rect x={pad.l} y={pad.t} width={W - pad.l - pad.r} height={H - pad.t - pad.b} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
+                <rect
+                    x={pad.l}
+                    y={pad.t}
+                    width={W - pad.l - pad.r}
+                    height={H - pad.t - pad.b}
+                    fill="transparent"
+                    onMouseMove={onMove}
+                    onMouseLeave={() => setHover(null)}
+                />
             </svg>
             {h && hover !== null && (
-                <div className="pointer-events-none absolute top-2 rounded-lg bg-primary px-3 py-2 text-xs shadow-lg ring-1 ring-secondary" style={{ left: `${(x(hover) / W) * 100}%`, transform: hover > series.length / 2 ? "translateX(calc(-100% - 8px))" : "translateX(8px)" }}>
+                <div
+                    className="pointer-events-none absolute top-2 rounded-lg bg-primary px-3 py-2 text-xs shadow-lg ring-1 ring-secondary"
+                    style={{ left: `${(x(hover) / W) * 100}%`, transform: hover > series.length / 2 ? "translateX(calc(-100% - 8px))" : "translateX(8px)" }}
+                >
                     <p className="font-semibold text-primary">{fmt(h.day)}</p>
                     <p className="text-secondary">Planned {h.planned}%</p>
                     <p className="text-secondary">Actual {h.actual}%</p>

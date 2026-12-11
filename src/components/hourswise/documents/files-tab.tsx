@@ -2,15 +2,21 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { AlertCircle, CheckCircle, Eye, File06, Lock01, RefreshCw01, Stars02, Trash01, UploadCloud02, XClose } from "@untitledui/icons";
-import { readDocumentsAction, restoreDocumentAction, setDocumentDetailsAction, setUploadersAction, uploadDocumentAction } from "@/app/(app)/projects/[id]/documents/actions";
+import {
+    readDocumentsAction,
+    restoreDocumentAction,
+    setDocumentDetailsAction,
+    setUploadersAction,
+    uploadDocumentAction,
+} from "@/app/(app)/projects/[id]/documents/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Select, Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { AIUnavailableNotice, InlineSpinner } from "@/components/hourswise/states";
 import { ACCEPT_ATTRIBUTE, checkFile, formatBytes } from "@/lib/files";
-import { DOC_TYPES, DOC_TYPE_LABELS, type DocType } from "@/server/domain/documents";
 import { suggestDocType } from "@/server/domain/document-reading";
+import { DOC_TYPES, DOC_TYPE_LABELS, type DocType } from "@/server/domain/documents";
 import { cx } from "@/utils/cx";
 import { Chip, type DocumentsData, READ_LABELS, SectionCard, dayLabel } from "./documents-kit";
 
@@ -38,8 +44,12 @@ export const FilesTab = ({ data, onRead }: { data: DocumentsData; onRead: () => 
         if (data.preview) {
             // Gallery: the same answers as the server, without saving anything.
             const same = data.documents.find((d) => d.title.toLowerCase() === item.file.name.toLowerCase());
-            if (same && !choice.asVersionOf && !choice.keepBoth) return update(item.key, { status: "duplicate", duplicateOf: { id: same.id, title: same.title } });
-            return update(item.key, { status: "done", message: choice.asVersionOf ? `Added as version ${same ? same.version + 1 : 2} of ${item.file.name}.` : "Uploaded." });
+            if (same && !choice.asVersionOf && !choice.keepBoth)
+                return update(item.key, { status: "duplicate", duplicateOf: { id: same.id, title: same.title } });
+            return update(item.key, {
+                status: "done",
+                message: choice.asVersionOf ? `Added as version ${same ? same.version + 1 : 2} of ${item.file.name}.` : "Uploaded.",
+            });
         }
         update(item.key, { status: "uploading", message: undefined });
         const form = new FormData();
@@ -50,8 +60,12 @@ export const FilesTab = ({ data, onRead }: { data: DocumentsData; onRead: () => 
         try {
             const r = await uploadDocumentAction(data.projectId, form);
             if (!r.ok) return update(item.key, { status: "failed", message: r.message });
-            if (r.outcome.kind === "duplicate") return update(item.key, { status: "duplicate", duplicateOf: { id: r.outcome.documentId, title: r.outcome.title } });
-            update(item.key, { status: "done", message: r.outcome.kind === "version" ? `Added as version ${r.outcome.version} of ${r.outcome.title}.` : "Uploaded." });
+            if (r.outcome.kind === "duplicate")
+                return update(item.key, { status: "duplicate", duplicateOf: { id: r.outcome.documentId, title: r.outcome.title } });
+            update(item.key, {
+                status: "done",
+                message: r.outcome.kind === "version" ? `Added as version ${r.outcome.version} of ${r.outcome.title}.` : "Uploaded.",
+            });
         } catch {
             update(item.key, { status: "failed", message: "The upload was interrupted. Nothing half uploaded was kept." });
         }
@@ -61,7 +75,13 @@ export const FilesTab = ({ data, onRead }: { data: DocumentsData; onRead: () => 
         if (!list || list.length === 0) return;
         const items: QueueItem[] = Array.from(list).map((file) => {
             const problem = checkFile(file.name, file.size);
-            return { key: `${file.name}:${file.size}:${Math.random()}`, file, docType: suggestDocType(file.name), status: problem ? "failed" : "waiting", message: problem ?? undefined };
+            return {
+                key: `${file.name}:${file.size}:${Math.random()}`,
+                file,
+                docType: suggestDocType(file.name),
+                status: problem ? "failed" : "waiting",
+                message: problem ?? undefined,
+            };
         });
         setQueue((q) => [...q.filter((i) => i.status !== "done"), ...items]);
         // Files go one after another so each has its own progress; a rejected file doesn't stop the others.
@@ -96,16 +116,27 @@ export const FilesTab = ({ data, onRead }: { data: DocumentsData; onRead: () => 
                     </span>
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-primary">Drop files here to upload</p>
-                        <p className="text-sm text-tertiary">PDF, Word, Excel, PowerPoint, images, text, CSV or ZIP, up to 50 MB each. Several at once is fine.</p>
+                        <p className="text-sm text-tertiary">
+                            PDF, Word, Excel, PowerPoint, images, text, CSV or ZIP, up to 50 MB each. Several at once is fine.
+                        </p>
                     </div>
-                    <input ref={input} type="file" multiple accept={ACCEPT_ATTRIBUTE} className="sr-only" aria-label="Choose files to upload" onChange={(e) => add(e.target.files)} />
+                    <input
+                        ref={input}
+                        type="file"
+                        multiple
+                        accept={ACCEPT_ATTRIBUTE}
+                        className="sr-only"
+                        aria-label="Choose files to upload"
+                        onChange={(e) => add(e.target.files)}
+                    />
                     <Button size="sm" color="secondary" iconLeading={UploadCloud02} onClick={() => input.current?.click()}>
                         Upload
                     </Button>
                 </div>
             ) : (
                 <p className="flex items-center gap-2 text-sm text-tertiary">
-                    <Lock01 className="size-4" /> {data.canWork ? "Only PMs upload documents on this project." : "You can read documents here but not change them."}
+                    <Lock01 className="size-4" />{" "}
+                    {data.canWork ? "Only PMs upload documents on this project." : "You can read documents here but not change them."}
                 </p>
             )}
 
@@ -137,7 +168,12 @@ export const FilesTab = ({ data, onRead }: { data: DocumentsData; onRead: () => 
                                 </p>
                             </div>
                             {(item.status === "waiting" || item.status === "duplicate") && (
-                                <Select value={item.docType} onChange={(v) => update(item.key, { docType: v as DocType })} options={typeOptions} className="w-40" />
+                                <Select
+                                    value={item.docType}
+                                    onChange={(v) => update(item.key, { docType: v as DocType })}
+                                    options={typeOptions}
+                                    className="w-40"
+                                />
                             )}
                             {item.status === "duplicate" && (
                                 <>
@@ -193,7 +229,7 @@ export const FilesTab = ({ data, onRead }: { data: DocumentsData; onRead: () => 
                                 <button
                                     type="button"
                                     onClick={() => setReadOpen(true)}
-                                    className="hw-gradient inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90"
+                                    className="inline-flex items-center gap-2 rounded-lg hw-gradient px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:opacity-90"
                                 >
                                     <Stars02 className="size-4" /> Read with AI
                                 </button>
@@ -258,7 +294,7 @@ const DocumentRowView = ({ data, d }: { data: DocumentsData; d: DocumentsData["d
                     <span className="min-w-0">
                         <span className="block truncate font-medium text-primary group-hover:underline">{d.title}</span>
                         <span className="block truncate text-xs text-tertiary">
-                            {formatBytes(d.sizeBytes)}  ·  {d.uploadedByName ?? "Someone"}
+                            {formatBytes(d.sizeBytes)} · {d.uploadedByName ?? "Someone"}
                             {d.fromClient ? "  ·  From client" : ""}
                         </span>
                     </span>
@@ -286,11 +322,11 @@ const DocumentRowView = ({ data, d }: { data: DocumentsData; d: DocumentsData["d
             <td className="px-3 py-3 text-secondary">{d.version > 1 ? `v${d.version} (current)` : "v1"}</td>
             <td className="px-3 py-3">
                 {d.visibility === "client" ? (
-                    <Chip className="bg-success-primary text-success-primary ring-success_subtle">
+                    <Chip className="ring-success_subtle bg-success-primary text-success-primary">
                         <Eye className="size-3" /> Client visible
                     </Chip>
                 ) : d.visibility === "restricted" ? (
-                    <Chip className="bg-warning-primary text-warning-primary ring-warning-200">
+                    <Chip className="ring-warning-200 bg-warning-primary text-warning-primary">
                         <Lock01 className="size-3" /> Budget holders only
                     </Chip>
                 ) : (
@@ -316,7 +352,7 @@ const RestoreRow = ({ projectId, doc, preview }: { projectId: string; doc: { id:
         <li className="flex flex-wrap items-center gap-3 text-sm">
             <Trash01 className="size-4 text-fg-quaternary" />
             <span className="min-w-0 flex-1 truncate text-secondary">
-                {doc.title} <span className="text-tertiary">  ·  {left} days left to restore</span>
+                {doc.title} <span className="text-tertiary"> · {left} days left to restore</span>
             </span>
             {error && <span className="text-error-primary">{error}</span>}
             <Button
@@ -417,7 +453,7 @@ const ReadDialog = ({ data, onClose, onDone }: { data: DocumentsData; onClose: (
                             type="button"
                             onClick={run}
                             disabled={pending || chosen.size === 0}
-                            className="hw-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
+                            className="inline-flex items-center gap-2 rounded-lg hw-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-60"
                         >
                             {pending ? <InlineSpinner label="Reading" /> : <Stars02 className="size-4" />}
                             {pending ? `Reading ${count || chosen.size} document${(count || chosen.size) === 1 ? "" : "s"}…` : "Read"}
@@ -429,7 +465,12 @@ const ReadDialog = ({ data, onClose, onDone }: { data: DocumentsData; onClose: (
             <ul className="flex flex-col gap-2">
                 {data.readChoices.map((c) => (
                     <li key={c.id}>
-                        <label className={cx("flex items-center gap-3 rounded-lg px-3 py-2.5 ring-1 ring-secondary ring-inset", c.state === "unreadable" && "opacity-60")}>
+                        <label
+                            className={cx(
+                                "flex items-center gap-3 rounded-lg px-3 py-2.5 ring-1 ring-secondary ring-inset",
+                                c.state === "unreadable" && "opacity-60",
+                            )}
+                        >
                             <input
                                 type="checkbox"
                                 className="size-4 accent-brand-600"
@@ -452,12 +493,7 @@ const ReadDialog = ({ data, onClose, onDone }: { data: DocumentsData; onClose: (
                 ))}
             </ul>
             {pending && <p className="text-sm text-tertiary">Most documents take under 30 seconds each. You can keep this open or come back later.</p>}
-            {result &&
-                (result.ok ? (
-                    <FormAlert tone="success">{result.message}</FormAlert>
-                ) : (
-                    <AIUnavailableNotice message={result.message} onRetry={run} />
-                ))}
+            {result && (result.ok ? <FormAlert tone="success">{result.message}</FormAlert> : <AIUnavailableNotice message={result.message} onRetry={run} />)}
         </Sheet>
     );
 };

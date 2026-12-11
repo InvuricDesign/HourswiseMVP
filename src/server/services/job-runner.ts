@@ -35,7 +35,9 @@ export class JobRunner {
             ? await this.checkIns.runAll().catch((e) => [{ job: "check_ins", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` }])
             : [];
         // Digests queue their emails before the send step, so they go out in this same run.
-        const digests = this.digests ? await this.digests.run().catch((e) => ({ job: "send_digests", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` })) : null;
+        const digests = this.digests
+            ? await this.digests.run().catch((e) => ({ job: "send_digests", ran: false, detail: `Failed: ${e instanceof Error ? e.message : "unknown"}` }))
+            : null;
         return [
             systemEmails,
             ...checkIns,

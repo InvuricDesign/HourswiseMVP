@@ -29,7 +29,11 @@ export const CheckInSettingsForm = ({ projectId, view, preview = false }: { proj
             setMsg(null);
             if (own && questions.some((q) => !q.text.trim())) return setMsg({ tone: "error", text: "Write each question, or remove it." });
             if (preview) return setMsg({ tone: "error", text: "This is a preview. Nothing is saved." });
-            const r = await saveCheckInSettingsAction(projectId, { enabled, excluded, questions: own ? questions.map((q) => ({ ...q, text: q.text.trim() })) : null }).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
+            const r = await saveCheckInSettingsAction(projectId, {
+                enabled,
+                excluded,
+                questions: own ? questions.map((q) => ({ ...q, text: q.text.trim() })) : null,
+            }).catch(() => ({ ok: false as const, message: "We couldn't reach Hourswise. Try again." }));
             setMsg(r.ok ? { tone: "success", text: r.message ?? "Saved." } : { tone: "error", text: r.message });
         });
 
@@ -47,7 +51,15 @@ export const CheckInSettingsForm = ({ projectId, view, preview = false }: { proj
                     <span className="block font-medium text-secondary">Check-ins on this project</span>
                     <span className="text-tertiary">Each person gets one check-in a day covering all their projects.</span>
                 </span>
-                <input type="checkbox" role="switch" checked={enabled} disabled={!view.canEdit} onChange={(e) => setEnabled(e.target.checked)} className="size-5 accent-[var(--color-brand-600)]" aria-label="Check-ins on this project" />
+                <input
+                    type="checkbox"
+                    role="switch"
+                    checked={enabled}
+                    disabled={!view.canEdit}
+                    onChange={(e) => setEnabled(e.target.checked)}
+                    className="size-5 accent-[var(--color-brand-600)]"
+                    aria-label="Check-ins on this project"
+                />
             </label>
 
             {enabled && (
@@ -59,12 +71,20 @@ export const CheckInSettingsForm = ({ projectId, view, preview = false }: { proj
                         ) : (
                             members.map((m) => (
                                 <label key={m.userId} className="flex items-center gap-2 text-secondary">
-                                    <input type="checkbox" disabled={!view.canEdit} checked={!excluded.includes(m.userId)} onChange={(e) => setExcluded((x) => (e.target.checked ? x.filter((u) => u !== m.userId) : [...x, m.userId]))} className="size-4 accent-[var(--color-brand-600)]" />
+                                    <input
+                                        type="checkbox"
+                                        disabled={!view.canEdit}
+                                        checked={!excluded.includes(m.userId)}
+                                        onChange={(e) => setExcluded((x) => (e.target.checked ? x.filter((u) => u !== m.userId) : [...x, m.userId]))}
+                                        className="size-4 accent-[var(--color-brand-600)]"
+                                    />
                                     {m.name}
                                 </label>
                             ))
                         )}
-                        {pms.length > 0 && <p className="text-xs text-quaternary">PMs get check-ins only where they own tasks: {pms.map((p) => p.name).join(", ")}.</p>}
+                        {pms.length > 0 && (
+                            <p className="text-xs text-quaternary">PMs get check-ins only where they own tasks: {pms.map((p) => p.name).join(", ")}.</p>
+                        )}
                     </fieldset>
 
                     <fieldset className="flex flex-col gap-2 text-sm">
@@ -80,7 +100,12 @@ export const CheckInSettingsForm = ({ projectId, view, preview = false }: { proj
                                         setOwn(o);
                                         if (!o) setQuestions(view.workspaceQuestions.map((q) => ({ ...q })));
                                     }}
-                                    className={cx("rounded-full px-3 py-1 text-sm ring-1 transition", own === o ? "bg-brand-primary font-semibold text-brand-secondary ring-brand-200" : "text-secondary ring-secondary hover:bg-primary_hover")}
+                                    className={cx(
+                                        "rounded-full px-3 py-1 text-sm ring-1 transition",
+                                        own === o
+                                            ? "bg-brand-primary font-semibold text-brand-secondary ring-brand-200"
+                                            : "text-secondary ring-secondary hover:bg-primary_hover",
+                                    )}
                                 >
                                     {o ? "Own questions for this project" : "Workspace questions"}
                                 </button>
@@ -99,7 +124,12 @@ export const CheckInSettingsForm = ({ projectId, view, preview = false }: { proj
                                         onChange={(e) => setQuestions((list) => list.map((x) => (x.id === q.id ? { ...x, text: e.target.value } : x)))}
                                     />
                                     {own && !q.blocker ? (
-                                        <button type="button" aria-label={`Remove question ${i + 1}`} onClick={() => setQuestions((list) => list.filter((x) => x.id !== q.id))} className="rounded-md p-1.5 text-quaternary transition hover:bg-primary_hover hover:text-secondary">
+                                        <button
+                                            type="button"
+                                            aria-label={`Remove question ${i + 1}`}
+                                            onClick={() => setQuestions((list) => list.filter((x) => x.id !== q.id))}
+                                            className="rounded-md p-1.5 text-quaternary transition hover:bg-primary_hover hover:text-secondary"
+                                        >
                                             <Trash01 className="size-4" />
                                         </button>
                                     ) : (
@@ -109,7 +139,13 @@ export const CheckInSettingsForm = ({ projectId, view, preview = false }: { proj
                             ))}
                         </ol>
                         {own && questions.length < 5 && (
-                            <button type="button" onClick={() => setQuestions((list) => [...list.slice(0, -1), { id: `q${Date.now()}`, text: "", blocker: false }, ...list.slice(-1)])} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand-secondary">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setQuestions((list) => [...list.slice(0, -1), { id: `q${Date.now()}`, text: "", blocker: false }, ...list.slice(-1)])
+                                }
+                                className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand-secondary"
+                            >
                                 <Plus className="size-4" /> Add a question
                             </button>
                         )}

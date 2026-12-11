@@ -64,7 +64,16 @@ export default async function MyWorkPage() {
             today={today}
             stale={stale}
             checkIn={pendingCheckIn}
-            chasing={chasing.map((c) => ({ id: c.id, projectId: c.projectId, projectName: c.projectName, title: c.title, ownerLabel: c.ownerLabel, dueDate: c.dueDate, status: c.status, daysOverdue: c.daysOverdue }))}
+            chasing={chasing.map((c) => ({
+                id: c.id,
+                projectId: c.projectId,
+                projectName: c.projectName,
+                title: c.title,
+                ownerLabel: c.ownerLabel,
+                dueDate: c.dueDate,
+                status: c.status,
+                daysOverdue: c.daysOverdue,
+            }))}
         />
     );
 }

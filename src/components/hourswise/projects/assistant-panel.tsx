@@ -19,7 +19,7 @@ export const AssistantButton = ({ projectId, projectName }: { projectId: string;
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-secondary ring-1 ring-primary ring-inset transition hover:bg-primary_hover"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-secondary ring-1 ring-primary transition ring-inset hover:bg-primary_hover"
             >
                 <Stars02 className="size-4 text-fg-brand-primary" /> Ask
             </button>
@@ -86,7 +86,7 @@ const AssistantPanel = ({ projectId, projectName, onClose }: { projectId: string
             <button type="button" aria-label="Close" className="absolute inset-0 bg-black/10" onClick={onClose} />
             <div className="relative flex h-full w-full max-w-[440px] flex-col border-l border-secondary bg-primary shadow-xl motion-safe:animate-[hw-rise_200ms_ease-out]">
                 <header className="flex items-center gap-3 border-b border-secondary px-5 py-4">
-                    <span className="hw-gradient flex size-8 items-center justify-center rounded-lg text-white">
+                    <span className="flex size-8 items-center justify-center rounded-lg hw-gradient text-white">
                         <Stars02 className="size-4" />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -94,17 +94,30 @@ const AssistantPanel = ({ projectId, projectName, onClose }: { projectId: string
                         <p className="truncate text-xs text-tertiary">{projectName}</p>
                     </div>
                     {messages && messages.length > 0 && (
-                        <button type="button" onClick={clear} disabled={pending} aria-label="Clear conversation" className="rounded-lg p-2 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary">
+                        <button
+                            type="button"
+                            onClick={clear}
+                            disabled={pending}
+                            aria-label="Clear conversation"
+                            className="rounded-lg p-2 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
+                        >
                             <Trash01 className="size-4" />
                         </button>
                     )}
-                    <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close"
+                        className="rounded-lg p-2 text-fg-quaternary transition hover:bg-primary_hover hover:text-fg-secondary"
+                    >
                         <XClose className="size-5" />
                     </button>
                 </header>
 
                 {!ai.available && (
-                    <p className="border-b border-secondary bg-secondary px-5 py-2.5 text-xs text-tertiary">{ai.message ?? "AI is unavailable."} Answers are search results from the project.</p>
+                    <p className="border-b border-secondary bg-secondary px-5 py-2.5 text-xs text-tertiary">
+                        {ai.message ?? "AI is unavailable."} Answers are search results from the project.
+                    </p>
                 )}
 
                 <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -120,10 +133,17 @@ const AssistantPanel = ({ projectId, projectName, onClose }: { projectId: string
                                 <MessageChatSquare className="size-5" />
                             </span>
                             <p className="text-sm font-semibold text-primary">Ask anything about this project</p>
-                            <p className="text-sm text-tertiary">Answers come only from its documents, plan and gaps, with the source. It can't change anything.</p>
+                            <p className="text-sm text-tertiary">
+                                Answers come only from its documents, plan and gaps, with the source. It can't change anything.
+                            </p>
                             <div className="flex flex-wrap gap-2 pt-1">
                                 {SAMPLES.map((s) => (
-                                    <button key={s} type="button" onClick={() => ask(s)} className="rounded-full px-3 py-1 text-sm text-secondary ring-1 ring-secondary transition hover:bg-primary_hover">
+                                    <button
+                                        key={s}
+                                        type="button"
+                                        onClick={() => ask(s)}
+                                        className="rounded-full px-3 py-1 text-sm text-secondary ring-1 ring-secondary transition hover:bg-primary_hover"
+                                    >
                                         {s}
                                     </button>
                                 ))}
@@ -189,7 +209,10 @@ const AssistantPanel = ({ projectId, projectName, onClose }: { projectId: string
                             type="submit"
                             aria-label="Send"
                             disabled={!question.trim() || !!asking}
-                            className={cx("flex size-8 shrink-0 items-center justify-center rounded-lg text-white transition disabled:opacity-40", ai.available ? "hw-gradient" : "bg-brand-solid")}
+                            className={cx(
+                                "flex size-8 shrink-0 items-center justify-center rounded-lg text-white transition disabled:opacity-40",
+                                ai.available ? "hw-gradient" : "bg-brand-solid",
+                            )}
                         >
                             <Send01 className="size-4" />
                         </button>
@@ -212,7 +235,11 @@ const Answer = ({ m }: { m: AssistantMessage }) => (
             <div className="mt-2 flex flex-wrap gap-1.5">
                 {m.sources.map((s) =>
                     s.link ? (
-                        <a key={s.id} href={s.link} className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary ring-1 ring-secondary transition hover:bg-tertiary">
+                        <a
+                            key={s.id}
+                            href={s.link}
+                            className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary ring-1 ring-secondary transition hover:bg-tertiary"
+                        >
                             {s.source}
                         </a>
                     ) : (
