@@ -45,9 +45,6 @@ const GROUPS: { key: keyof MyWorkGroupsData; title: string; empty: string }[] = 
     { key: "later", title: "Later", empty: "" },
 ];
 
-/** Builds the groups from a flat list (used by the gallery and tests); the page passes groups worked out on the server. */
-export const toRows = (items: AssignedItem[]): Row[] => items.map((i) => ({ kind: "task" as const, ...i }));
-
 /**
  * My work (Spec A M04.04): Today, Upcoming, Waiting on others and Later, across projects. Tasks update in place; action
  * items are marked done in place. Today follows the PM's Priority Board order (Ankit, 8 Dec 2026).

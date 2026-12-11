@@ -1,10 +1,9 @@
 "use client";
 
-import { Building07, CheckDone01, Folder, Plus, Settings01, UserPlus01 } from "@untitledui/icons";
+import { Building07, CheckDone01, Folder, Plus, UserPlus01 } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
-import { EmptyState } from "@/components/hourswise/states";
 
 /**
  * First time screens for each company level section.
@@ -105,11 +104,5 @@ export const ClientsEmpty = ({ hrefFor = id }: Linker) => (
             }
             preview={<GhostTable rows={5} avatar />}
         />
-    </PageFrame>
-);
-
-export const SettingsPlaceholder = () => (
-    <PageFrame title="Settings" description="Your profile and workspace settings.">
-        <EmptyState size="md" icon={Settings01} title="Settings are on the way" description="Profile, workspace and notification settings will live here." />
     </PageFrame>
 );

@@ -67,7 +67,6 @@ export const projectCheckInSchema = z.object({
         .nullable()
         .default(null),
 });
-export type ProjectCheckInSettings = z.infer<typeof projectCheckInSchema>;
 export type CheckInQuestion = CheckInDefaults["questions"][number];
 
 /** A project's check-in settings: its own where it has them, else the workspace defaults (M08.02). */
@@ -294,7 +293,6 @@ export function checkAnswer(a: CheckInAnswer, allowed: { projects: ReadonlySet<s
 /* ------------------------------------ Stale tasks ------------------------------------ */
 
 type StaleSettings = { staleDays: number; notStartedDays: number };
-export const DEFAULT_STALE_SETTINGS: StaleSettings = { staleDays: 3, notStartedDays: 1 };
 
 export type StaleFlag = { itemId: string; kind: "stale" | "not_started"; days: number };
 

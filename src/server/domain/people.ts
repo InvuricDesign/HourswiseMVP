@@ -2,7 +2,6 @@
 
 export type WorkspaceRole = "admin" | "member" | "leadership";
 export type ClientRole = "executive" | "project_member";
-export type ProjectRole = "pm" | "member";
 
 type DirectoryMember = {
     userId: string;

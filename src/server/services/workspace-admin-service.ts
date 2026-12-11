@@ -43,7 +43,6 @@ const companyProfileSchema = z.object({
     industry: optional(INDUSTRIES),
     sizeBand: optional(SIZE_BANDS),
 });
-export type CompanyProfileInput = z.infer<typeof companyProfileSchema>;
 
 /** M02.02 Working time: days, hours, time zone (check-in time and report day stay as they are). */
 const workingTimeSchema = z.object({

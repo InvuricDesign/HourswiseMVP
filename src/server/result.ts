@@ -21,4 +21,3 @@ export const fail = (code: string, message: string, fieldErrors?: Record<string,
 });
 
 export const GENERIC_ERROR = "Something went wrong on our side. Please try again.";
-export const NETWORK_ERROR = "We couldn't reach the server. Check your connection and try again.";

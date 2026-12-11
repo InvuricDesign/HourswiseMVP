@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { cx } from "@/utils/cx";
 import type { DocType, Gap, ProjectSummary, ReadState, Requirement } from "@/server/domain/documents";
+import { cx } from "@/utils/cx";
 
 /** Shared types and small pieces for the Documents screens (Spec B, M06). */
 
@@ -56,7 +56,9 @@ export const READ_LABELS: Record<ReadState, { label: string; tone: string }> = {
 };
 
 export const Chip = ({ className, children }: { className?: string; children: ReactNode }) => (
-    <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset", className)}>{children}</span>
+    <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset", className)}>
+        {children}
+    </span>
 );
 
 export const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -75,5 +77,3 @@ export const SectionCard = ({ title, action, children, className }: { title?: Re
 
 /** Shown on buttons whose action arrives with a later module (decision of 9 Dec 2026: show, marked as coming). */
 export const ComingNote = ({ children }: { children: ReactNode }) => <span className="text-xs text-quaternary">{children}</span>;
-
-export const isRedirect = (e: unknown) => Boolean(e && typeof e === "object" && "digest" in e && String((e as { digest?: string }).digest).startsWith("NEXT_REDIRECT"));
