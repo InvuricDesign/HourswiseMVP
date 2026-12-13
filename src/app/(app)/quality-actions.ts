@@ -136,8 +136,16 @@ export async function addCaseAction(projectId: string, planItemId: string, input
     return answer(await services.quality.addCase({ user, company }, projectId, { ...parsed.data, planItemId }), "Test case added.");
 }
 
+// No defaults on an edit: a field that isn't sent stays as it is (caseSchema's default would unlink the requirement).
+const caseEditSchema = z.object({
+    title: caseSchema.shape.title.optional(),
+    steps: z.string().trim().max(4000).nullable().optional(),
+    expected: z.string().trim().max(2000).nullable().optional(),
+    requirementId: uuid.nullable().optional(),
+});
+
 export async function updateCaseAction(id: string, input: unknown): Promise<Done> {
-    const parsed = caseSchema.partial().safeParse(input);
+    const parsed = caseEditSchema.safeParse(input);
     if (!uuid.safeParse(id).success) return bad;
     if (!parsed.success) return { ok: false, message: first(parsed.error) };
     const { services } = await requireWorkspace();

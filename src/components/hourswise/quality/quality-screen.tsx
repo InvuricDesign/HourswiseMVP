@@ -11,8 +11,9 @@ import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { DemosTab } from "@/components/hourswise/quality/demos-tab";
-import { Card, DefectStatusPill, Label, SectionTabs, SeverityPill, area, day, field, select, unreachable } from "@/components/hourswise/quality/quality-kit";
+import { Card, DefectStatusPill, Label, SeverityPill, area, day, field, select, unreachable } from "@/components/hourswise/quality/quality-kit";
 import { TestsTab } from "@/components/hourswise/quality/tests-tab";
+import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import {
     DEFECT_STATUS_LABELS,
     type DefectStatus,
@@ -80,9 +81,10 @@ export const QualityScreen = ({
                         <PageTitle>Quality</PageTitle>
                         <p className="text-md text-tertiary">Defects, testing, evidence and the client&apos;s sign off, so done means proven done.</p>
                     </div>
-                    <SectionTabs
+                    <SegmentedLinks
+                        label="Quality tabs"
                         active={tab}
-                        tabs={[
+                        items={[
                             { id: "defects", label: "Defects", href: href("defects"), count: counts.open },
                             { id: "tests", label: "Test plans", href: href("tests") },
                             { id: "demos", label: "Demos", href: href("demos"), count: view.demos.length },

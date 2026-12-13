@@ -51,26 +51,6 @@ export const Label = ({ children, hint }: { children: ReactNode; hint?: string }
     </span>
 );
 
-/** Tabs inside a section, as links so each tab has its own address. */
-export const SectionTabs = ({ tabs, active }: { tabs: { id: string; label: string; href: string; count?: number }[]; active: string }) => (
-    <nav className="flex gap-1 rounded-lg bg-secondary p-1 ring-1 ring-secondary ring-inset" aria-label="Quality tabs">
-        {tabs.map((t) => (
-            <a
-                key={t.id}
-                href={t.href}
-                aria-current={t.id === active ? "page" : undefined}
-                className={cx(
-                    "rounded-md px-3 py-1.5 text-sm font-semibold transition",
-                    t.id === active ? "bg-primary text-secondary shadow-xs ring-1 ring-secondary" : "text-quaternary hover:text-secondary",
-                )}
-            >
-                {t.label}
-                {t.count ? <span className="ml-1.5 text-xs text-quaternary">{t.count}</span> : null}
-            </a>
-        ))}
-    </nav>
-);
-
 export const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
     <section className={cx("hw-rise rounded-xl border border-secondary bg-primary p-5", className)}>{children}</section>
 );

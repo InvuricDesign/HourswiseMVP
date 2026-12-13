@@ -12,6 +12,7 @@ import { GhostReportCard, PreviewEmptyState } from "@/components/hourswise/previ
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { InsightsPanel } from "@/components/hourswise/reports/insights-panel";
 import { longDay } from "@/components/hourswise/reports/report-body";
+import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import { type ReportTemplate, type TemplateSection, sectionTitle } from "@/server/domain/reports";
 import type { ReportRecord } from "@/server/ports";
 import type { ProjectInsights } from "@/server/services/pattern-service";
@@ -74,26 +75,17 @@ export const ReportsScreen = ({
                         <p className="text-md text-tertiary">Built from live project data, checked by you, then shared.</p>
                     </div>
                     {insights && (
-                        <nav className="flex gap-1 rounded-lg bg-secondary p-1 ring-1 ring-secondary ring-inset" aria-label="Reports tabs">
-                            {(["reports", "insights"] as const).map((t) => (
-                                <a
-                                    key={t}
-                                    href={
-                                        preview
-                                            ? `/dev/shell?section=${t === "reports" ? "project-reports" : "project-insights"}`
-                                            : `/projects/${projectId}/reports?tab=${t}`
-                                    }
-                                    aria-current={t === tab ? "page" : undefined}
-                                    className={
-                                        t === tab
-                                            ? "rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-secondary"
-                                            : "rounded-md px-3 py-1.5 text-sm font-semibold text-quaternary transition hover:text-secondary"
-                                    }
-                                >
-                                    {t === "reports" ? "Reports" : "Insights"}
-                                </a>
-                            ))}
-                        </nav>
+                        <SegmentedLinks
+                            label="Reports tabs"
+                            active={tab}
+                            items={(["reports", "insights"] as const).map((t) => ({
+                                id: t,
+                                label: t === "reports" ? "Reports" : "Insights",
+                                href: preview
+                                    ? `/dev/shell?section=${t === "reports" ? "project-reports" : "project-insights"}`
+                                    : `/projects/${projectId}/reports?tab=${t}`,
+                            }))}
+                        />
                     )}
                 </div>
                 {tab === "insights" && insights ? (

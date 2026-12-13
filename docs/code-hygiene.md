@@ -28,12 +28,17 @@ Checks after the pass: `npm test`, `npm run build` and all 21 browser checks pas
 - Raw hex only where needed: the Microsoft and Google sign in marks and the browser theme colour.
 - Little copied logic: a 6 line duplicate scan found only small layout repeats.
 
+## Follow ups done on 13 December 2026
+
+- Test cases can be edited (Quality, Test plans: the pencil beside a case). The edit action no longer sends defaults, so a field
+  left out stays as it was (before, an edit would have unlinked the requirement), and a refused change says so.
+- Every view switcher uses `SegmentedLinks` (Quality and both Reports pages moved to it; Documents' in place tabs match its look).
+  Settings keeps its underline tabs: ten areas need the wider pattern.
+
 ## Left for engineering (flagged, not changed)
 
 | Item | Why it was left |
 | --- | --- |
-| `updateCaseAction` (quality-actions.ts) has no screen calling it | Editing a saved test case has no UI yet; the service and repository support it. A product question, not dead code. |
 | 38 files over 500 lines (largest: `ports.ts` 1,653, `change-screen.tsx` 1,416, `project-setup.tsx` 1,400, `plan-service.ts` 1,219) | Splitting them is a refactor with real risk while testing is about to change them. Best done after testing settles. Suggested first cut: `ports.ts` into one file per feature behind the same import. |
-| Two styles of tab bar: four use `SegmentedLinks` (white pill, primary text); Reports and Quality use a ringed bar with quieter text; the change log filter uses buttons | Making them one would change how screens look. A design call for Ankit. |
 | `react-hotkeys-hook` and `postcss-loader` are in package.json but nothing imports them | Removing a dependency needs `npm install` on every machine; harmless to keep until then. |
 | 41 `as never` / `as unknown as` casts, mostly in Supabase adapters mapping rows | Normal at the database edge; generated Supabase types would remove most of them. |

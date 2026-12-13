@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CheckDone01, Plus, Trash01 } from "@untitledui/icons";
+import { CheckDone01, Edit01, Plus, Trash01 } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
 import {
     type DraftCase,
@@ -14,6 +14,7 @@ import {
     removeCaseAction,
     sendSignOffAction,
     signOffPreviewAction,
+    updateCaseAction,
 } from "@/app/(app)/quality-actions";
 import { Button } from "@/components/base/buttons/button";
 import { AiButton } from "@/components/hourswise/changes/change-dialogs";
@@ -111,6 +112,7 @@ const DeliverableCard = ({
     const [drafts, setDrafts] = useState<(DraftCase & { keep: boolean })[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [draft, setDraft] = useState({ title: "", steps: "", expected: "" });
+    const [editing, setEditing] = useState<{ id: string; title: string; steps: string; expected: string } | null>(null);
     const cases = view.cases.filter((c) => c.planItemId === d.id);
     const reqCode = new Map(view.requirements.map((r) => [r.id, r.code]));
 
@@ -140,6 +142,20 @@ const DeliverableCard = ({
             if (!r.ok) return setError(r.message);
             setDrafts(null);
             onNotice({ tone: "success", text: `${chosen.length} test cases added to ${d.title}.` });
+            router.refresh();
+        });
+    const save = () =>
+        start(async () => {
+            if (!editing) return;
+            if (preview) return setEditing(null);
+            // The requirement link is left as it is: only the words change.
+            const r = await updateCaseAction(editing.id, {
+                title: editing.title,
+                steps: editing.steps || null,
+                expected: editing.expected || null,
+            }).catch(() => unreachable);
+            if (!r.ok) return setError(r.message);
+            setEditing(null);
             router.refresh();
         });
     const remove = (id: string) =>
@@ -227,53 +243,60 @@ const DeliverableCard = ({
                             No test cases yet. Add them by hand{view.aiAvailable ? " or draft them with AI from the linked requirements" : ""}.
                         </li>
                     )}
-                    {cases.map((c, i) => (
-                        <li key={c.id} className="flex items-start gap-3 px-4 py-3 text-sm">
-                            <span className="w-6 text-quaternary">{i + 1}.</span>
-                            <span className="min-w-0 flex-1">
-                                <span className="font-semibold text-primary">{c.title}</span>
-                                {c.requirementId && <span className="ml-2 text-xs text-quaternary">checks {reqCode.get(c.requirementId)}</span>}
-                                {c.origin === "ai" && <span className="ml-2 text-xs text-quaternary">AI drafted</span>}
-                                {c.steps && <span className="block text-xs whitespace-pre-wrap text-tertiary">{c.steps}</span>}
-                                {c.expected && <span className="block text-xs text-tertiary">Expected: {c.expected}</span>}
-                            </span>
-                            {view.canWork && !preview && (
-                                <button
-                                    type="button"
-                                    aria-label={`Remove ${c.title}`}
-                                    onClick={() => remove(c.id)}
-                                    className="text-quaternary hover:text-error-primary"
-                                >
-                                    <Trash01 className="size-4" />
-                                </button>
-                            )}
-                        </li>
-                    ))}
+                    {cases.map((c, i) =>
+                        editing?.id === c.id ? (
+                            <li key={c.id} className="flex flex-col gap-2 px-4 py-3">
+                                <CaseFields value={editing} onChange={(v) => setEditing({ ...editing, ...v })} />
+                                <div className="flex gap-2">
+                                    <Button size="sm" isLoading={busy} onClick={save}>
+                                        Save
+                                    </Button>
+                                    <Button size="sm" color="secondary" onClick={() => setEditing(null)}>
+                                        Cancel
+                                    </Button>
+                                </div>
+                            </li>
+                        ) : (
+                            <li key={c.id} className="flex items-start gap-3 px-4 py-3 text-sm">
+                                <span className="w-6 text-quaternary">{i + 1}.</span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="font-semibold text-primary">{c.title}</span>
+                                    {c.requirementId && <span className="ml-2 text-xs text-quaternary">checks {reqCode.get(c.requirementId)}</span>}
+                                    {c.origin === "ai" && <span className="ml-2 text-xs text-quaternary">AI drafted</span>}
+                                    {c.steps && <span className="block text-xs whitespace-pre-wrap text-tertiary">{c.steps}</span>}
+                                    {c.expected && <span className="block text-xs text-tertiary">Expected: {c.expected}</span>}
+                                </span>
+                                {view.canWork && (
+                                    <span className="flex items-center gap-3">
+                                        <button
+                                            type="button"
+                                            aria-label={`Edit ${c.title}`}
+                                            onClick={() => (
+                                                setError(null),
+                                                setEditing({ id: c.id, title: c.title, steps: c.steps ?? "", expected: c.expected ?? "" })
+                                            )}
+                                            className="text-quaternary hover:text-secondary"
+                                        >
+                                            <Edit01 className="size-4" />
+                                        </button>
+                                        {!preview && (
+                                            <button
+                                                type="button"
+                                                aria-label={`Remove ${c.title}`}
+                                                onClick={() => remove(c.id)}
+                                                className="text-quaternary hover:text-error-primary"
+                                            >
+                                                <Trash01 className="size-4" />
+                                            </button>
+                                        )}
+                                    </span>
+                                )}
+                            </li>
+                        ),
+                    )}
                     {adding && (
                         <li className="flex flex-col gap-2 px-4 py-3">
-                            <input
-                                className={field}
-                                placeholder="What is tested"
-                                value={draft.title}
-                                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                                autoFocus
-                                aria-label="Test case title"
-                            />
-                            <textarea
-                                className={area}
-                                rows={2}
-                                placeholder="Steps"
-                                value={draft.steps}
-                                onChange={(e) => setDraft({ ...draft, steps: e.target.value })}
-                                aria-label="Steps"
-                            />
-                            <input
-                                className={field}
-                                placeholder="Expected result"
-                                value={draft.expected}
-                                onChange={(e) => setDraft({ ...draft, expected: e.target.value })}
-                                aria-label="Expected result"
-                            />
+                            <CaseFields value={draft} onChange={(v) => setDraft({ ...draft, ...v })} />
                             <div className="flex gap-2">
                                 <Button size="sm" isLoading={busy} onClick={addCase}>
                                     Add
@@ -300,6 +323,34 @@ const DeliverableCard = ({
         </Card>
     );
 };
+
+/** The words of a test case, for adding one or editing one. */
+const CaseFields = ({
+    value,
+    onChange,
+}: {
+    value: { title: string; steps: string; expected: string };
+    onChange: (v: Partial<{ title: string; steps: string; expected: string }>) => void;
+}) => (
+    <>
+        <input
+            className={field}
+            placeholder="What is tested"
+            value={value.title}
+            onChange={(e) => onChange({ title: e.target.value })}
+            autoFocus
+            aria-label="Test case title"
+        />
+        <textarea className={area} rows={2} placeholder="Steps" value={value.steps} onChange={(e) => onChange({ steps: e.target.value })} aria-label="Steps" />
+        <input
+            className={field}
+            placeholder="Expected result"
+            value={value.expected}
+            onChange={(e) => onChange({ expected: e.target.value })}
+            aria-label="Expected result"
+        />
+    </>
+);
 
 const FailedRow = ({
     projectId,
