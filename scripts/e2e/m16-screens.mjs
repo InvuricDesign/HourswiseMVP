@@ -57,6 +57,13 @@ check(await seen(page.getByText("Evidence to verify").first()), "M16.02: evidenc
 check(await seen(page.getByText("Waiting for evidence").first()), "M16.02: a deliverable without evidence shows Waiting for evidence");
 check(await seen(page.getByRole("button", { name: "Draft test cases" }).first()), "M16.04: Draft test cases with AI");
 check(await seen(page.getByText("Failed in the latest run")), "a failed case is listed with its defect");
+await page.getByRole("button", { name: /Show test cases/ }).first().click();
+await page.getByRole("button", { name: /^Edit / }).first().click();
+check(await seen(page.getByRole("textbox", { name: "Test case title" })), "a test case can be edited (title, steps, expected result)");
+await page.getByRole("textbox", { name: "Test case title" }).fill("Checkout with a saved card");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+check(!(await page.getByRole("textbox", { name: "Test case title" }).isVisible()), "Save closes the edit");
+await page.getByRole("button", { name: /Hide test cases/ }).first().click();
 await page.getByRole("button", { name: "Run tests" }).first().click();
 check(await seen(dialog().getByRole("radiogroup", { name: /Result for/ })), "M16.04: a run marks each case Pass, Fail or Blocked");
 await dialog()

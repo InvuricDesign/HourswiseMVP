@@ -633,7 +633,7 @@ This module covers journey stage 09 (testing and final review), which had no tas
 **How it works**
 
 1. Test plan per deliverable: test cases with title, steps and expected result.
-2. **Draft test cases** (AI, optional) from the requirements linked to the deliverable.
+2. **Draft test cases** (AI, optional) from the requirements linked to the deliverable. Any case, AI drafted or typed, can be edited (title, steps, expected result) or removed; editing keeps its requirement link (added 13 Dec 2026).
 3. Run: each case marked Pass, Fail or Blocked, with tester and date. A Fail offers Create defect, prefilled.
 4. The deliverable shows its latest run: "18 of 20 passed, 2 defects open".
 

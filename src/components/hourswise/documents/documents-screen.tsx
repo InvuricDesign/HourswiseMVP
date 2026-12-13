@@ -37,11 +37,7 @@ export const DocumentsScreen = ({ data, initialTab, hideHeader }: { data: Docume
                     <PageTitle>Documents</PageTitle>
                     <p className="text-md text-tertiary">One versioned home for the project's documents, and what Hourswise understood from them.</p>
                 </div>
-                <div
-                    role="tablist"
-                    aria-label="Documents sections"
-                    className="flex hw-rise gap-1 rounded-xl bg-secondary p-1 ring-1 ring-secondary ring-inset sm:w-max"
-                >
+                <div role="tablist" aria-label="Documents sections" className="flex hw-rise gap-1 rounded-lg bg-secondary p-1 sm:w-max">
                     {tabs.map((t) => (
                         <button
                             key={t.id}
@@ -50,7 +46,7 @@ export const DocumentsScreen = ({ data, initialTab, hideHeader }: { data: Docume
                             aria-selected={tab === t.id}
                             onClick={() => go(t.id)}
                             className={cx(
-                                "flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition",
+                                "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition",
                                 tab === t.id ? "bg-primary text-primary shadow-xs ring-1 ring-secondary" : "text-tertiary hover:text-secondary",
                             )}
                         >

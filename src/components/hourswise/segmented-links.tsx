@@ -3,7 +3,7 @@ import { cx } from "@/utils/cx";
 
 /**
  * Views of one page as a grey pill bar of links, each view with its own address (the current one is a white pill).
- * Used by Team, Communication, Progress and Workload.
+ * Every set of views uses it (Team, Communication, Progress, Workload, Quality, Reports), so they all look the same.
  */
 export const SegmentedLinks = ({
     label,
@@ -13,7 +13,7 @@ export const SegmentedLinks = ({
     style,
 }: {
     label: string;
-    items: readonly { id: string; label: string; href: string }[];
+    items: readonly { id: string; label: string; href: string; count?: number }[];
     active: string;
     className?: string;
     style?: CSSProperties;
@@ -30,6 +30,7 @@ export const SegmentedLinks = ({
                 )}
             >
                 {t.label}
+                {t.count ? <span className="ml-1.5 text-xs font-medium text-quaternary">{t.count}</span> : null}
             </a>
         ))}
     </nav>

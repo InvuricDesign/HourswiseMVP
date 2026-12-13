@@ -11,6 +11,7 @@ import { Pill } from "@/components/hourswise/people/people-kit";
 import { GhostReportCard, PreviewEmptyState } from "@/components/hourswise/previews";
 import { longDay } from "@/components/hourswise/reports/report-body";
 import { reportState } from "@/components/hourswise/reports/reports-screen";
+import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import { type Audience, type ReportTemplate, type TemplateSection, sectionTitle } from "@/server/domain/reports";
 import type { ReportRecord } from "@/server/ports";
 import { cx } from "@/utils/cx";
@@ -44,21 +45,7 @@ export const WorkspaceReports = ({
                     <PageTitle>Reports</PageTitle>
                     <p className="text-md text-tertiary">Reports across your projects, and the templates every PM starts from.</p>
                 </div>
-                <nav className="flex gap-1 rounded-lg bg-secondary p-1 ring-1 ring-secondary ring-inset" aria-label="Reports tabs">
-                    {tabs.map((t) => (
-                        <a
-                            key={t.id}
-                            href={href(t.id)}
-                            aria-current={t.id === tab ? "page" : undefined}
-                            className={cx(
-                                "rounded-md px-3 py-1.5 text-sm font-semibold transition",
-                                t.id === tab ? "bg-primary text-secondary shadow-xs ring-1 ring-secondary" : "text-quaternary hover:text-secondary",
-                            )}
-                        >
-                            {t.label}
-                        </a>
-                    ))}
-                </nav>
+                <SegmentedLinks label="Reports tabs" active={tab} items={tabs.map((t) => ({ ...t, href: href(t.id) }))} />
             </div>
             {tab === "reports" &&
                 (reports.length === 0 ? (

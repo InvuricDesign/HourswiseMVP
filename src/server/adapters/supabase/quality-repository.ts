@@ -268,8 +268,9 @@ export class SupabaseQualityRepository implements QualityRepository {
         if (patch.steps !== undefined) row.steps = patch.steps?.trim() || null;
         if (patch.expected !== undefined) row.expected = patch.expected?.trim() || null;
         if (patch.requirementId !== undefined) row.requirement_id = patch.requirementId;
-        const { error } = await this.db.from("test_cases").update(row).eq("id", id);
-        return error ? failed(error) : ok(null);
+        const { data, error } = await this.db.from("test_cases").update(row).eq("id", id).select("id");
+        if (error) return failed(error);
+        return data?.length ? ok(null) : fail("not_allowed", "You can't change this test case. Ask the project's PM.");
     }
 
     async removeCase(id: string) {
