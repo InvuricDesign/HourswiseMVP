@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { Clock, XCircle } from "@untitledui/icons";
 import { cancelJoinRequestAction } from "@/app/(onboarding)/welcome/actions";
 import { Button } from "@/components/base/buttons/button";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { HourswiseLogo } from "@/components/hourswise/logo";
 import { PageTitle } from "@/components/hourswise/page-title";
 
@@ -14,7 +15,7 @@ import { PageTitle } from "@/components/hourswise/page-title";
 
 type Request = { id: string; companyName: string; status: string; createdAt: string; admins: string[]; declineReason?: string | null };
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => <LocalTime iso={iso} />;
 
 const names = (admins: string[]) =>
     admins.length === 0 ? "its Admins" : admins.length === 1 ? admins[0] : `${admins.slice(0, -1).join(", ")} and ${admins[admins.length - 1]}`;
@@ -43,13 +44,19 @@ export const JoinRequestStatus = ({ request, email }: { request: Request; email:
                                   : `Your request to join ${request.companyName} expired`}
                         </PageTitle>
                         <p className="text-md text-tertiary">
-                            {waiting
-                                ? `We asked ${names(request.admins)} on ${when(request.createdAt)}. You'll get an email when they answer.`
-                                : request.status === "declined"
-                                  ? request.declineReason
-                                      ? `They wrote: "${request.declineReason}" You can set up your own workspace instead.`
-                                      : "You can set up your own workspace instead."
-                                  : "Nobody answered within 7 days. Ask again, or set up your own workspace."}
+                            {waiting ? (
+                                <>
+                                    We asked {names(request.admins)} on {when(request.createdAt)}. You&apos;ll get an email when they answer.
+                                </>
+                            ) : request.status === "declined" ? (
+                                request.declineReason ? (
+                                    `They wrote: "${request.declineReason}" You can set up your own workspace instead.`
+                                ) : (
+                                    "You can set up your own workspace instead."
+                                )
+                            ) : (
+                                "Nobody answered within 7 days. Ask again, or set up your own workspace."
+                            )}
                         </p>
                     </div>
                     <div className="flex flex-col gap-3 sm:flex-row">

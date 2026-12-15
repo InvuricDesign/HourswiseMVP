@@ -14,6 +14,7 @@ import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { RiskScanDialog } from "@/components/hourswise/risks/risk-scan-dialog";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import {
     LEVELS,
     type Level,
@@ -46,8 +47,7 @@ const RATING_TONE: Record<Rating, string> = {
     medium: "bg-secondary text-secondary ring-secondary",
     low: "bg-primary text-tertiary ring-secondary",
 };
-const fmtDay = (iso: string | null) =>
-    iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
+const fmtDay = (iso: string | null) => formatDay(iso, DAY_SHORT);
 
 const RatingPill = ({ rating }: { rating: Rating }) => (
     <span className={cx("inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ring-1 ring-inset", RATING_TONE[rating])}>{rating}</span>

@@ -4,12 +4,12 @@ import { useState, useTransition } from "react";
 import { ArrowRight, Copy01, RefreshCw01, Stars02, XClose } from "@untitledui/icons";
 import { dismissStepAction, generateSummaryAction, refreshStepsAction } from "@/app/(app)/projects/[id]/insight-actions";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { AIUnavailableNotice, InlineSpinner } from "@/components/hourswise/states";
 import type { NextStepsView, SummaryView } from "@/server/services/project-insight-service";
 import { cx } from "@/utils/cx";
 
-const when = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+const when = (iso: string | null) => (iso ? <LocalTime iso={iso} /> : null);
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again.", aiOff: false };
 
 const AiButton = ({ onClick, pending, children, disabled }: { onClick: () => void; pending: boolean; children: React.ReactNode; disabled?: boolean }) => (
@@ -214,7 +214,7 @@ export const NextStepsCard = ({
                 </ul>
             )}
             <p className="mt-3 text-xs text-quaternary">
-                {view.byAi ? `Picked by AI from the project's open items on ${when(view.createdAt)}.` : "Worked out from the project's open items."}
+                {view.byAi ? <>Picked by AI from the project&apos;s open items on {when(view.createdAt)}.</> : "Worked out from the project's open items."}
                 {!view.ai.available && view.ai.message ? ` ${view.ai.message}` : ""}
             </p>
         </section>

@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { FormAlert } from "@/components/hourswise/forms";
 import { ProgressControl } from "@/components/hourswise/plan/progress-control";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import type { AssignedItem } from "@/server/ports";
 import { cx } from "@/utils/cx";
 
@@ -20,7 +21,7 @@ const STATUS: Record<AssignedItem["status"], string> = {
     blocked: "Blocked",
     cancelled: "Cancelled",
 };
-const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
+const fmt = (iso: string | null) => formatDay(iso, DAY_SHORT);
 
 /** Requests I'm chasing (M04.04, PM version): client actions waiting on the client, or on me to confirm. */
 type ChasingRow = {

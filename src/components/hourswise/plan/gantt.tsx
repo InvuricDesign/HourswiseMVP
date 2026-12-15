@@ -2,6 +2,7 @@
 
 import { type PointerEvent as ReactPointerEvent, memo, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckSquare, ChevronDown, ChevronRight, DotsGrid, Flag05, LayersThree01, Package, Plus, Stars02 } from "@untitledui/icons";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { addDays, toDay, weekdayOf } from "@/lib/plan-dates";
 import { cx } from "@/utils/cx";
 
@@ -77,7 +78,7 @@ type Row =
     | { kind: "addPhase" };
 
 const TYPE_ICON = { task: CheckSquare, milestone: Flag05, deliverable: Package } as const;
-const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const fmt = (iso: string) => formatDay(iso, DAY_SHORT);
 
 export const Gantt = memo(function Gantt(props: Props) {
     const {

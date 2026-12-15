@@ -17,6 +17,7 @@ import { FormAlert } from "@/components/hourswise/forms";
 import { EscalateDialog } from "@/components/hourswise/governance/escalate-dialog";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { CLIENT_KIND_LABELS, type ClientKind } from "@/server/domain/client-action";
 import { ACTION_STATUS_LABELS, type ActionStatus } from "@/server/domain/coordination";
 import type { ActionView } from "@/server/services/coordination-service";
@@ -24,7 +25,7 @@ import { cx } from "@/utils/cx";
 
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const select = "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
-const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
+const fmt = (iso: string | null) => formatDay(iso, DAY_SHORT);
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
 const SOURCE: Record<string, string> = {
     manual: "Added by hand",

@@ -3,6 +3,7 @@
  * Runs with in-memory fakes of the ports (npm test). No network, no database.
  */
 import { z } from "zod";
+import { DAY_SHORT, TIME, formatDay, formatMoment } from "../../lib/dates";
 import { plainText, strayNumbers } from "../domain/grounding";
 import { creditsFor, effectiveLimits, isAllowed, limitMessage } from "../domain/limits";
 import type {
@@ -37,6 +38,13 @@ const assert = (c: boolean, m: string) => {
 };
 
 async function main() {
+    // 15 Dec 2026: dates read the same on the server and in the browser (no hydration mismatch, one locale).
+    assert(
+        formatDay("2026-12-08") === "8 Dec 2026" && formatDay("2026-12-08T23:30:00Z", DAY_SHORT) === "8 Dec" && formatDay(null) === null,
+        "a calendar day is the same day everywhere",
+    );
+    assert(formatMoment("2026-12-15T12:13:00Z", TIME, "Asia/Kolkata") === "5:43 pm", "a moment shows in the viewer's zone on a 12 hour clock");
+
     // Live AI check, 8 Dec 2026: AI wording must not add numbers, and text shown as written carries no Markdown.
     assert(
         strayNumbers("Moved to 21 Dec, about 65% for Rohan.", "M2: 2026-12-21 Rohan 190% to 115%").join() === "65",

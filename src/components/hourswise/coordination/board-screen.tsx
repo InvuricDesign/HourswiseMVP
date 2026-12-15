@@ -5,11 +5,12 @@ import { ArrowDown, ArrowUp, CheckSquare, Pin02, Target04 } from "@untitledui/ic
 import { useRouter } from "next/navigation";
 import { moveCardAction } from "@/app/(app)/coordination-actions";
 import { FormAlert } from "@/components/hourswise/forms";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { BOARD_COLUMNS, BOARD_LABELS, type BoardCard, type BoardColumn } from "@/server/domain/coordination";
 import type { BoardView } from "@/server/services/coordination-service";
 import { cx } from "@/utils/cx";
 
-const fmt = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
+const fmt = (iso: string | null) => formatDay(iso, DAY_SHORT);
 const HINT: Record<BoardColumn, string> = {
     now: "Overdue, blocking others, or on the critical path",
     next: "Due within 5 working days",

@@ -4,6 +4,8 @@ import type { FC, ReactNode } from "react";
 import { AlertCircle, Clock, RefreshCw01, Stars02 } from "@untitledui/icons";
 import { LoadingIndicator } from "@/components/application/loading-indicator/loading-indicator";
 import { Button } from "@/components/base/buttons/button";
+import { LocalTime } from "@/components/hourswise/local-time";
+import { DAY_MEDIUM, TIME } from "@/lib/dates";
 import { cx } from "@/utils/cx";
 
 /**
@@ -175,8 +177,13 @@ export const AIUnavailableNotice = ({
 export const DataFreshness = ({ source, lastUpdated, isStale }: { source: string; lastUpdated: Date | null; isStale: boolean }) => (
     <span className={cx("inline-flex items-center gap-1.5 text-xs", isStale ? "font-medium text-warning-primary" : "text-tertiary")}>
         <Clock className="size-3.5" />
-        {lastUpdated
-            ? `${source}, updated ${lastUpdated.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}${isStale ? ", may be outdated" : ""}`
-            : `${source}, no data yet`}
+        {lastUpdated ? (
+            <span>
+                {source}, updated <LocalTime iso={lastUpdated} options={{ ...DAY_MEDIUM, ...TIME }} />
+                {isStale ? ", may be outdated" : ""}
+            </span>
+        ) : (
+            `${source}, no data yet`
+        )}
     </span>
 );

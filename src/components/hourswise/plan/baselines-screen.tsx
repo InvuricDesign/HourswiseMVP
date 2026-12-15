@@ -8,9 +8,11 @@ import { sendBaselineAction } from "@/app/(app)/coordination-actions";
 import { compareBaselinesAction, setPlanChangesAction } from "@/app/(app)/projects/[id]/plan/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { PageTitle } from "@/components/hourswise/page-title";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { DAY_MEDIUM, formatDay } from "@/lib/dates";
 import { PLAN_CHANGE_LABELS, type PlanChangePolicy } from "@/server/domain/company";
 import type { PlanComparison } from "@/server/domain/plan";
 import { cx } from "@/utils/cx";
@@ -24,8 +26,7 @@ export type BaselineRow = {
     clientResponse: { response: string; by: string; at: string } | null;
 };
 
-const fmt = (iso: string) =>
-    new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmt = (iso: string) => formatDay(iso);
 const KIND = { approval: "Plan approved", apply_now: "Applied by PM, agreed outside Hourswise", change_request: "Change request approved" } as const;
 const HOW: Record<string, string> = { email: "by email", call: "on a call", meeting: "in a meeting", other: "" };
 const RESPONDED: Record<string, string> = { approved: "Approved", acknowledged: "Acknowledged", rejected: "Rejected" };
@@ -122,7 +123,7 @@ export const BaselinesScreen = ({
                                             </span>
                                             <span className="text-sm font-semibold text-primary">{KIND[b.kind]}</span>
                                             <span className="text-sm text-tertiary">
-                                                {fmt(b.approvedAt)}
+                                                <LocalTime iso={b.approvedAt} options={DAY_MEDIUM} />
                                                 {b.approvedByName ? ` by ${b.approvedByName}` : ""}
                                             </span>
                                         </div>
@@ -149,9 +150,14 @@ export const BaselinesScreen = ({
                                         <div className="mt-3 flex flex-wrap items-center gap-3">
                                             <p className="flex flex-1 items-center gap-1.5 text-sm text-tertiary">
                                                 <Mail01 className="size-4 text-fg-quaternary" />
-                                                {b.clientResponse
-                                                    ? `${RESPONDED[b.clientResponse.response] ?? b.clientResponse.response} by ${b.clientResponse.by}, ${fmt(b.clientResponse.at)}`
-                                                    : "No client response recorded."}
+                                                {b.clientResponse ? (
+                                                    <span>
+                                                        {`${RESPONDED[b.clientResponse.response] ?? b.clientResponse.response} by ${b.clientResponse.by}, `}
+                                                        <LocalTime iso={b.clientResponse.at} options={DAY_MEDIUM} />
+                                                    </span>
+                                                ) : (
+                                                    "No client response recorded."
+                                                )}
                                             </p>
                                             {clients && b.version === newest && (
                                                 <Button size="sm" color="secondary" onClick={() => setSending(b.version)} isDisabled={!clients.length}>

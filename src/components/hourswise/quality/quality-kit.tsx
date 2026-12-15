@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { Pill } from "@/components/hourswise/people/people-kit";
+import { DAY_MEDIUM } from "@/lib/dates";
 import { DEFECT_STATUS_LABELS, type DefectStatus, type EvidenceState, SEVERITY_LABELS, type Severity } from "@/server/domain/quality";
 import { cx } from "@/utils/cx";
 
@@ -12,7 +14,8 @@ export const area =
 export const select =
     "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 export const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
-export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** The day a moment happened, in the viewer's time zone. */
+export const day = (iso: string) => <LocalTime iso={iso} options={DAY_MEDIUM} />;
 
 export const SeverityPill = ({ severity }: { severity: Severity }) => (
     <Pill tone={severity === "critical" || severity === "high" ? "warning" : "neutral"}>{SEVERITY_LABELS[severity]}</Pill>

@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { LocalTime } from "@/components/hourswise/local-time";
+import { DAY_MEDIUM } from "@/lib/dates";
 import type { DocType, Gap, ProjectSummary, ReadState, Requirement } from "@/server/domain/documents";
 import { cx } from "@/utils/cx";
 
@@ -61,7 +63,7 @@ export const Chip = ({ className, children }: { className?: string; children: Re
     </span>
 );
 
-export const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+export const dayLabel = (iso: string) => <LocalTime iso={iso} options={DAY_MEDIUM} />;
 
 export const SectionCard = ({ title, action, children, className }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) => (
     <section className={cx("rounded-xl border border-secondary bg-primary p-5", className)}>

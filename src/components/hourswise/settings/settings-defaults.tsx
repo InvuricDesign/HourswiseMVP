@@ -16,6 +16,7 @@ import { Input } from "@/components/base/input/input";
 import { NativeSelect } from "@/components/base/select/select-native";
 import { Toggle } from "@/components/base/toggle/toggle";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { Choice, DAYS, DayPicker, FieldError, SaveBar, Section, timeOptions, useTabForm } from "@/components/hourswise/settings/settings-kit";
 import { PLAN_CHANGE_LABELS } from "@/server/domain/company";
 import { BUDGET_VISIBILITY, BUDGET_VISIBILITY_LABELS } from "@/server/domain/project";
@@ -490,9 +491,7 @@ export const DangerTab = ({ workspaceName }: { workspaceName: string }) => {
                             </Button>
                         }
                     >
-                        The link works until{" "}
-                        {new Date(exportState.expiresAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.
-                        {exportState.emailed ? " We've emailed it to you too." : ""}
+                        The link works until <LocalTime iso={exportState.expiresAt} />.{exportState.emailed ? " We've emailed it to you too." : ""}
                     </FormAlert>
                 ) : (
                     exportState && <FormAlert>{exportState.message}</FormAlert>

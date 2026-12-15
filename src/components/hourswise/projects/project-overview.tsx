@@ -5,6 +5,7 @@ import { Archive, ArrowRight, Building07, Calendar, Check, CheckCircle, Eye, Fil
 import { markSetupAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { Markdown } from "@/components/hourswise/markdown";
 import { PageTitle } from "@/components/hourswise/page-title";
 import { Ghost } from "@/components/hourswise/previews";
@@ -12,6 +13,7 @@ import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { HealthCard, HealthPill, MilestonesCard, ProgressCard } from "@/components/hourswise/projects/project-health";
 import { NextStepsCard, SummaryCard } from "@/components/hourswise/projects/project-insights";
 import { formatMoney } from "@/lib/currencies";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { formatBytes } from "@/lib/files";
 import type { HealthView } from "@/server/domain/health";
 import type { SetupItem } from "@/server/domain/project";
@@ -72,8 +74,7 @@ const OutstandingCard = ({ projectId, plan }: { projectId: string; plan: PlanSum
     );
 };
 
-const formatDate = (iso: string | null) =>
-    iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+const formatDate = (iso: string | null) => formatDay(iso);
 
 /** The Setup card (M05.03): each item Pending or Complete with one button. Hidden once everything is complete. */
 const SetupCard = ({ projectId, items }: { projectId: string; items: SetupItem[] }) => {
@@ -526,7 +527,7 @@ export const ProjectOverview = ({
                                                 </a>
                                                 <p className="text-xs text-tertiary">
                                                     {d.sizeBytes ? `${formatBytes(d.sizeBytes)}  ·  ` : ""}Added{" "}
-                                                    {new Date(d.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                                                    <LocalTime iso={d.createdAt} options={DAY_SHORT} />
                                                 </p>
                                             </div>
                                         </li>

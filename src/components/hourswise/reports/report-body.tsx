@@ -1,10 +1,11 @@
+import { LocalTime } from "@/components/hourswise/local-time";
+import { DAY_LONG, formatDay } from "@/lib/dates";
 import type { Line, ReportSection } from "@/server/domain/reports";
 import { cx } from "@/utils/cx";
 
 const TONE: Record<NonNullable<Line["tone"]>, string> = { good: "text-success-primary", warning: "text-warning-primary", error: "text-error-primary" };
-export const asOf = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-export const longDay = (iso: string) =>
-    new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+export const asOf = (iso: string) => <LocalTime iso={iso} />;
+export const longDay = (iso: string) => formatDay(iso, DAY_LONG);
 
 /** Planned against done, as two thin bars on one scale (0 to 100%). */
 export const ProgressBars = ({ planned, actual }: { planned: number | null; actual: number | null }) =>

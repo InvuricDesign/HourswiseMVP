@@ -3,6 +3,7 @@
 import { AlertTriangle } from "@untitledui/icons";
 import { RequestUpgrade } from "@/components/hourswise/plan/request-upgrade";
 import { Section } from "@/components/hourswise/settings/settings-kit";
+import { formatDay } from "@/lib/dates";
 import type { PlanUsageView } from "@/server/services/billing-service";
 import { cx } from "@/utils/cx";
 
@@ -44,7 +45,7 @@ const FEATURES: Record<string, string> = {
     plan_draft: "Plan drafts",
 };
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
-const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const day = (iso: string) => formatDay(iso);
 
 /** Plan and usage (Spec D M19.02): the plan, each limit with used and remaining, the next reset, AI credits and plan history. */
 export const PlanUsage = ({ view, canRequest = true, preview = false }: { view: PlanUsageView | null; canRequest?: boolean; preview?: boolean }) => {
