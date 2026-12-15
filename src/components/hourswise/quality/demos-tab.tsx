@@ -89,10 +89,11 @@ const DemoCard = ({
                         {[
                             d.itemTitle,
                             d.sharedWith.length ? `Shared with ${d.sharedWith.map((u) => names.get(u) ?? "a client user").join(", ")}` : "Not shared yet",
-                            day(d.createdAt),
                         ]
                             .filter(Boolean)
                             .join(" · ")}
+                        {" · "}
+                        {day(d.createdAt)}
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

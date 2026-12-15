@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { StartComposer, type StartContext } from "@/components/hourswise/home/start-composer";
+import { useInBrowser } from "@/components/hourswise/local-time";
 import { Pill, Select } from "@/components/hourswise/people/people-kit";
 import { type AttentionItem, type ChecklistItem, DISMISSIBLE, type Health, waitingFor } from "@/server/domain/home";
 import type { HomeRole, PortfolioCard } from "@/server/services/home-service";
@@ -73,6 +74,7 @@ export const HomeScreen = (props: HomeScreenProps) => {
         return () => clearInterval(t);
     }, [router, preview]);
 
+    const inBrowser = useInBrowser();
     const now = new Date();
     const attentionTitle = role === "member" ? "Needs your attention" : role === "leadership" ? "Needs your attention" : "Needs your attention";
 
@@ -151,9 +153,17 @@ export const HomeScreen = (props: HomeScreenProps) => {
             <section className="mx-auto flex w-full max-w-3xl flex-col gap-7">
                 {props.banner}
                 <div className="flex hw-rise flex-col gap-2 text-center">
-                    <p className="text-sm font-medium text-tertiary">{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
-                    <h1 className="font-display text-[40px] leading-[48px] font-medium tracking-[-0.03em] text-primary lg:text-[48px] lg:leading-[56px]">
-                        {salutation(now)}
+                    {/* The date and the greeting follow the viewer's own clock, so they appear once the browser has the page. */}
+                    <p className={cx("text-sm font-medium text-tertiary", !inBrowser && "invisible")}>
+                        {inBrowser ? now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "\u00a0"}
+                    </p>
+                    <h1
+                        className={cx(
+                            "font-display text-[40px] leading-[48px] font-medium tracking-[-0.03em] text-primary lg:text-[48px] lg:leading-[56px]",
+                            !inBrowser && "invisible",
+                        )}
+                    >
+                        {inBrowser ? salutation(now) : "Hello"}
                         {props.firstName ? `, ${props.firstName}` : ""}
                     </h1>
                     <p className="text-lg text-tertiary">{props.greeting}</p>

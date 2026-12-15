@@ -7,18 +7,20 @@ import { remindPendingAction } from "@/app/(app)/check-in-actions";
 import { replyQuestionAction } from "@/app/(app)/coordination-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { PageTitle } from "@/components/hourswise/page-title";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import { VarianceScreen } from "@/components/hourswise/workload/variance-view";
+import { TIME } from "@/lib/dates";
 import { FEED_TYPES, FEED_TYPE_LABELS, type FeedType } from "@/server/domain/check-in";
 import type { VarianceView } from "@/server/services/capacity-service";
 import type { FeedView, ResponseRow, ResponsesView } from "@/server/services/check-in-service";
 import { cx } from "@/utils/cx";
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-const dayHeading = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+const time = (iso: string) => <LocalTime iso={iso} options={TIME} />;
+const dayHeading = (iso: string) => <LocalTime iso={iso} options={{ weekday: "long", day: "numeric", month: "long" }} />;
 const select = "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 
 type ProgressScreenData =

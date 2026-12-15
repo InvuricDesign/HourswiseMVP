@@ -27,6 +27,7 @@ import { PageTitle } from "@/components/hourswise/page-title";
 import { Pill, Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { ProjectHeader } from "@/components/hourswise/projects/project-header";
+import { formatDay } from "@/lib/dates";
 import { CHECK_WORDS, type CheckItem, GROUPS, GROUP_TITLES, outstanding } from "@/server/domain/closure";
 import type { ClosureView } from "@/server/services/closure-service";
 import { cx } from "@/utils/cx";
@@ -34,8 +35,7 @@ import { cx } from "@/utils/cx";
 const area = "w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const select = "h-10 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary ring-inset";
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
-const day = (iso: string | null) =>
-    iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+const day = (iso: string | null) => formatDay(iso);
 type Notice = { tone: "success" | "error"; text: string } | null;
 type Act = () => Promise<{ ok: true; message?: string } | { ok: false; message: string }>;
 const TONE: Record<CheckItem["state"], "success" | "warning" | "brand" | "muted"> = {

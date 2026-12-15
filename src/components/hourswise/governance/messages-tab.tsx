@@ -8,6 +8,7 @@ import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { formatDay } from "@/lib/dates";
 import type { MessageRecipient, ProjectMessage } from "@/server/ports";
 import { PURPOSES, PURPOSE_LABELS, type StakeholdersView } from "@/server/services/governance-service";
 import { cx } from "@/utils/cx";
@@ -22,8 +23,7 @@ const DELIVERY: Record<ProjectMessage["delivery"], string> = {
     failed: "Not sent",
     recorded: "Sent elsewhere, logged",
 };
-const fmt = (iso: string) =>
-    new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmt = (iso: string) => formatDay(iso);
 
 type Person = { key: string; userId: string | null; stakeholderId: string | null; name: string; email: string | null; client: boolean };
 type Purpose = (typeof PURPOSES)[number];

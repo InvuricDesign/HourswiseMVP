@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Edit05, Lock01, Save01, Stars02 } from "@untitledui/icons";
 import { startFromDocumentsAction, startManualAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/base/buttons/button";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { RequestUpgrade } from "@/components/hourswise/plan/request-upgrade";
 import { DocumentDropzone } from "@/components/hourswise/projects/document-dropzone";
 import { isRedirect } from "@/lib/next-redirect";
@@ -35,9 +36,13 @@ export const NewProjectStart = ({
                         {drafts.length === 1 ? `Continue your draft: ${drafts[0].title ?? "Untitled project"}` : `You have ${drafts.length} project drafts`}
                     </p>
                     <p className="text-sm text-tertiary" suppressHydrationWarning>
-                        {drafts.length === 1
-                            ? `Saved ${new Date(drafts[0].updatedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`
-                            : "Open Projects, Drafts to continue one."}
+                        {drafts.length === 1 ? (
+                            <>
+                                Saved <LocalTime iso={drafts[0].updatedAt} />
+                            </>
+                        ) : (
+                            "Open Projects, Drafts to continue one."
+                        )}
                     </p>
                 </div>
                 <ArrowRight className="size-5 text-fg-quaternary transition group-hover:translate-x-0.5" />

@@ -509,9 +509,12 @@ const SignOffList = ({ projectId, view, preview, onNotice }: { projectId: string
                             <span className="font-semibold text-primary">{s.titles.join(", ")}</span>
                             <span className="block text-xs text-tertiary">
                                 Sent {day(s.sentAt)}
-                                {s.responseAt
-                                    ? ` · ${s.status === "approved" ? "Approved" : "Rejected"} by ${s.responseByName ?? "the client"} on ${day(s.responseAt)}`
-                                    : ""}
+                                {s.responseAt && (
+                                    <>
+                                        {` · ${s.status === "approved" ? "Approved" : "Rejected"} by ${s.responseByName ?? "the client"} on `}
+                                        {day(s.responseAt)}
+                                    </>
+                                )}
                             </span>
                             {s.responseReason && <span className="block text-xs text-secondary">&ldquo;{s.responseReason}&rdquo;</span>}
                         </span>

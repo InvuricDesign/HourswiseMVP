@@ -9,6 +9,7 @@ import { MeetingNotesDialog } from "@/components/hourswise/coordination/meeting-
 import { FormAlert } from "@/components/hourswise/forms";
 import { Sheet } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { formatDay } from "@/lib/dates";
 import type { LogEntry } from "@/server/domain/coordination";
 import type { LogView } from "@/server/services/coordination-service";
 import { cx } from "@/utils/cx";
@@ -17,7 +18,7 @@ const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shado
 const area =
     "min-h-20 w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const select = "h-9 rounded-lg bg-primary px-3 text-sm text-secondary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
-const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmt = (iso: string) => formatDay(iso);
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
 
 type LinkChoices = {

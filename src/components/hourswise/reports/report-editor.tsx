@@ -102,8 +102,8 @@ export const ReportEditor = ({ projectId, view, preview = false }: { projectId: 
                     {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
                     {r.status === "shared" && (
                         <FormAlert tone="info">
-                            <span suppressHydrationWarning>Shared {asOf(r.sharedAt!)}</span> with {r.recipients.map((x) => x.name).join(", ")}. It is frozen:
-                            make a new version to change it.
+                            <span>Shared {asOf(r.sharedAt!)}</span> with {r.recipients.map((x) => x.name).join(", ")}. It is frozen: make a new version to
+                            change it.
                         </FormAlert>
                     )}
                     {editable ? (

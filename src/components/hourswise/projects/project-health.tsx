@@ -5,6 +5,8 @@ import { AlertCircle, ArrowRight, Edit05, Flag05 } from "@untitledui/icons";
 import { setHealthNoteAction } from "@/app/(app)/projects/[id]/insight-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
+import { DAY_SHORT, TIME, formatDay } from "@/lib/dates";
 import { HEALTH_LABEL, type HealthLevel, type HealthView } from "@/server/domain/health";
 import { cx } from "@/utils/cx";
 
@@ -29,8 +31,7 @@ export const HealthPill = ({ level, size = "md" }: { level: HealthLevel; size?: 
     </span>
 );
 
-const day = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "?");
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const day = (iso: string | null) => formatDay(iso, DAY_SHORT) ?? "?";
 
 type Note = { text: string; byName: string | null; at: string } | null;
 
@@ -56,7 +57,9 @@ export const HealthCard = ({ projectId, health, note, canNote }: { projectId: st
                     <HealthPill level={health.level} />
                     {health.basedOnOutdated && <span className="text-xs font-medium text-warning-primary">Based on outdated updates</span>}
                 </div>
-                <span className="text-xs text-quaternary">Calculated at {time(health.computedAt)}</span>
+                <span className="text-xs text-quaternary">
+                    Calculated at <LocalTime iso={health.computedAt} options={TIME} />
+                </span>
             </div>
 
             {health.level === "no_data" ? (

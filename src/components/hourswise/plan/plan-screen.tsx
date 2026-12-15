@@ -45,6 +45,7 @@ import { ProjectHeader } from "@/components/hourswise/projects/project-header";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
 import { ReassignDialog } from "@/components/hourswise/workload/reassign-dialog";
 import { aiOffMessage } from "@/lib/ai-messages";
+import { formatDay } from "@/lib/dates";
 import type { PlanItem } from "@/server/domain/plan";
 import type { PlanView } from "@/server/services/plan-service";
 import { cx } from "@/utils/cx";
@@ -71,8 +72,7 @@ export type PlanScreenData = Omit<PlanView, "baseline"> & {
     assignees?: import("@/server/services/capacity-service").Assignee[];
 };
 
-const fmt = (iso: string | null) =>
-    iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Not set";
+const fmt = (iso: string | null) => formatDay(iso) ?? "Not set";
 const AI_STEPS = [
     "Reading the project summary",
     "Picking phases and milestones",

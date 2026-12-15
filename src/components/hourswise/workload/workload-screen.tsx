@@ -10,11 +10,12 @@ import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
 import { SegmentedLinks } from "@/components/hourswise/segmented-links";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
 import { LOAD_TONE, ReassignDialog } from "@/components/hourswise/workload/reassign-dialog";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { LOAD_LABELS, type WeekCell, type WorkloadRow, weekLabel, weekOf } from "@/server/domain/workload";
 import type { Suggestion, WorkloadView } from "@/server/services/capacity-service";
 import { cx } from "@/utils/cx";
 
-const short = (monday: string) => new Date(`${monday}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const short = (monday: string) => formatDay(monday, DAY_SHORT);
 const hrs = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}h`;
 
 /**

@@ -38,6 +38,7 @@ import { DetailsFields, type DetailsValues, type Suggested } from "@/components/
 import { formatBytes } from "@/components/hourswise/projects/document-dropzone";
 import { AIUnavailableNotice, InlineSpinner } from "@/components/hourswise/states";
 import { formatMoney } from "@/lib/currencies";
+import { formatDay } from "@/lib/dates";
 import { isRedirect } from "@/lib/next-redirect";
 import type { FillResult } from "@/server/domain/document-reading";
 import { nearClientMatch } from "@/server/domain/people";
@@ -89,7 +90,7 @@ const DETAIL_KEYS = [
     "deliverables",
 ] as const;
 
-const formatDay = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+const formatSetupDay = (iso: string) => formatDay(iso) ?? "";
 
 export const ProjectSetup = (props: Props) => {
     const { draftId, me, members, clientPeople, clients, ai, preview } = props;
@@ -1257,7 +1258,9 @@ const ReviewStep = ({
                     <Row
                         label="Dates"
                         value={
-                            values.startDate || values.endDate ? `${formatDay(values.startDate) || "?"}  to  ${formatDay(values.endDate) || "?"}` : "Not set"
+                            values.startDate || values.endDate
+                                ? `${formatSetupDay(values.startDate) || "?"}  to  ${formatSetupDay(values.endDate) || "?"}`
+                                : "Not set"
                         }
                     />
                     <Row label="Time zone" value={(values.timezone || "Not set").replace(/_/g, " ")} />

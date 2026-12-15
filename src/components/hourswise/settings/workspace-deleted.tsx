@@ -6,8 +6,10 @@ import { switchWorkspaceAction } from "@/app/(app)/actions";
 import { restoreWorkspaceAction } from "@/app/workspace-deleted/[id]/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { HourswiseLogo } from "@/components/hourswise/logo";
 import { PageTitle } from "@/components/hourswise/page-title";
+import { DAY_LONG } from "@/lib/dates";
 
 type Props = {
     email: string;
@@ -17,7 +19,7 @@ type Props = {
     preview?: boolean;
 };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const day = (iso: string) => <LocalTime iso={iso} options={DAY_LONG} />;
 
 /** Deleted workspace screen (Spec A, M02.07.S2). */
 export const WorkspaceDeleted = ({ email, workspace, others, preview = false }: Props) => {
@@ -47,13 +49,18 @@ export const WorkspaceDeleted = ({ email, workspace, others, preview = false }: 
                     <div className="flex flex-col gap-2">
                         <PageTitle>{workspace ? `${name} was deleted` : "This workspace isn't available"}</PageTitle>
                         <p className="text-md text-tertiary">
-                            {!workspace
-                                ? "It was deleted, removed, or you're no longer part of it."
-                                : !workspace.canRestore
-                                  ? "It can no longer be restored. Everything in it is being removed permanently."
-                                  : workspace.isAdmin
-                                    ? `It is locked for everyone. You can restore it until ${day(workspace.restoreBy)}; after that, everything in it is removed permanently.`
-                                    : `It is locked for everyone. An Admin can restore it until ${day(workspace.restoreBy)}. If you need it back, ask one of them.`}
+                            {!workspace ? (
+                                "It was deleted, removed, or you're no longer part of it."
+                            ) : !workspace.canRestore ? (
+                                "It can no longer be restored. Everything in it is being removed permanently."
+                            ) : workspace.isAdmin ? (
+                                <>
+                                    It is locked for everyone. You can restore it until {day(workspace.restoreBy)}; after that, everything in it is removed
+                                    permanently.
+                                </>
+                            ) : (
+                                <>It is locked for everyone. An Admin can restore it until {day(workspace.restoreBy)}. If you need it back, ask one of them.</>
+                            )}
                         </p>
                     </div>
                     {error && <FormAlert>{error}</FormAlert>}

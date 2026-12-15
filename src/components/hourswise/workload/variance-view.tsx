@@ -5,10 +5,11 @@ import { LineChartUp01 } from "@untitledui/icons";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/base/buttons/button";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import type { VarianceView } from "@/server/services/capacity-service";
 import { cx } from "@/utils/cx";
 
-const fmt = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const fmt = (iso: string) => formatDay(iso, DAY_SHORT);
 // Validated pair (dataviz validator, light surface): brand 600 for actual, orange 500 for planned; planned is also dashed.
 const ACTUAL = "var(--color-brand-600)";
 const PLANNED = "var(--color-utility-orange-500)";

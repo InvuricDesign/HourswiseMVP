@@ -11,6 +11,7 @@ import { PageFrame } from "@/components/hourswise/app-shell";
 import { FormAlert } from "@/components/hourswise/forms";
 import { Select } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { type Health, healthOf } from "@/server/domain/home";
 import { STEP_LABELS, type SetupStep } from "@/server/domain/project";
 import { cx } from "@/utils/cx";
@@ -95,7 +96,7 @@ const HEALTH: Record<Health, { label: string; dot: string; rank: number }> = {
 
 const STATUS: Record<string, string> = { active: "Active", on_hold: "On hold", closed: "Closed", setup: "Active", planning: "Active" };
 
-const short = (iso: string | null) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
+const short = (iso: string | null) => formatDay(iso, DAY_SHORT);
 const ago = (iso: string) => {
     const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
     return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 30 ? `${days} days ago` : short(iso);

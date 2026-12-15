@@ -6,14 +6,16 @@ import { useRouter } from "next/navigation";
 import { demoFeedbackAction, demoVideoAction, reportClientDefectAction } from "@/app/(portal)/portal/actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { Pill, Sheet } from "@/components/hourswise/people/people-kit";
+import { DAY_SHORT } from "@/lib/dates";
 import { CLIENT_DEFECT_WORDS, SEVERITIES, SEVERITY_LABELS, type Severity } from "@/server/domain/quality";
 import type { PortalDefect, PortalDemo } from "@/server/ports";
 
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const area = "w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const unreachable = { ok: false as const, message: "We couldn't reach Hourswise. Try again." };
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const day = (iso: string) => <LocalTime iso={iso} options={DAY_SHORT} />;
 
 /** Demos shared with this client user and the defects their organisation reported (Spec D M16.01, M16.03). */
 export const PortalQualitySection = ({

@@ -19,8 +19,10 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PageFrame } from "@/components/hourswise/app-shell";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { InviteDialog } from "@/components/hourswise/people/invite-dialog";
 import { CopyLink, PersonCell, Pill, ROLE_NAMES, Select, Sheet, when } from "@/components/hourswise/people/people-kit";
+import { DAY_SHORT } from "@/lib/dates";
 import { cx } from "@/utils/cx";
 
 type Member = {
@@ -211,9 +213,13 @@ export const PeopleScreen = ({ me, isAdmin, canInvite, members, invites, request
                                     {i.status === "expired" ? <Pill tone="warning">Invite expired</Pill> : <Pill tone="brand">Invited</Pill>}
                                 </td>
                                 <td className="px-5 py-3 text-tertiary">
-                                    {i.status === "expired"
-                                        ? "Link expired"
-                                        : `Link works until ${new Date(i.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
+                                    {i.status === "expired" ? (
+                                        "Link expired"
+                                    ) : (
+                                        <>
+                                            Link works until <LocalTime iso={i.expiresAt} options={DAY_SHORT} />
+                                        </>
+                                    )}
                                 </td>
                                 <td className="px-3 py-3 text-right">
                                     <InviteMenu invite={i} preview={preview} onNotice={setNotice} onChanged={() => router.refresh()} />

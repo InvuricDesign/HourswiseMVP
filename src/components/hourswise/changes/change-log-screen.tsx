@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/base/buttons/button";
 import { Pill } from "@/components/hourswise/people/people-kit";
 import { GhostTable, PreviewEmptyState } from "@/components/hourswise/previews";
+import { formatDay } from "@/lib/dates";
 import { CHANGE_STATUS_LABELS, CHANGE_TYPE_LABELS, type ChangeStatus, effectText } from "@/server/domain/change";
 import type { ChangeLogView } from "@/server/services/change-service";
 import { cx } from "@/utils/cx";
@@ -30,7 +31,7 @@ const TABS = [
     { id: "rejected", label: "Rejected" },
 ];
 
-const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmt = (iso: string) => formatDay(iso);
 
 /** Changes section, Change Log (M11.07): every request with its status, how it was agreed and what it did to the end date. */
 export const ChangeLogScreen = ({

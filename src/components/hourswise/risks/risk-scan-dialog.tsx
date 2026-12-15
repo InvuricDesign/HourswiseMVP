@@ -6,6 +6,7 @@ import { dismissRiskAction, keepRiskAction, scanRisksAction } from "@/app/(app)/
 import { Button } from "@/components/base/buttons/button";
 import { AiButton } from "@/components/hourswise/changes/change-dialogs";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { Pill, Sheet } from "@/components/hourswise/people/people-kit";
 import { AIUnavailableNotice } from "@/components/hourswise/states";
 import type { ScanView } from "@/server/services/risk-scan-service";
@@ -122,8 +123,7 @@ export const RiskScanDialog = ({
             {view && (
                 <>
                     <p className="text-xs text-tertiary">
-                        {view.reused ? "Nothing changed since the last scan, so it is shown again. " : ""}Scanned{" "}
-                        {new Date(view.scannedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.
+                        {view.reused ? "Nothing changed since the last scan, so it is shown again. " : ""}Scanned <LocalTime iso={view.scannedAt} />.
                     </p>
                     {view.suggestions.length === 0 && (
                         <p className="text-sm text-tertiary">No new risks to suggest. Everything the facts point to is in the register or was dismissed.</p>

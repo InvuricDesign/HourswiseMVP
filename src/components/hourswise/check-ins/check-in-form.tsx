@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
 import { statusChipClass } from "@/components/hourswise/plan/progress-control";
+import { DAY_SHORT, formatDay } from "@/lib/dates";
 import { SEVERITIES, SEVERITY_LABELS, type Severity, WAITING_ON, WAITING_ON_LABELS, type WaitingOn } from "@/server/domain/risk";
 import type { CheckInView } from "@/server/services/check-in-service";
 import { cx } from "@/utils/cx";
@@ -17,7 +18,7 @@ const PERCENTS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
 const field = "h-10 w-full rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
 const area =
     "min-h-20 w-full rounded-lg bg-primary px-3 py-2 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset focus:ring-2 focus:ring-brand";
-const fmtDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const fmtDay = (iso: string) => formatDay(iso, DAY_SHORT);
 
 type Blocker = {
     key: string;

@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { staffSetPlanAction } from "@/app/(app)/billing-actions";
 import { Button } from "@/components/base/buttons/button";
 import { FormAlert } from "@/components/hourswise/forms";
+import { LocalTime } from "@/components/hourswise/local-time";
 import { HourswiseLogo } from "@/components/hourswise/logo";
 import { PageTitle } from "@/components/hourswise/page-title";
+import { DAY_MEDIUM } from "@/lib/dates";
 import type { PlanChange, StaffWorkspace } from "@/server/ports";
 import { cx } from "@/utils/cx";
 
@@ -24,7 +26,7 @@ const input = "h-10 rounded-lg bg-primary px-3 text-sm text-primary shadow-xs ri
 type Plan = { key: string; name: string; limits: Record<string, number | null> };
 /** "plan" keeps the plan's value, "none" lifts the limit, a number sets it. */
 type Choice = { mode: "plan" | "none" | "set"; value: string };
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const day = (iso: string) => <LocalTime iso={iso} options={DAY_MEDIUM} />;
 
 /** Hourswise admin (Spec D M19.01.S2): Hourswise staff find a workspace, see its usage, and set its plan and overrides with a reason. */
 export const StaffAdmin = ({

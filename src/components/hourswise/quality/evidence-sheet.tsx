@@ -134,7 +134,10 @@ export const EvidenceSheet = ({
                                             </a>
                                         )}
                                         {run && (
-                                            <span className="text-secondary">{`${run.passed} of ${run.passed + run.failed + run.blocked} passed, ${day(run.createdAt)}`}</span>
+                                            <span className="text-secondary">
+                                                {`${run.passed} of ${run.passed + run.failed + run.blocked} passed, `}
+                                                {day(run.createdAt)}
+                                            </span>
                                         )}
                                         {demo && <span className="text-secondary">{demo.title}</span>}
                                         <span className="block text-xs text-quaternary">
