@@ -48,8 +48,13 @@ const AssistantPanel = ({ projectId, projectName, onClose }: { projectId: string
             } else setError(r.message);
         });
 
-    useEffect(load, [projectId]);
-    useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages, asking]);
+    // Effects return nothing but a clean up: load() hands back what startTransition returns, which React would try to call on close.
+    useEffect(() => {
+        load();
+    }, [projectId]);
+    useEffect(() => {
+        end.current?.scrollIntoView({ block: "end" });
+    }, [messages, asking]);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
         window.addEventListener("keydown", onKey);
